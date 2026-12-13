@@ -380,7 +380,12 @@ function chatbot_build_snippets(array $on): array
                 $add('events:upcoming', 'events', 'Upcoming events', 'Upcoming events: ' . implode('; ', $lines) . '.', chatbot_route('/events'), ['keywords' => 'event events fest seminar workshop webinar upcoming']);
             }
         }
-        if ($on['hostel']) {
+        $hostelPage = (string) setting('hostel_page_status', 'planned');
+        if ($hostelPage === 'planned') {
+            // owner, 2026-12-13: the hostel is a proposal. Said even when the "Hostels" source is off, so that no answer claims a hostel.
+            $add('hostels:planned', 'hostel', 'Hostel (proposed)', 'GIMT does not have a hostel yet. A hostel for students is proposed. It is not open and no room can be booked. The confirmed details are on the hostel page. '
+                . 'Students can register their interest free of charge on the hostel page; this is not a booking. For now, students arrange their own stay, for example a PG or a rented room.', chatbot_route('/hostel'), ['keywords' => 'hostel hostels accommodation room pg mess boys girls stay']);
+        } elseif ($on['hostel']) {
             $rows = db_all("SELECT name, type, annual_fee, mess_fee, amenities, visiting_hours, description FROM hostels WHERE status = 'active' ORDER BY name");
             if ($rows) {
                 $lines = array_map(function ($h) {
@@ -388,7 +393,7 @@ function chatbot_build_snippets(array $on): array
                     return $h['name'] . ' (' . ucfirst((string) $h['type']) . ')' . ((float) $h['annual_fee'] > 0 ? ': hostel fee ' . money($h['annual_fee']) . ' per year' : '')
                         . ((float) $h['mess_fee'] > 0 ? ' + mess ' . money($h['mess_fee']) . ' per year' : '') . ($am ? '. Facilities: ' . str_replace('_', ' ', $am) : '') . '.';
                 }, $rows);
-                $add('hostels:all', 'hostel', 'Hostels and fees', implode("\n", $lines), chatbot_route('/campus#hostel'), ['keywords' => 'hostel hostels accommodation room mess boys girls']);
+                $add('hostels:all', 'hostel', 'Hostels and fees', implode("\n", $lines), chatbot_route('/hostel'), ['keywords' => 'hostel hostels accommodation room mess boys girls']);
             }
         }
         if ($on['transport']) {
@@ -639,7 +644,7 @@ function chatbot_detect_programs(string $text): array
 function chatbot_intent_snippets(): array
 {
     return [
-        'fees' => ['programs:fees'], 'scholarship' => ['scholarships:all'], 'hostel' => ['hostels:all'], 'transport' => ['transport:all'],
+        'fees' => ['programs:fees'], 'scholarship' => ['scholarships:all'], 'hostel' => ['hostels:all', 'hostels:planned'], 'transport' => ['transport:all'],
         'placement' => ['placements:stats'], 'notices' => ['notices:latest'], 'events' => ['events:upcoming'], 'departments' => ['departments:all'],
         'dates' => ['facts:dates'], 'admission' => ['facts:dates'], 'contact' => ['facts:contact'], 'location' => ['facts:contact'], 'counsellor' => ['facts:contact'],
         'affiliation' => ['facts:affiliation'],

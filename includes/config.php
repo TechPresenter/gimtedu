@@ -210,21 +210,34 @@ function site_is_approvals_link(string $url): bool
     return (bool) preg_match('~(?:#|/)(?:approvals|affiliations|approvals-affiliations|approvals-and-affiliations)(?:$|[/?#])~i', $url);
 }
 
-/** Built-in menu arrays (fallbacks): drop the approvals links while approvals are switched off. */
-function site_menu_without_approvals(array $items): array
+/** True for a link to something switched off in Settings › Website: the approvals section, or the hidden hostel page. */
+function site_is_hidden_link(string $url): bool
 {
-    if ((string) setting('site_show_approvals', '0') === '1') {
-        return $items;
+    return ((string) setting('site_show_approvals', '0') !== '1' && site_is_approvals_link($url))
+        || ((string) setting('hostel_page_status', 'planned') === 'hidden' && (bool) preg_match('~^/?hostel/?(?:$|[?#])~i', $url));
+}
+
+/** "Hostel (Proposed)" in a menu loses its "(Proposed)" as soon as the hostel page is set to Open. */
+function site_menu_label(array $it): array
+{
+    if ((string) setting('hostel_page_status', 'planned') === 'open' && preg_match('~^/?hostel/?(?:$|[?#])~i', (string) ($it['url'] ?? ''))) {
+        $it['title'] = trim(str_ireplace('(Proposed)', '', (string) ($it['title'] ?? ''))) ?: 'Hostel';
     }
+    return $it;
+}
+
+/** Built-in menu arrays (fallbacks): drop the links that are switched off (site_is_hidden_link()). */
+function site_menu_visible(array $items): array
+{
     $out = [];
     foreach ($items as $k => $it) {
-        if (is_array($it) && site_is_approvals_link((string) ($it['url'] ?? ''))) {
+        if (is_array($it) && site_is_hidden_link((string) ($it['url'] ?? ''))) {
             continue;
         }
         if (is_array($it) && !empty($it['children']) && is_array($it['children'])) {
-            $it['children'] = site_menu_without_approvals($it['children']);
+            $it['children'] = site_menu_visible($it['children']);
         }
-        $out[$k] = $it;
+        $out[$k] = is_array($it) ? site_menu_label($it) : $it;
     }
     return array_is_list($items) ? array_values($out) : $out;
 }
@@ -243,16 +256,15 @@ function site_menu(string $location): array
         foreach ($rows as $r) {
             $byParent[(int) $r['parent_id']][] = $r;
         }
-        // approvals switched off (Settings › Website › Approvals & affiliations): no menu link to the approvals section
-        $noApprovals = (string) setting('site_show_approvals', '0') !== '1';
-        $build = function ($parentId) use (&$build, $byParent, $noApprovals) {
+        // no menu link to what is switched off in Settings › Website (approvals section, hostel page)
+        $build = function ($parentId) use (&$build, $byParent) {
             $out = [];
             foreach ($byParent[$parentId] ?? [] as $r) {
-                if ($noApprovals && site_is_approvals_link((string) ($r['url'] ?? ''))) {
+                if (site_is_hidden_link((string) ($r['url'] ?? ''))) {
                     continue;
                 }
                 $r['children'] = $build((int) $r['id']);
-                $out[] = $r;
+                $out[] = site_menu_label($r);
             }
             return $out;
         };

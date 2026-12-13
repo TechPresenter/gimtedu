@@ -115,7 +115,7 @@ foreach ((array) ($page['preload'] ?? []) as $pre) {
 
 <?php if (($page['loader'] ?? false) !== false): ?>
 <div id="site-loader" aria-hidden="true">
-  <img src="<?= e(logo_url()) ?>" alt="" class="loader-logo h-16 w-auto" width="134" height="64">
+  <img src="<?= e(logo_url()) ?>" alt="" class="loader-logo h-16 w-auto" width="180" height="64">
   <span class="loader-bar"><span></span></span>
 </div>
 <?php endif; ?>

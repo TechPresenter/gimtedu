@@ -105,6 +105,11 @@ export const COMPLAINT_CATEGORIES: Record<string, string> = {
 export const COMPLAINT_STATUS: Record<string, string> = { open: 'Open', in_progress: 'In progress', resolved: 'Resolved', closed: 'Closed' };
 export const COMPLAINT_STATUS_COLORS: Record<string, BadgeColor> = { open: 'red', in_progress: 'amber', resolved: 'green', closed: 'slate' };
 export const PRIORITY_COLORS: Record<string, BadgeColor> = { low: 'slate', medium: 'amber', high: 'red', urgent: 'red' };
+export const INTEREST_STATUS: Record<string, string> = { new: 'New', contacted: 'Contacted', interested: 'Still interested', not_needed: 'No longer needed', allotted: 'Room allotted' };
+export const INTEREST_COLORS: Record<string, BadgeColor> = { new: 'blue', contacted: 'amber', interested: 'green', not_needed: 'slate', allotted: 'purple' };
+/** Gate pass states; "late" = out after the return time. */
+export const PASS_STATUS: Record<string, string> = { pending: 'Waiting', approved: 'Approved', rejected: 'Not approved', cancelled: 'Cancelled', out: 'Out', late: 'Late', returned: 'Returned' };
+export const PASS_COLORS: Record<string, BadgeColor> = { pending: 'amber', approved: 'blue', rejected: 'red', cancelled: 'slate', out: 'purple', late: 'red', returned: 'green' };
 export const VISITOR_RELATIONS: Record<string, string> = {
   Father: 'Father', Mother: 'Mother', Brother: 'Brother', Sister: 'Sister', Guardian: 'Local guardian', Uncle: 'Uncle', Aunt: 'Aunt', Cousin: 'Cousin', Grandparent: 'Grandparent',
   Friend: 'Friend', Other: 'Other',

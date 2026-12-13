@@ -728,7 +728,7 @@ function ps_library(array $s): array
 
 function ps_hostel(array $s): array
 {
-    ps_need('hostel');
+    ps_need('hostel', 'hostel_life');
     $sid = (int) $s['id'];
     $a = db_row("SELECT ha.id, ha.allocation_no, ha.hostel_id, ha.room_id, ha.bed_id, ha.allocated_on, ha.valid_until, ha.fee_amount, ha.student_fee_id,
                         h.name AS hostel_name, h.code AS hostel_code, h.type AS hostel_type, h.warden_name, h.warden_phone, h.email AS hostel_email, h.address AS hostel_address,
@@ -774,7 +774,62 @@ function ps_hostel(array $s): array
         'history' => $history,
         'categories' => hostel_complaint_categories(),
         'priorities' => ['low' => 'Low', 'medium' => 'Medium', 'high' => 'High', 'urgent' => 'Urgent'],
+        'passes' => ps_gate_passes($sid),
+        'pass_types' => hostel_leave_types(),
+        'mess' => $a && ($menu = hostel_mess_week((int) $a['hostel_id']))['filled'] ? ['meals' => $menu['meals'], 'timings' => $menu['timings'], 'days' => $menu['days'], 'today' => $menu['today']] : null,
+        // without a room: what the student can do now (the public page with the interest form)
+        'page' => ['status' => hostel_page()['status'], 'register' => hostel_page()['register'], 'url' => base_url('hostel')],
     ];
+}
+
+/** The student's own gate passes, newest first. */
+function ps_gate_passes(int $sid): array
+{
+    return array_map(fn ($l) => ['id' => (int) $l['id'], 'pass_no' => $l['pass_no'], 'type' => $l['type'], 'type_label' => hostel_leave_types()[$l['type']] ?? label_from_key((string) $l['type']), 'leave_at' => $l['leave_at'],
+        'return_by' => $l['return_by'], 'destination' => $l['destination'], 'reason' => $l['reason'], 'status' => $l['status'], 'status_label' => hostel_leave_statuses()[$l['status']] ?? label_from_key((string) $l['status']),
+        'late' => $l['status'] === 'out' && strtotime($l['return_by']) < time(), 'note' => $l['decision_note'], 'out_at' => $l['out_at'], 'in_at' => $l['in_at'], 'can_cancel' => in_array($l['status'], ['pending', 'approved'], true)],
+        db_all('SELECT * FROM hostel_leaves WHERE student_id = ? ORDER BY id DESC LIMIT 30', [$sid]));
+}
+
+/** Ask for a gate pass. Throws CrudValidationException / CrudException. */
+function ps_gate_pass_request(array $s, array $in): array
+{
+    ps_need('hostel', 'hostel_life');
+    $sid = (int) $s['id'];
+    $stay = hostel_active_allocation($sid);
+    if (!$stay) {
+        throw new CrudException('You do not have an active hostel allotment, so a gate pass cannot be requested.');
+    }
+    $d = ['type' => ps_str($in, 'type'), 'leave_at' => hostel_datetime(ps_str($in, 'leave_at')), 'return_by' => hostel_datetime(ps_str($in, 'return_by')), 'destination' => ps_str($in, 'destination'),
+        'reason' => ps_str($in, 'reason'), 'contact_phone' => ps_str($in, 'contact_phone'), 'guardian_informed' => in_array(ps_str($in, 'guardian_informed'), ['1', 'true', 'on'], true) ? 1 : 0];
+    if ($errors = hostel_leave_errors($d, $sid)) {
+        throw new CrudValidationException($errors);
+    }
+    if ((int) db_value("SELECT COUNT(*) FROM hostel_leaves WHERE student_id = ? AND status = 'pending'", [$sid]) >= 3) {
+        throw new CrudException('You already have 3 requests waiting for approval. Please wait for the hostel office or cancel one.');
+    }
+    $no = hostel_next_leave_no();
+    $id = db_insert('hostel_leaves', $d + ['pass_no' => $no, 'student_id' => $sid, 'hostel_id' => (int) $stay['hostel_id'], 'allocation_id' => (int) $stay['id'], 'status' => 'pending', 'requested_via' => 'portal']);
+    $name = $s['full_name'] ?? trim(($s['first_name'] ?? '') . ' ' . ($s['last_name'] ?? ''));
+    log_activity('create', 'hostel', $id, 'Gate pass ' . $no . ' (' . hostel_leave_types()[$d['type']] . ') requested by ' . $name . ' (' . $s['student_uid'] . ') via the student portal');
+    notify('perm:hostel', 'hostel', ($d['type'] === 'emergency' ? 'Emergency gate pass' : 'Gate pass') . ' request', $name . ' · ' . $stay['hostel_code'] . ' · Room ' . $stay['room_no'] . ' · ' . hostel_leave_types()[$d['type']] . ', '
+        . format_datetime($d['leave_at']), 'admin/hostel/gate-passes?view=' . $id, 'door-open');
+    return ['id' => $id, 'pass_no' => $no];
+}
+
+/** Cancel the student's own gate pass while it is waiting or approved. */
+function ps_gate_pass_cancel(array $s, int $id): array
+{
+    ps_need('hostel', 'hostel_life');
+    $l = db_row('SELECT id, pass_no, status FROM hostel_leaves WHERE id = ? AND student_id = ?', [$id, (int) $s['id']]);
+    if (!$l) {
+        throw new CrudException('Gate pass not found.');
+    }
+    if (!db_exec("UPDATE hostel_leaves SET status = 'cancelled' WHERE id = ? AND student_id = ? AND status IN ('pending', 'approved')", [$id, (int) $s['id']])) {
+        throw new CrudException('Gate pass ' . $l['pass_no'] . ' can no longer be cancelled.');
+    }
+    log_activity('update', 'hostel', $id, 'Gate pass ' . $l['pass_no'] . ' cancelled by the student (' . $s['student_uid'] . ')');
+    return ['id' => $id, 'pass_no' => $l['pass_no']];
 }
 
 /** Raise a hostel complaint for the student's current room. Throws CrudValidationException / CrudException. */
@@ -1367,7 +1422,7 @@ function ps_print_admit_card(array $d): void
 </style>
 <section class="ac-card">
   <header class="flex items-center gap-3 border-b border-slate-200 pb-3">
-    <img src="<?= e(logo_url()) ?>" alt="GIMT" class="h-12 w-auto">
+    <img src="<?= e(logo_emblem_url()) ?>" alt="GIMT" class="h-12 w-auto">
     <div class="flex-1">
       <p class="font-display text-[14px] font-extrabold uppercase leading-tight text-brand-900"><?= e(institute_name()) ?></p>
       <p class="text-[10px] text-slate-500"><?= e($e['type_name']) ?> · <?= e(date('F Y', strtotime($e['start_date'] ?: 'now'))) ?> · Session <?= e($e['session_name']) ?></p>
@@ -1453,10 +1508,10 @@ function ps_print_marksheet(array $d): void
   .ms-stamp{position:absolute;top:38%;left:50%;transform:translate(-50%,-50%) rotate(-18deg);font-size:60px;font-weight:800;letter-spacing:.2em;border:6px solid currentColor;padding:4px 24px;border-radius:12px;opacity:.16}
 </style>
 <div class="ms-frame">
-  <div class="ms-watermark"><img src="<?= e(logo_url()) ?>" alt=""></div>
+  <div class="ms-watermark"><img src="<?= e(logo_emblem_url()) ?>" alt=""></div>
   <?php if (!$m): ?><div class="ms-stamp text-slate-500">PROVISIONAL</div><?php endif; ?>
   <header class="relative flex items-center gap-4 border-b-2 border-brand-900 pb-3">
-    <img src="<?= e(logo_url()) ?>" alt="GIMT" class="h-16 w-auto">
+    <img src="<?= e(logo_emblem_url()) ?>" alt="GIMT" class="h-[72px] w-auto">
     <div class="flex-1 text-center">
       <p class="font-display text-[19px] font-extrabold uppercase leading-tight tracking-wide text-brand-900"><?= e(institute_name()) ?></p>
       <?php if ($affiliation !== ''): ?><p class="mt-0.5 text-[10px] text-slate-600"><?= e($affiliation) ?></p><?php endif; ?>

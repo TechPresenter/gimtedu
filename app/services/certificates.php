@@ -766,7 +766,7 @@ function cert_sheet(array $o): string
     $land = $d['orientation'] === 'landscape';
     $style = '--accent:' . cert_safe_color($d['accent_color']) . ';';
     $cls = 'cert-sheet cert-' . $d['border_style'] . ' cert-font-' . $d['font_style'] . ($land ? ' cert-landscape' : '');
-    $logo = logo_url();
+    $logo = logo_emblem_url();
     $addr = (string) setting('address', '');
     $aff = (string) setting('affiliation', '');
     $issue = cert_date($o['issue_date'] ?? null) ?: '—';

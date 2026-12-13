@@ -230,9 +230,9 @@ function settings_schema(): array
             'title' => 'Website', 'icon' => 'globe', 'description' => 'Logo, header, announcements, footer, floating buttons, campaign pages and visitor counter of the public website.',
             'sections' => [
                 ['key' => 'branding', 'title' => 'Logo & favicon', 'description' => 'PNG, JPG or WEBP. Transparent PNG recommended for logos.', 'fields' => [
-                    ['key' => 'logo', 'label' => 'Logo (light backgrounds)', 'type' => 'image', 'col' => 4, 'default_preview' => 'assets/images/logo.svg'],
-                    ['key' => 'logo_white', 'label' => 'Logo (dark backgrounds)', 'type' => 'image', 'col' => 4, 'default_preview' => 'assets/images/logo-white.svg', 'dark' => true],
-                    ['key' => 'favicon', 'label' => 'Favicon', 'type' => 'image', 'col' => 4, 'default_preview' => 'assets/images/favicon.svg', 'help' => 'Square image, at least 64×64 px.'],
+                    ['key' => 'logo', 'label' => 'Logo (light backgrounds)', 'type' => 'image', 'col' => 4, 'default_preview' => BRAND_LOGO_FILE],
+                    ['key' => 'logo_white', 'label' => 'Logo (dark backgrounds)', 'type' => 'image', 'col' => 4, 'default_preview' => BRAND_LOGO_WHITE_FILE, 'dark' => true],
+                    ['key' => 'favicon', 'label' => 'Favicon', 'type' => 'image', 'col' => 4, 'default_preview' => BRAND_EMBLEM_FILE, 'help' => 'Square image, at least 64×64 px.'],
                 ]],
                 // public website colours + fonts (app/services/site_brand.php; client request 2026-10-26). The legacy keys
                 // primary_color / accent_color / heading_font / body_font stay hidden (settings_hidden_keys()).
@@ -320,6 +320,15 @@ function settings_schema(): array
                     ['key' => 'approvals_list', 'label' => 'Approvals', 'type' => 'textarea', 'format' => 'approvals', 'rules' => 'max:5000', 'col' => 12,
                         'placeholder' => 'AICTE | Approved by AICTE | Technical & management programs approved by AICTE | seal',
                         'help' => 'One approval per line: Short label | Full title | Description (optional) | Emblem (optional: seal, laurel, shield, pillars, globe, book or medal).'],
+                ]],
+                ['key' => 'hostel_page', 'title' => 'Hostel page', 'description' => 'The page /hostel. While the hostel is planned, the page calls it “Proposed” and only collects interest; nothing can be booked. Fill in the details below only when they are final: blank fields are not shown.', 'fields' => [
+                    ['key' => 'hostel_page_status', 'label' => 'Status', 'type' => 'select', 'options' => ['planned' => 'Planned (shown as “Proposed”)', 'open' => 'Open (shows the hostels from the Hostel module)', 'hidden' => 'Hidden (page and menu link off)'], 'rules' => 'required|in:planned,open,hidden', 'default' => 'planned', 'col' => 6],
+                    ['key' => 'hostel_page_register', 'label' => 'Accept interest registrations', 'type' => 'toggle', 'default' => '1', 'col' => 6, 'help' => 'Registrations arrive in Hostel › Interest Register.'],
+                    ['key' => 'hostel_page_update', 'label' => 'Latest update', 'type' => 'textarea', 'rules' => 'max:600', 'col' => 12, 'help' => 'A short news line at the top of the page.'],
+                    ['key' => 'hostel_page_location', 'label' => 'Location', 'rules' => 'max:190', 'col' => 6],
+                    ['key' => 'hostel_page_opening', 'label' => 'Opening', 'rules' => 'max:120', 'col' => 6, 'placeholder' => 'e.g. July 2027'],
+                    ['key' => 'hostel_page_fees', 'label' => 'Fees', 'rules' => 'max:300', 'col' => 12],
+                    ['key' => 'hostel_page_facilities', 'label' => 'Facilities', 'type' => 'textarea', 'rules' => 'max:1500', 'col' => 12, 'help' => 'One facility per line. List only what the hostel will really have.'],
                 ]],
                 ['key' => 'verified_figures', 'title' => 'Verified figures', 'description' => 'Numbers the website may only show when GIMT has entered them from its own records. Leave a field blank to hide that figure (the About and Academics pages then show the years since establishment instead).', 'fields' => [
                     ['key' => 'student_satisfaction', 'label' => 'Student satisfaction', 'type' => 'number', 'rules' => 'numeric|min:1|max:100', 'col' => 6, 'suffix' => '%', 'help' => 'From the latest annual student feedback survey. Shown on the homepage, About and Academics pages.'],
@@ -857,6 +866,10 @@ function settings_save_group(string $group, array $input, array $files = []): ar
         // never lock everybody out: whoever switches the policy on must already be able to sign in with a code
         $errors['two_factor_enabled'] = 'Set up two-factor authentication on your own account first (My Profile › Security).';
     }
+    if (($save['hostel_page_status'] ?? null) === 'open' && (string) setting('hostel_page_status', 'planned') !== 'open'
+        && !(int) db_value("SELECT COUNT(*) FROM hostels WHERE status = 'active' AND type <> 'staff'")) {
+        $errors['hostel_page_status'] = 'Add an active hostel in the Hostel module first (Hostel › Hostels & Rooms).';
+    }
     // private admin address: must not be a real page / route; whoever sets it keeps access from this browser
     if ($group === 'security' && array_key_exists('admin_secret_path', $save) && !isset($errors['admin_secret_path'])) {
         $gate = strtolower(trim((string) $save['admin_secret_path']));
@@ -904,6 +917,11 @@ function settings_save_group(string $group, array $input, array $files = []): ar
         }
     }
     settings_all(true);
+    if (array_filter(array_keys($save), fn ($k) => str_starts_with((string) $k, 'hostel_page_'))) {
+        // the sitemap and llms.txt list /hostel only while the page is not hidden
+        require_once __DIR__ . '/seo.php';
+        seo_sitemap_cache_clear();
+    }
     return array_keys($save);
 }
 

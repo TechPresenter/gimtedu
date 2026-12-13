@@ -199,7 +199,7 @@ $metaDate = '<time datetime="' . e(date('c', $pubTs)) . '">' . e(date('d M Y', $
 
         <!-- Author -->
         <section class="mt-10 flex flex-col gap-5 rounded-[22px] border border-warm-2 bg-warm-50 p-6 sm:flex-row sm:items-center" aria-labelledby="author-name">
-          <?= $author['org'] ? '<img src="' . e(logo_url()) . '" alt="" class="h-16 w-16 shrink-0 rounded-2xl bg-white object-contain p-2 ring-1 ring-warm-2" width="64" height="64" loading="lazy">' : ng_avatar($author['avatar'], $author['name'], 'h-16 w-16 text-lg') ?>
+          <?= $author['org'] ? '<img src="' . e(logo_emblem_url()) . '" alt="" class="h-16 w-16 shrink-0 rounded-2xl bg-white object-contain p-2 ring-1 ring-warm-2" width="64" height="64" loading="lazy">' : ng_avatar($author['avatar'], $author['name'], 'h-16 w-16 text-lg') ?>
           <div class="min-w-0 flex-1">
             <p class="text-[11.5px] font-bold uppercase tracking-[0.14em] text-accent-700"><?= $author['org'] ? 'Published by' : 'Written by' ?></p>
             <h2 id="author-name" class="mt-1 font-display text-lg font-extrabold text-brand-900"><?= e($author['org'] ? institute_name() : $author['name']) ?></h2>

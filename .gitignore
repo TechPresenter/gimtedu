@@ -26,3 +26,8 @@ tools/.cache/
 # Generated WebP size copies (tools/img-variants.php / app/upload.php) — rebuilt on each server
 assets/images/site/**/*-[0-9]*w.webp
 assets/images/site/*-[0-9]*w.webp
+
+# Generated small copies of the bundled logo (app/upload.php image_derivative) — made on first use / by tools/img-variants.php
+assets/images/brand/*-logo[0-9]*.webp
+assets/images/brand/*-fav[0-9]*.png
+assets/images/brand/*-touch[0-9]*.png

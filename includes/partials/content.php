@@ -1196,6 +1196,16 @@ function cp_search_pages(array $words, int $limit, int $offset = 0): array
             unset($r['content']);
             $docs[] = $r;
         }
+        // pages that exist only as a PHP file (/hostel, /office-network, /faq ...): found by their label and description
+        $known = array_column($docs, 'slug');
+        foreach (cms_public_routes() as $path => $route) {
+            $slug = ltrim($path, '/');
+            if ($slug === '' || $slug === 'admissions-open' || in_array($slug, $known, true)) {
+                continue;
+            }
+            $docs[] = ['id' => 0, 'title' => $route['label'], 'slug' => $slug, 'is_system' => 1, 'parent_id' => null, 'excerpt' => '', 'subtitle' => null, 'blocks' => null, 'updated_at' => null,
+                'sort_order' => 999, 'body' => $route['description'], '_title' => mb_strtolower($route['label']), '_hay' => mb_strtolower($route['label'] . ' ' . $route['description'])];
+        }
     }
     $re = fn (string $w) => '/(?<![\p{L}\p{N}])' . preg_quote($w, '/') . '/u';
     $hits = [];

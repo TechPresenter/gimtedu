@@ -1,8 +1,10 @@
 import type { RouteObject } from 'react-router-dom';
+import { page } from '../../shared';
 
-/**
- * Extra routes owned by the hostel unit (paths relative to /admin), e.g. detail pages:
- *   page('hostel/:id', 'hostel', () => import('./SomeDetailPage')),
- * (import { page } from '../../shared' when adding the first one).
- */
-export const routes: RouteObject[] = [];
+/** Extra routes owned by the hostel unit (paths relative to /admin). */
+export const routes: RouteObject[] = [
+  page('hostel/interests', 'hostel', () => import('../HostelInterestsPage')),
+  page('hostel/gate-passes', 'hostel', () => import('../HostelGatePassesPage')),
+  page('hostel/mess', 'hostel', () => import('../HostelMessPage')),
+  page('hostel/roll-call', 'hostel', () => import('../HostelRollCallPage')),
+];

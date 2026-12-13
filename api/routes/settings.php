@@ -29,7 +29,7 @@ function settings_meta_payload(): array
         'mail' => ['driver' => $driver, 'effective_driver' => $effective, 'dev' => is_dev(), 'sent_30d' => (int) $mailStats['sent'], 'failed_30d' => (int) $mailStats['failed']],
         'backup' => ['last' => $last, 'next_due' => backup_next_due()],
         'can_edit' => can('settings', 'edit'),
-        'defaults' => ['logo' => asset('assets/images/logo.svg'), 'logo_white' => asset('assets/images/logo-white.svg'), 'favicon' => asset('assets/images/favicon.svg')],
+        'defaults' => ['logo' => asset(BRAND_LOGO_FILE), 'logo_white' => asset(BRAND_LOGO_WHITE_FILE), 'favicon' => asset(BRAND_EMBLEM_FILE)],
     ];
 }
 

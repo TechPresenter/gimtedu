@@ -24,8 +24,8 @@ function message_log(array $data): int
 
 /**
  * Logo for emails as [absolute URL, width, height] (shown 48 px high). Most mail clients (Gmail, Outlook) do not display
- * SVG, so an uploaded PNG / JPG / GIF logo (Settings > Website), else the bundled PNG render of logo.svg
- * (assets/images/logo-email.png, 198x96 for sharp 2x screens).
+ * SVG, so an uploaded PNG / JPG / GIF logo (Settings > Website), else the bundled PNG on white
+ * (assets/images/logo-email.png, 286x112 for sharp 2x screens).
  */
 function email_logo(): array
 {
@@ -34,7 +34,7 @@ function email_logo(): array
         $size = preg_match('#^https?://#i', $custom) ? false : @getimagesize(APP_ROOT . '/' . ltrim($custom, '/'));
         return [preg_match('#^https?://#i', $custom) ? $custom : absolute_url($custom), $size && $size[1] > 0 ? (int) round($size[0] * 48 / $size[1]) : 0, 48];
     }
-    return [absolute_url('assets/images/logo-email.png'), 99, 48];
+    return [absolute_url('assets/images/logo-email.png'), 123, 48];
 }
 
 /** Institute contact lines for email footers: [address, phone, website URL]. */
@@ -118,7 +118,7 @@ function email_signature_html(): string
     if (setting('email_signature_logo', '1') === '1') {
         [$logoUrl, $logoW, $logoH] = email_logo();
         $w = $logoW ? (int) round($logoW * 56 / max(1, $logoH)) : 0;
-        $logoCell = '<td valign="top" style="padding:4px 18px 0 0;border-right:3px solid #F05A28"><img src="' . e($logoUrl) . '" alt="' . e(institute_name()) . '"' . ($w ? ' width="' . $w . '"' : '') . ' height="56" style="display:block;border:0;outline:none;height:56px;max-width:140px"></td>';
+        $logoCell = '<td valign="top" style="padding:4px 18px 0 0;border-right:3px solid #F05A28"><img src="' . e($logoUrl) . '" alt="' . e(institute_name()) . '"' . ($w ? ' width="' . $w . '"' : '') . ' height="56" style="display:block;border:0;outline:none;height:56px;max-width:170px"></td>';
     }
     return '<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:22px;border-top:1px solid #e2e8f0;width:100%"><tr><td style="padding-top:18px">'
         . '<table role="presentation" cellpadding="0" cellspacing="0"><tr>' . $logoCell

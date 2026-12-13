@@ -81,7 +81,7 @@ $chatStyle = (string) ($opts['chat'] ?? setting('site_chat_style', 'tab'));
 </footer>
 <?php else:
     $cols = [
-        'Institute' => site_menu('footer_quick') ?: [['title' => 'About GIMT', 'url' => '/about'], ['title' => 'Vision & Mission', 'url' => '/vision-mission'],['title' => 'Our Faculty', 'url' => '/faculty'], ['title' => 'Contact Us', 'url' => '/contact']],
+        'Institute' => site_menu('footer_quick') ?: [['title' => 'About GIMT', 'url' => '/about'], ['title' => 'Vision & Mission', 'url' => '/vision-mission'],['title' => 'Our Faculty', 'url' => '/faculty'], ['title' => 'Office Network', 'url' => '/office-network'], ['title' => 'Contact Us', 'url' => '/contact']],
         'Programs' => site_menu('footer_academics') ?: [['title' => 'All Programs', 'url' => '/programs'], ['title' => 'Undergraduate', 'url' => '/programs?category=ug'], ['title' => 'Postgraduate', 'url' => '/programs?category=pg'], ['title' => 'Diploma', 'url' => '/programs?category=diploma'], ['title' => 'Certificate Courses', 'url' => '/certifications'], ['title' => 'Academics', 'url' => '/academics']],
         'Admissions' => site_menu('footer_admissions') ?: [['title' => 'Admission Process', 'url' => '/admissions#process'], ['title' => 'Apply Online', 'url' => '/apply'], ['title' => 'Fees & Scholarships', 'url' => '/admissions#fees'], ['title' => 'Scholarships', 'url' => '/admissions#scholarships'], ['title' => 'Enquire Now', 'url' => '/admissions#enquiry'], ['title' => 'Verify Certificate', 'url' => '/verify-certificate']],
         'Student Corner' => site_menu('footer_support') ?: [['title' => 'Student Portal', 'url' => '/portal/student/login'], ['title' => 'Faculty Portal', 'url' => '/portal/faculty/login'], ['title' => 'Campus Life', 'url' => '/campus'], ['title' => 'Placements', 'url' => '/placement'], ['title' => 'Notices', 'url' => '/notices'], ['title' => 'FAQs', 'url' => '/faq']],
@@ -119,9 +119,9 @@ $chatStyle = (string) ($opts['chat'] ?? setting('site_chat_style', 'tab'));
     <div class="footer-card">
       <div class="grid gap-x-8 gap-y-10 lg:grid-cols-12">
         <div class="lg:col-span-4">
-          <a href="<?= e(site_url('')) ?>" class="inline-flex items-center gap-3">
-            <img src="<?= e(logo_url()) ?>" alt="Global IMT" class="h-14 w-auto" loading="lazy" width="116" height="56">
-            <span class="text-[11px] font-bold uppercase leading-tight tracking-[0.06em] text-brand-900">Global Institute of<br>Management &amp; Technology</span>
+          <a href="<?= e(site_url('')) ?>" class="inline-flex" aria-label="<?= e(institute_name()) ?> - Home">
+            <img src="<?= e(logo_url()) ?>" alt="GIMT logo" class="logo-on-light h-[72px] w-auto" loading="lazy" width="203" height="72">
+            <?php if (site_theme_toggle_enabled() || site_theme_default() !== 'light'): ?><img src="<?= e(logo_url(true)) ?>" alt="GIMT logo" class="logo-on-dark h-[72px] w-auto" loading="lazy" width="203" height="72"><?php endif; ?>
           </a>
           <p class="footer-tagline"><?= e(setting('tagline', 'Education • Innovation • Opportunity')) ?></p>
           <ul class="mt-5 space-y-3">

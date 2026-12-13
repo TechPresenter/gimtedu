@@ -1,12 +1,14 @@
 import { useState, type FormEvent } from 'react';
 import clsx from 'clsx';
-import { BedDouble, Building2, CheckCircle2, Clock, Layers, MapPin, MessageSquareWarning, Phone, Plus, Snowflake, Sparkles, UserRound, Users, Wrench } from 'lucide-react';
+import { BedDouble, Building2, CheckCircle2, Clock, DoorOpen, Layers, MapPin, MessageSquareWarning, Phone, Plus, Snowflake, Sparkles, UserRound, Users, Wrench } from 'lucide-react';
 import { Button, Field, Input, Modal, Select, Stagger, Textarea } from '@/components/ui';
 import { formatDate, labelize, timeAgo } from '@/lib/format';
 import { EmptyBlock, ErrorState, PageHead, PortalAvatar, Section } from '../../../components/Ui';
 import { fieldErrors } from '../../../lib/errors';
 import { Chip, ListSkeleton, MiniStat, StatusBadge, money, useStudent, useStudentPost } from '../../shared/ui';
 import type { StudentHostel } from '../../shared/types';
+import { GatePassModal, GatePassSection } from './GatePasses';
+import { MessMenu } from './MessMenu';
 
 function ComplaintModal({ open, onClose, data }: { open: boolean; onClose: () => void; data: StudentHostel }) {
   const [form, setForm] = useState({ category: '', priority: 'medium', subject: '', description: '' });
@@ -62,6 +64,7 @@ function ComplaintModal({ open, onClose, data }: { open: boolean; onClose: () =>
 export default function StudentHostelPage() {
   const { data, isLoading, error, refetch } = useStudent<StudentHostel>(['hostel'], 'hostel');
   const [open, setOpen] = useState(false);
+  const [passOpen, setPassOpen] = useState(false);
   const a = data?.allocation;
 
   return (
@@ -69,13 +72,18 @@ export default function StudentHostelPage() {
       <PageHead
         area="student"
         title="Hostel"
-        subtitle="Your room, roommates, warden and complaints."
+        subtitle="Your room, gate passes, mess menu and complaints."
         crumbs={[{ label: 'Dashboard', to: '/student' }, { label: 'Hostel' }]}
         actions={
           a ? (
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => setOpen(true)}>
-              <Plus className="h-4 w-4" aria-hidden /> Raise complaint
-            </button>
+            <>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setOpen(true)}>
+                <Plus className="h-4 w-4" aria-hidden /> Raise complaint
+              </button>
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => setPassOpen(true)}>
+                <DoorOpen className="h-4 w-4" aria-hidden /> Request gate pass
+              </button>
+            </>
           ) : undefined
         }
       />
@@ -89,7 +97,22 @@ export default function StudentHostelPage() {
       ) : !a ? (
         <div className="space-y-5">
           <div className="card">
-            <EmptyBlock icon={BedDouble} title="Hostel not allotted" text="You don't have a hostel room this session. To apply for accommodation, contact the hostel office or the warden." />
+            <EmptyBlock
+              icon={BedDouble}
+              title={data.page.status === 'planned' ? 'The hostel is not open yet' : 'Hostel not allotted'}
+              text={
+                data.page.status === 'planned'
+                  ? 'A hostel for GIMT students is proposed. No room can be booked today. Register your interest, and we will contact you when the details are confirmed.'
+                  : "You don't have a hostel room this session. To apply for accommodation, contact the hostel office."
+              }
+              action={
+                data.page.status !== 'hidden' && data.page.register ? (
+                  <a href={`${data.page.url}#register`} className="btn btn-primary btn-sm">
+                    {data.page.status === 'planned' ? 'Register interest' : 'Ask for a room'}
+                  </a>
+                ) : undefined
+              }
+            />
           </div>
           {data.history.length > 0 && (
             <Section title="Previous stays" icon={Clock} bodyClassName="p-2 sm:p-3">
@@ -150,6 +173,8 @@ export default function StudentHostelPage() {
 
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
             <div className="space-y-5 lg:col-span-2">
+              <GatePassSection data={data} onNew={() => setPassOpen(true)} />
+              {data.mess && <MessMenu mess={data.mess} />}
               <Section title="Roommates" subtitle="First names only, for privacy" icon={Users}>
                 {data.roommates.length === 0 ? (
                   <EmptyBlock compact icon={UserRound} title="You have the room to yourself" text="No one else is allotted to this room right now." />
@@ -275,6 +300,7 @@ export default function StudentHostelPage() {
         </div>
       )}
       {data && a && <ComplaintModal open={open} onClose={() => setOpen(false)} data={data} />}
+      {data && a && <GatePassModal open={passOpen} onClose={() => setPassOpen(false)} data={data} />}
     </div>
   );
 }

@@ -1185,6 +1185,7 @@ function cms_menu_fallback(string $location): array
             $l('Campus Life', '/campus', ['children' => [
                 $l('Campus & Facilities', '/campus', ['icon' => 'building', 'description' => 'Classrooms, computer lab and library']),
                 $l('Student Life & Clubs', '/campus-life', ['icon' => 'palette', 'description' => 'Clubs, fests and student activities']),
+                $l('Hostel (Proposed)', '/hostel', ['icon' => 'bed-double', 'description' => 'Plans and interest registration']),
                 $l('Placements', '/placement', ['icon' => 'briefcase-business', 'description' => 'Placement assistance and career guidance']),
                 $l('Alumni', '/alumni', ['icon' => 'users', 'description' => 'Our global alumni network']),
                 $l('Photo Gallery', '/gallery', ['icon' => 'image', 'description' => 'Campus moments in pictures']),
@@ -1197,6 +1198,7 @@ function cms_menu_fallback(string $location): array
             $l('About', '/about', ['children' => [
                 $l('About GIMT', '/about', ['icon' => 'landmark', 'description' => 'Our story, campus and values']),
                 $l('Vision & Mission', '/vision-mission', ['icon' => 'target', 'description' => 'What drives us every day']),
+                $l('Office Network', '/office-network', ['icon' => 'network', 'description' => 'Proposed offices across India']),
                 $l('Approvals & Affiliations', '/about#approvals', ['icon' => 'badge-check', 'description' => 'Recognitions of our programs']),
                 $l('Mandatory Disclosure', '/mandatory-disclosure', ['icon' => 'file-text', 'description' => 'Statutory information about GIMT']),
                 $l('Policies', '/policies', ['icon' => 'shield-check', 'description' => 'Anti-ragging, grievance & POSH']),
@@ -1206,7 +1208,7 @@ function cms_menu_fallback(string $location): array
             $l('Contact', '/contact'),
         ],
         'footer_quick' => [$l('About GIMT', '/about'), $l('Vision & Mission', '/vision-mission'), $l('Our Faculty', '/faculty'),
-            $l('Approvals', '/about#approvals'), $l('Contact Us', '/contact')],
+            $l('Approvals', '/about#approvals'), $l('Office Network', '/office-network'), $l('Contact Us', '/contact')],
         'footer_academics' => [$l('All Programs', '/programs'), $l('Undergraduate', '/programs?category=ug'), $l('Postgraduate', '/programs?category=pg'),
             $l('Diploma', '/programs?category=diploma'), $l('Certificate Courses', '/certifications'), $l('Academics', '/academics')],
         'footer_admissions' => [$l('Admission Process', '/admissions#process'), $l('Apply Online', '/apply'), $l('Fees & Scholarships', '/admissions#fees'),
@@ -1329,9 +1331,14 @@ function cms_seo_entity_types(): array
 function cms_public_routes(): array
 {
     $d = fn (string $label, string $file, string $desc, float $prio = 0.8, string $freq = 'weekly') => ['label' => $label, 'file' => $file, 'description' => $desc, 'priority' => $prio, 'changefreq' => $freq];
+    // the hostel page answers 404 while it is hidden (Settings › Website › Hostel page)
+    $hostelStatus = (string) setting('hostel_page_status', 'planned');
+    $hostel = $hostelStatus === 'hidden' ? [] : ['/hostel' => $hostelStatus === 'open' ? $d('Hostel', 'hostel.php', 'Hostel accommodation for GIMT students and how to ask for a room.', 0.6, 'monthly')
+        : $d('Hostel (Proposed)', 'hostel.php', 'Status of the proposed GIMT hostel and free interest registration for students.', 0.6, 'monthly')];
     return [
         '/' => $d('Home', 'index.php', 'Global Institute of Management & Technology (GIMT), Noida — industry-focused UG, PG, diploma and certificate programs.', 1.0, 'daily'),
         '/about' => $d('About GIMT', 'about.php', 'Our story, vision and mission, programs and campus.', 0.8, 'monthly'),
+        '/office-network' => $d('All India Office Network', 'office-network.php', 'Proposed All India office network of GIMT Group of Institutes: head office, six zonal headquarters and state offices.', 0.6, 'monthly'),
         '/programs' => $d('Programs', 'programs.php', 'Explore undergraduate, postgraduate, diploma and certificate programs at GIMT.', 0.9, 'weekly'),
         '/certifications' => $d('Certificate Courses', 'certifications.php', 'Short certificate courses in management, computers, communication, AI and career skills at GIMT Noida.', 0.8, 'weekly'),
         '/admissions' => $d('Admissions', 'admissions.php', 'Admission process, eligibility, fees, scholarships and important dates.', 0.9, 'weekly'),
@@ -1349,7 +1356,7 @@ function cms_public_routes(): array
         '/faq' => $d('FAQs', 'faq.php', 'Answers to frequently asked questions about admissions, fees and campus life.', 0.6, 'monthly'),
         '/apply' => $d('Apply Online', 'apply.php', 'Apply online for admission to GIMT programs.', 0.8, 'monthly'),
         '/verify-certificate' => $d('Verify a Certificate', 'verify-certificate.php', 'Verify the authenticity of a certificate issued by GIMT.', 0.3, 'yearly'),
-    ];
+    ] + $hostel;
 }
 
 /** All SEO rows keyed "type:id" / "route:/path". */

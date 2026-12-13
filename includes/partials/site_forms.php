@@ -633,7 +633,7 @@ function sf_ack_view(array $a, bool $isNew): string
     }
     $html .= '<article class="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-soft print:rounded-none print:border-0 print:shadow-none">'
         . '<header class="flex flex-col gap-4 border-b-4 border-accent-600 bg-brand-900 px-6 py-6 text-white sm:flex-row sm:items-center sm:justify-between sm:px-8 print:bg-white print:text-brand-900">'
-        . '<div class="flex items-center gap-4"><img src="' . e(logo_url()) . '" alt="" class="h-14 w-auto rounded-xl bg-white p-1.5" width="132" height="56">'
+        . '<div class="flex items-center gap-4"><img src="' . e(logo_emblem_url()) . '" alt="" class="h-16 w-auto shrink-0" width="64" height="64">'
         . '<div><p class="font-display text-sm font-extrabold uppercase leading-tight tracking-wide">' . e(institute_name()) . '</p><p class="text-xs opacity-75">' . e($c['address']) . '</p></div></div>'
         . '<div class="sm:text-right"><p class="text-[11px] font-semibold uppercase tracking-widest text-accent-300 print:text-accent-700">Acknowledgement</p><p class="font-display text-lg font-bold">Online Application</p></div></header>'
         . '<div class="grid gap-8 px-6 py-7 sm:px-8 md:grid-cols-[1fr_auto]">'

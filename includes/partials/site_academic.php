@@ -1617,7 +1617,7 @@ function sa_render_brochure(array $programs, ?array $single = null): void
         . '<span class="hidden truncate text-sm font-semibold text-slate-700 sm:block">' . e($title) . '</span>'
         . '<button type="button" onclick="window.print()" class="btn btn-primary btn-sm">' . icon('printer', 'h-4 w-4') . 'Print / Save as PDF</button></div>';
     echo '<main class="sheet mx-auto my-6 w-full max-w-[210mm] bg-white p-6 shadow-xl sm:p-[12mm]">';
-    echo '<header class="flex flex-col gap-4 border-b-2 border-brand-800 pb-5 sm:flex-row sm:items-center"><img src="' . e(logo_url()) . '" alt="GIMT logo" class="h-16 w-auto self-start">'
+    echo '<header class="flex flex-col gap-4 border-b-2 border-brand-800 pb-5 sm:flex-row sm:items-center"><img src="' . e(logo_emblem_url()) . '" alt="GIMT logo" class="h-[72px] w-auto self-start">'
         . '<div class="sm:flex-1 sm:text-right"><p class="font-display text-lg font-extrabold uppercase leading-tight text-brand-900">' . e($name) . '</p>'
         . '<p class="text-xs text-slate-600">' . e(setting('address', 'Wave One, 36th Floor, L-2A, Pocket G, Sector 18, Noida, Uttar Pradesh - 201301')) . '</p>'
         . '<p class="text-xs text-slate-600">' . e(setting('phone', '+91 9955446477')) . ' · ' . e(setting('admission_email', setting('email', 'info@gimt.ac.in'))) . ' · ' . e(setting('website', 'www.gimt.ac.in')) . '</p></div></header>';

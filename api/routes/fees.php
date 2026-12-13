@@ -48,11 +48,11 @@ route('GET', '/fees/verify', function () {
             . '<title>' . e($title . ' - ' . institute_name()) . '</title><link rel="icon" href="' . e(asset('assets/images/favicon.svg')) . '">'
             . '<style>*{box-sizing:border-box}body{margin:0;background:#F5F2EE;color:#1e293b;font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}'
             . '.wrap{max-width:520px;margin:0 auto;padding:24px 16px 40px}.card{background:#fff;border:1px solid #EDE8E2;border-radius:18px;padding:24px 20px;box-shadow:0 8px 24px rgba(11,42,91,.06)}'
-            . '.brand{display:flex;align-items:center;gap:12px;margin-bottom:20px}.brand img{height:44px;width:auto}.brand p{margin:0;font-weight:800;color:#0B2A5B;font-size:14px;line-height:1.3}'
+            . '.brand{display:flex;align-items:center;gap:12px;margin-bottom:20px}.brand img{height:52px;width:auto}.brand p{margin:0;font-weight:800;color:#0B2A5B;font-size:14px;line-height:1.3}'
             . 'h1{margin:4px 0 6px;font-size:24px;line-height:1.25;font-weight:800}p.lead{margin:0;color:#4A5568}dl{margin:18px 0 0;border-top:1px solid #f1f5f9}'
             . 'dl div{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid #f1f5f9}dt{color:#64748b}dd{margin:0;font-weight:600;text-align:right;word-break:break-word}'
             . '.foot{margin-top:18px;font-size:13px;color:#64748b;text-align:center}</style></head><body><main class="wrap"><div class="card">'
-            . '<div class="brand"><img src="' . e(logo_url()) . '" alt=""><p>' . e(institute_name()) . '<br><span style="font-weight:500;color:#64748b">Fee receipt verification</span></p></div>'
+            . '<div class="brand"><img src="' . e(logo_emblem_url()) . '" alt=""><p>' . e(institute_name()) . '<br><span style="font-weight:500;color:#64748b">Fee receipt verification</span></p></div>'
             . '<h1 style="color:' . ($colors[$tone] ?? '#0B2A5B') . '">' . e($heading) . '</h1><p class="lead">' . e($text) . '</p>' . $details . '</div>'
             . '<p class="foot">Questions about a receipt? Accounts office: ' . e((string) setting('phone', '')) . ' · ' . e((string) setting('email', '')) . '</p></main></body></html>';
         exit;

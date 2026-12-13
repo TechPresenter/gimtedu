@@ -1320,7 +1320,7 @@ function wa_adm_settings_get(): array
             'wa_default_language' => (string) ($g('wa_default_language') ?: 'en'),
             'wa_brochure_url' => (string) ($g('wa_brochure_url') ?? ''),
             'institute_name' => function_exists('institute_name') ? institute_name() : 'GIMT',
-            'logo_url' => $logo !== '' ? (preg_match('#^https?://#', $logo) ? $logo : absolute_url(ltrim($logo, '/'))) : absolute_url('assets/images/logo.svg'),
+            'logo_url' => $logo !== '' ? (preg_match('#^https?://#', $logo) ? $logo : absolute_url(ltrim($logo, '/'))) : absolute_url(BRAND_LOGO_FILE),
         ],
         'hours' => ['wa_business_hours' => wa_adm_hours_for_ui(), 'timezone' => date_default_timezone_get(), 'in_business_hours' => wa_in_business_hours()],
         'notifications' => [

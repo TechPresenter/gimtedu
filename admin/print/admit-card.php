@@ -64,7 +64,7 @@ print_layout_start('Admit cards — ' . $e['name'], false);
         ?>
       <section class="ac-card">
         <header class="flex items-center gap-3 border-b border-slate-200 pb-2">
-          <img src="<?= e(logo_url()) ?>" alt="GIMT" class="h-11 w-auto">
+          <img src="<?= e(logo_emblem_url()) ?>" alt="GIMT" class="h-12 w-auto">
           <div class="flex-1">
             <p class="font-display text-[13px] font-extrabold uppercase leading-tight text-brand-900"><?= e(institute_name()) ?></p>
             <p class="text-[9.5px] text-slate-500"><?= e($e['type_name']) ?> · <?= e(date('F Y', strtotime($e['start_date'] ?: 'now'))) ?> · Session <?= e($e['session_name']) ?></p>

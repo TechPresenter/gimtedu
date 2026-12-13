@@ -323,6 +323,9 @@ function seo_llms_build(bool $full): string
         }
     } catch (Throwable $e) {
     }
+    if ((string) setting('hostel_page_status', 'planned') === 'open' && stripos($seoRows['route:/hostel'] ?? '', 'proposed') !== false) {
+        unset($seoRows['route:/hostel']); // text of the planned hostel: the route description is used instead
+    }
     $url = fn (string $path) => seo_path_url($path);
     $link = fn (string $label, string $path, string $note = '') => '- [' . seo_llms_md($label) . '](' . $url($path) . ')' . ($note !== '' ? ': ' . seo_llms_md($note) : '');
     $routes = cms_public_routes();

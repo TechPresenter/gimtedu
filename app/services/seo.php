@@ -770,7 +770,7 @@ function seo_breadcrumb_from_path(string $path, string $currentTitle): array
 
 /**
  * Raster logo for structured data (Google: PNG/JPG/WebP/GIF, at least 112 × 112, crawlable): the uploaded logo
- * (Settings › General) when it is a raster image, otherwise the bundled assets/images/logo-email.png, otherwise the
+ * (Settings › General) when it is a raster image, otherwise the bundled BRAND_LOGO_FILE, otherwise the
  * SVG logo. ['url' => absolute URL, 'width' => ?, 'height' => ?].
  */
 function seo_logo_image(): array
@@ -779,7 +779,7 @@ function seo_logo_image(): array
     if ($custom = setting('logo')) {
         $candidates[] = function_exists('upload_url') ? upload_url($custom) : (string) $custom;
     }
-    $candidates[] = 'assets/images/logo-email.png';
+    $candidates[] = BRAND_LOGO_FILE;
     foreach ($candidates as $c) {
         $url = (string) preg_replace('/[?&]v=\d+$/', '', (string) seo_abs_url($c));
         $meta = seo_image_meta($url);

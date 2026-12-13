@@ -24,9 +24,18 @@
  *   GET  /hostel/print/register/{hostelId}?block_id=    occupancy register (HTML, A4 landscape)
  *   GET  /hostel/print/visitor-pass/{id}                visitor gate pass
  *   GET  /hostel/print/complaint/{id}                   complaint job card
+ *   GET  /hostel/interests/stats                        demand figures of the interest register (public /hostel form)
+ *   GET  /hostel/leaves/stats                           gate passes: KPIs, waiting for approval, residents who are out
+ *   POST /hostel/leaves/{id}/{approve|reject|out|return|cancel}   {note}
+ *   GET  /hostel/mess/{hostelId}                        weekly mess menu + meal timings
+ *   POST /hostel/mess/{hostelId}                        {days: {1: {breakfast, lunch, snacks, dinner}, …}, timings: {…}}
+ *   GET  /hostel/roll-call/{hostelId}?date=             residents of one night with their mark
+ *   POST /hostel/roll-call/{hostelId}                   {date, marks: [{student_id, status, remarks}]}
+ *   GET  /hostel/print/gate-pass/{id}, /hostel/print/mess/{hostelId}
  */
 
 require_once APP_ROOT . '/app/services/hostel.php';
+require_once APP_ROOT . '/app/services/hostel_life.php';
 
 route('GET', '/hostel/dashboard', function () {
     api_require('hostel', 'view');
@@ -141,6 +150,46 @@ route('POST', '/hostel/visitors/{id:\d+}/checkout', function ($p) {
     api_ok($v, $v['visitor_name'] . ' checked out at ' . date('h:i A', strtotime($v['check_out'])) . '.');
 });
 
+/* ---------------------------------------------------------------- interest register, gate passes, mess menu, roll call */
+
+route('GET', '/hostel/interests/stats', function () {
+    api_require('hostel', 'view');
+    api_ok(hostel_interest_stats());
+});
+
+route('GET', '/hostel/leaves/stats', function () {
+    api_require('hostel', 'view');
+    api_ok(hostel_leave_stats());
+});
+
+route('POST', '/hostel/leaves/{id:\d+}/{action:approve|reject|out|return|cancel}', function ($p) {
+    api_require('hostel', 'edit');
+    $l = hostel_leave_action((int) $p['id'], $p['action'], api_input());
+    api_ok($l, $l['message']);
+});
+
+route('GET', '/hostel/mess/{id:\d+}', function ($p) {
+    api_require('hostel', 'view');
+    api_ok(hostel_mess_week((int) $p['id']));
+});
+
+route('POST', '/hostel/mess/{id:\d+}', function ($p) {
+    api_require('hostel', 'edit');
+    api_ok(hostel_mess_save((int) $p['id'], api_input()), 'Mess menu saved.');
+});
+
+route('GET', '/hostel/roll-call/{id:\d+}', function ($p) {
+    api_require('hostel', 'view');
+    api_ok(hostel_roll_sheet((int) $p['id'], is_string($_GET['date'] ?? null) ? $_GET['date'] : null));
+});
+
+route('POST', '/hostel/roll-call/{id:\d+}', function ($p) {
+    api_require('hostel', 'edit');
+    $in = api_input();
+    $r = hostel_roll_save((int) $p['id'], is_string($in['date'] ?? null) ? $in['date'] : null, $in['marks'] ?? null);
+    api_ok($r, $r['message']);
+});
+
 /* ---------------------------------------------------------------- print views (HTML)
  * ['auth' => false]: hostel_print_guard() signs the visitor in (or redirects to the admin sign-in page) and checks hostel.view. */
 
@@ -158,4 +207,12 @@ route('GET', '/hostel/print/visitor-pass/{id:\d+}', function ($p) {
 
 route('GET', '/hostel/print/complaint/{id:\d+}', function ($p) {
     hostel_print_complaint((int) $p['id']);
+}, ['auth' => false]);
+
+route('GET', '/hostel/print/gate-pass/{id:\d+}', function ($p) {
+    hostel_print_gate_pass((int) $p['id']);
+}, ['auth' => false]);
+
+route('GET', '/hostel/print/mess/{id:\d+}', function ($p) {
+    hostel_print_mess((int) $p['id']);
 }, ['auth' => false]);

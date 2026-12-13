@@ -59,7 +59,7 @@ export const IdCardFront = memo(function IdCardFront({ s, institute }: { s: IdCa
   return (
     <div className={face} style={{ containerType: 'inline-size' }}>
       <div className="absolute inset-x-0 top-0 flex h-[26%] items-center gap-[3cqw] bg-gradient-to-r from-brand-950 via-brand-900 to-brand-700 px-[4cqw]">
-        <img src={institute?.logo_white ?? appUrl('assets/images/logo-white.svg')} alt="" className="h-[70%] w-auto" />
+        <img src={institute?.logo_white ?? appUrl('assets/images/logo-icon.svg')} alt="" className="h-[70%] w-auto" />
         <div className="min-w-0 leading-tight text-white">
           <p className="line-clamp-2 text-[3.1cqw] font-extrabold uppercase leading-tight tracking-wide">{institute?.name ?? 'Global Institute of Management & Technology'}</p>
           <p className="text-[2.6cqw] text-white/75">Student Identity Card</p>

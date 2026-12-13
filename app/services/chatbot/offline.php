@@ -285,6 +285,9 @@ function chatbot_t(string $key, string $lang, array $vars = []): string
         'scholarships_summary' => ['Scholarships at {short}: {text}', '{short} में स्कॉलरशिप: {text}', '{short} mein scholarships: {text}'],
         'apply_cta' => ['You can [apply online]({apply}) — or I can arrange a call with an admission counsellor.', 'आप [ऑनलाइन आवेदन]({apply}) कर सकते हैं — या मैं काउंसलर से कॉल करवा सकता हूँ।', 'Aap [online apply]({apply}) kar sakte hain — ya main counsellor se call arrange kar sakta hoon.'],
         'hostel' => ['Hostel accommodation is available on campus:', 'कैंपस में हॉस्टल सुविधा उपलब्ध है:', 'Campus mein hostel facility available hai:'],
+        'hostel_planned' => ['The GIMT hostel is **proposed** and not open yet, so no room can be booked. The confirmed details are on the hostel page. You can [register your interest]({link}) free of charge; it is not a booking.',
+            'GIMT का हॉस्टल अभी **प्रस्तावित** है, शुरू नहीं हुआ है, इसलिए अभी कोई कमरा बुक नहीं हो सकता। पक्की जानकारी हॉस्टल पेज पर मिलेगी। आप मुफ़्त में [अपनी रुचि दर्ज]({link}) कर सकते हैं; यह बुकिंग नहीं है।',
+            'GIMT ka hostel abhi **proposed** hai, shuru nahi hua hai, isliye abhi koi room book nahi ho sakta. Pakki jaankari hostel page par milegi. Aap free mein [apna interest register]({link}) kar sakte hain; yeh booking nahi hai.'],
         'transport' => ['College transport:', 'कॉलेज ट्रांसपोर्ट:', 'College transport:'],
         'placement' => ['Placements at {short}', '{short} में प्लेसमेंट', '{short} mein placements'],
         'location' => ['📍 **{name}**, {address}', '📍 **{name}**, {address}', '📍 **{name}**, {address}'],
@@ -556,6 +559,11 @@ function chatbot_offline_answer(string $question, array $ctx): array
                 }
                 break;
             case 'hostel':
+                if ($s = $byId['hostels:planned'] ?? null) {
+                    $lines[] = chatbot_t('hostel_planned', $lang, ['link' => chatbot_route('/hostel') ?? '/contact']);
+                    $useSource($s);
+                    break;
+                }
                 if ($s = $byId['hostels:all'] ?? null) {
                     $lines[] = chatbot_t('hostel', $lang);
                     foreach (explode("\n", $s['text']) as $row) {

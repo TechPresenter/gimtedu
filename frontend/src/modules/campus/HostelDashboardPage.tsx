@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
 import {
-  ArrowRight, BedDouble, BedSingle, Building2, CalendarClock, DoorOpen, IndianRupee, KeyRound, LayoutGrid, LogIn, MessageSquarePlus, MessageSquareWarning, PieChart, Printer, TrendingUp,
+  ArrowRight, BedDouble, BedSingle, Building2, CalendarClock, DoorOpen, IndianRupee, KeyRound, LayoutGrid, LogIn, MessageSquarePlus, MessageSquareWarning, MoonStar, PieChart, Printer, TicketCheck, TrendingUp,
   UserCheck, UserPlus, Users, Wrench, Zap,
 } from 'lucide-react';
 import { Alert, Avatar, Button, Card, CardHeader, CardSkeleton, Dropdown, EmptyState, PageHeader, Reveal, Skeleton, StatCard, Stagger, StatusBadge, toneClasses, type Tone } from '@/components/ui';
@@ -37,6 +37,8 @@ const quickActions: { label: string; icon: typeof UserPlus; tone: Tone; to?: str
   { label: 'New complaint', icon: MessageSquarePlus, tone: 'orange', to: '/hostel/complaints?new=1', perm: 'create' },
   { label: 'Room map', icon: LayoutGrid, tone: 'navy', to: '/hostel/rooms?tab=grid', perm: 'view' },
   { label: 'Fee not invoiced', icon: IndianRupee, tone: 'purple', to: '/hostel/allocations?status=active&f.fee=none', perm: 'view' },
+  { label: 'Gate passes', icon: TicketCheck, tone: 'amber', to: '/hostel/gate-passes', perm: 'view' },
+  { label: 'Night roll call', icon: MoonStar, tone: 'navy', to: '/hostel/roll-call', perm: 'view' },
   { label: 'Occupancy register', icon: Printer, tone: 'slate', action: 'register', perm: 'view' },
 ];
 

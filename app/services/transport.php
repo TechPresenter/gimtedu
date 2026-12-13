@@ -1598,7 +1598,7 @@ function transport_print_passes(array $ids): void
         $times = '<span class="whitespace-nowrap">' . e($p['pickup_time'] ? format_time($p['pickup_time']) : '—') . '</span> / <span class="whitespace-nowrap">' . e($p['drop_time'] ? format_time($p['drop_time']) : '—') . '</span>';
         $photo = $p['photo'] ? upload_url($p['photo']) : '';
         echo '<div class="break-inside-avoid overflow-hidden rounded-xl border border-slate-300">';
-        echo '<div class="flex items-center gap-2 bg-brand-900 px-3 py-2 text-white"><img src="' . e(logo_url(true)) . '" alt="" class="h-7 w-auto">'
+        echo '<div class="flex items-center gap-2 bg-brand-900 px-3 py-2 text-white"><img src="' . e(logo_emblem_url(true)) . '" alt="" class="h-7 w-auto">'
             . '<div class="min-w-0 flex-1 leading-tight"><p class="truncate text-[10px] font-bold uppercase">' . e(institute_name()) . '</p><p class="text-[9px] opacity-80">Transport Pass · Session ' . e($p['session_name'] ?? (current_session()['name'] ?? '')) . '</p></div>'
             . '<span class="rounded bg-accent-600 px-1.5 py-0.5 text-[10px] font-bold">' . e($p['route_code']) . '</span></div>';
         echo '<div class="flex gap-3 p-3">';

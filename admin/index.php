@@ -38,7 +38,7 @@ if (is_file($manifestFile)) {
         }
     }
 }
-$boot = ['basePath' => $base, 'apiBase' => $base . '/api', 'logo' => logo_url(), 'logoWhite' => logo_url(true)];
+$boot = ['basePath' => $base, 'apiBase' => $base . '/api', 'logo' => logo_small_url(), 'logoWhite' => logo_small_url(true)];
 ?><!doctype html>
 <html lang="en">
 <head>
@@ -47,7 +47,8 @@ $boot = ['basePath' => $base, 'apiBase' => $base . '/api', 'logo' => logo_url(),
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#0B2A5B">
   <title>GIMT SmartCampus Admin</title>
-  <link rel="icon" type="image/svg+xml" href="<?= e(asset('assets/images/favicon.svg')) ?>">
+  <?= site_favicon_links() ?>
+
   <?php foreach ($entryCss as $css): ?><link rel="stylesheet" href="<?= e($css) ?>">
   <?php endforeach; ?>
   <script nonce="<?= e($nonce) ?>">

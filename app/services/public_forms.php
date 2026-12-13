@@ -210,7 +210,7 @@ function pf_result_page(bool $ok, string $message, array $errors, string $back, 
         . '<link rel="stylesheet" href="' . e(asset('assets/css/style.css')) . '"></head>'
         . '<body class="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12 font-sans text-slate-700">'
         . '<main class="w-full max-w-lg rounded-3xl border border-slate-100 bg-white p-8 text-center shadow-soft">'
-        . '<a href="' . e(base_url('')) . '"><img src="' . e(logo_url()) . '" alt="' . e(institute_name()) . '" class="mx-auto h-14 w-auto" width="132" height="56"></a>'
+        . '<a href="' . e(base_url('')) . '"><img src="' . e(logo_url()) . '" alt="' . e(institute_name()) . '" class="mx-auto h-14 w-auto" width="158" height="56"></a>'
         . '<span class="mx-auto mt-6 inline-flex h-14 w-14 items-center justify-center rounded-2xl ' . ($ok ? 'bg-emerald-50 text-emerald-600' : 'bg-red-50 text-red-600') . '">'
         . icon($ok ? 'circle-check' : 'circle-alert', 'h-7 w-7') . '</span>'
         . '<h1 class="mt-4 font-display text-2xl font-extrabold text-brand-900">' . e($title) . '</h1>'
@@ -316,7 +316,7 @@ function pf_token_parse($token): ?array
  */
 function pf_token_required(string $form): bool
 {
-    return in_array($form, ['contact', 'enquiry', 'event', 'apply', 'alumni', 'chatbot-lead'], true) && !pf_wants_html();
+    return in_array($form, ['contact', 'enquiry', 'event', 'apply', 'alumni', 'chatbot-lead', 'hostel'], true) && !pf_wants_html();
 }
 
 function pf_token_value(array $in): ?string

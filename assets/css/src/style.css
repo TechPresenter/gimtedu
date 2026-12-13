@@ -577,11 +577,14 @@ img.lazy-pending { opacity: 0; transform: scale(1.04); }
 .site-header.is-hidden { transform: translate3d(0, calc(-100% - 12px), 0); }
 .site-logo { transform-origin: left center; transition: transform .4s var(--ease-out); }
 .site-header.is-scrolled .site-logo { transform: scale(.92); }
-/* institute name beside the logo (phones/tablets; from 1024 px the menu needs the room): "GLOBAL INSTITUTE OF" small
-   and muted over "MANAGEMENT & TECHNOLOGY" in navy, divided from the logo by a hairline */
-.site-logo-text { @apply hidden border-l border-warm-2 pl-3 font-display uppercase leading-[1.2] sm:block lg:hidden; }
-.site-logo-text .slt-1 { @apply block text-[10.5px] font-semibold tracking-[0.1em] text-slate-500; }
-.site-logo-text .slt-2 { @apply mt-0.5 block text-[12.5px] font-extrabold tracking-[0.03em] text-brand-900; }
+/* logo heights: the seal + wordmark logo is ~2.8:1, so it is a little lower where the bar is tight (small phones, and
+   1280–1439 px where all six menu items show); from 1440 px the bar itself is wider than the page column */
+.site-logo img { height: 48px; width: auto; }
+@media (max-width: 359.98px) { .site-logo img { height: 38px; } }
+@media (min-width: 1024px) { .site-logo img { height: 54px; } }
+@media (min-width: 1280px) and (max-width: 1439.98px) { .site-logo img { height: 50px; } }
+@media (min-width: 1440px) { .site-logo img { height: 60px; } .site-header > .container-site { max-width: 1376px; } }
+@media (min-width: 1536px) { .site-header > .container-site { max-width: 1440px; } }
 .header-cta { transition: transform .25s var(--ease-out), box-shadow .25s, background-color .2s; }
 /* one 44 px height for the whole right-hand group (round buttons, theme button, Apply Now) */
 .header-round { @apply inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-brand-900 ring-1 ring-black/5 transition duration-200 hover:bg-brand-900 hover:text-white; }
@@ -600,7 +603,7 @@ img.lazy-pending { opacity: 0; transform: scale(1.04); }
   .mega-empty { grid-column: span 2; }
 }
 @media (min-width: 1024px) and (max-width: 1439.98px) {
-  .site-header-bar { gap: .75rem; padding-left: 1.25rem; }
+  .site-header-bar { gap: .75rem; padding-left: 1rem; }
   .nav-link { padding-left: .5rem; padding-right: .5rem; font-size: 14.5px; }
   .nav-link::after { left: .5rem; right: .5rem; }
   .nav-toggle { margin-right: .125rem; }
@@ -2172,8 +2175,7 @@ html.theme-switching *, html.theme-switching *::before, html.theme-switching *::
   [data-theme="dark"] mark { background: rgba(253, 217, 0, .28); color: inherit; }
   [data-theme="dark"] .logo-on-light { display: none; }
   [data-theme="dark"] .logo-on-dark { display: block; }
-  /* logos without a white variant (footer, loading screen): the colour logo on a small white plate */
-  [data-theme="dark"] .footer-card > [class~="grid"] > :first-child > a:first-child > img,
+  /* loading screen: the colour logo on a small white plate */
   [data-theme="dark"] #site-loader .loader-logo { background: #fff; border-radius: 12px; box-shadow: 0 0 0 6px #fff; }
   /* recruiter / partner logos are designed for white backgrounds */
   [data-theme="dark"] :is(.logo-img, img[src*="/recruiters/"]):not(.logo-tile *) { background: #fff; border-radius: 6px; box-shadow: 0 0 0 5px #fff; }
@@ -2239,7 +2241,6 @@ html.theme-switching *, html.theme-switching *::before, html.theme-switching *::
   [data-theme="dark"] .theme-toggle::before { box-shadow: 0 6px 14px -8px rgba(0, 0, 0, .8); }
   [data-theme="dark"] .nav-panel-inner { border-color: rgba(255, 255, 255, .08); }
   [data-theme="dark"] .nav-link-active { background: rgba(255, 255, 255, .07); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); }
-  [data-theme="dark"] .site-logo-text { border-color: rgba(255, 255, 255, .12); }
   [data-theme="dark"] .site-header::after { background: rgba(2, 6, 15, .45); }
   [data-theme="dark"] .mega { box-shadow: 0 30px 70px -24px rgba(0, 0, 0, .85); border-color: rgba(255, 255, 255, .06); }
   [data-theme="dark"] .mega-card { background: linear-gradient(180deg, var(--tint, var(--c-surface)) 0, var(--c-surface) 56px); }
@@ -2419,8 +2420,6 @@ html.theme-switching *, html.theme-switching *::before, html.theme-switching *::
 .faculty-views[data-view="detailed"] .fac-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .45rem 1rem; }
 .faculty-views[data-view="detailed"] .fac-facts > * { margin-top: 0; }
 @media (prefers-reduced-motion: reduce) { .faculty-views .fac-card, .program-views .program-card { transition: none; } }
-/* full header with the theme toggle: the bar (max 1216px) has no room for the institute name next to the full nav */
-@media (min-width: 1280px) { .site-logo-text.site-logo-text-compact { display: none; } }
 /* WCAG AA: placeholders double as the visible label in compact forms — slate-400 (2.6:1) placeholders use the slate-500
    text token instead (#5B677B, 5.7:1 on white; #98A4B8 in the dark theme); html prefix = beats the variant utility Tailwind appends at the very end */
 html .placeholder\:text-slate-400::-moz-placeholder { color: rgb(var(--dk-text-slate-500, 91 103 123) / 1); }

@@ -102,11 +102,11 @@ print_layout_start(count($sheets) === 1 ? ($first['marksheet'] ? 'Marksheet ' . 
     ?>
   <section class="ms-page">
     <div class="ms-frame">
-      <div class="ms-watermark"><img src="<?= e(logo_url()) ?>" alt=""></div>
+      <div class="ms-watermark"><img src="<?= e(logo_emblem_url()) ?>" alt=""></div>
       <?php if ($revoked): ?><div class="ms-stamp text-red-600">REVOKED</div><?php elseif (!$m): ?><div class="ms-stamp text-slate-500">PROVISIONAL</div><?php endif; ?>
 
       <header class="relative flex items-center gap-4 border-b-2 border-brand-900 pb-3">
-        <img src="<?= e(logo_url()) ?>" alt="GIMT" class="h-16 w-auto">
+        <img src="<?= e(logo_emblem_url()) ?>" alt="GIMT" class="h-[72px] w-auto">
         <div class="flex-1 text-center">
           <p class="font-display text-[19px] font-extrabold uppercase leading-tight tracking-wide text-brand-900"><?= e(institute_name()) ?></p>
           <?php if (trim($affiliation) !== ''): ?><p class="mt-0.5 text-[10px] text-slate-600"><?= e($affiliation) ?></p><?php endif; ?>

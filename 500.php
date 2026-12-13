@@ -59,7 +59,7 @@ $__dev = $__err && function_exists('is_dev') && is_dev();
 </style>
 </head>
 <body>
-<div class="bar"><a href="<?= $__h($__base) ?>/" aria-label="<?= $__h($__name) ?> home"><img src="<?= $__h($__base) ?>/assets/images/logo.svg" alt="<?= $__h($__name) ?>" width="134" height="46"></a></div>
+<div class="bar"><a href="<?= $__h($__base) ?>/" aria-label="<?= $__h($__name) ?> home"><img src="<?= $__h($__base) ?>/assets/images/logo.svg" alt="<?= $__h($__name) ?>" width="130" height="46"></a></div>
 <main id="main">
   <div class="card" role="alert">
     <p class="code" aria-hidden="true">500</p>

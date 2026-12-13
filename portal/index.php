@@ -38,7 +38,7 @@ if (is_file($manifestFile)) {
 $path = (string) (parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?: '');
 $area = preg_match('#/portal/faculty(/|$)#', $path) ? 'Faculty Portal' : (preg_match('#/portal/student(/|$)#', $path) ? 'Student Portal' : 'Student & Faculty Portal');
 $short = setting('institute_short_name', 'GIMT');
-$boot = ['basePath' => $base, 'apiBase' => $base . '/api', 'logo' => logo_url(), 'logoWhite' => logo_url(true)];
+$boot = ['basePath' => $base, 'apiBase' => $base . '/api', 'logo' => logo_small_url(), 'logoWhite' => logo_small_url(true)];
 ?><!doctype html>
 <html lang="en">
 <head>
@@ -48,7 +48,8 @@ $boot = ['basePath' => $base, 'apiBase' => $base . '/api', 'logo' => logo_url(),
   <meta name="theme-color" content="#0B2A5B">
   <meta name="description" content="<?= e($short . ' ' . $area . ' - attendance, results, fees, timetable and notices for ' . institute_name() . '.') ?>">
   <title><?= e($area . ' · ' . $short) ?></title>
-  <link rel="icon" type="image/svg+xml" href="<?= e(asset('assets/images/favicon.svg')) ?>">
+  <?= site_favicon_links() ?>
+
   <?php foreach ($entryCss as $css): ?><link rel="stylesheet" href="<?= e($css) ?>">
   <?php endforeach; ?>
   <?php foreach ($preload as $js): ?><link rel="modulepreload" href="<?= e($js) ?>">

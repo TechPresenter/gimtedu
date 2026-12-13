@@ -14,7 +14,7 @@
  * Light / Dark / System segmented control in the minimal campaign header (md+, it has no drawer) and in the drawer
  * ("Appearance"); light + white logo variants (.logo-on-light / .logo-on-dark) switched by the theme.
  * Layout (2026-10-26): menu from 1024 px (items 5–6 from 1280, 7+ from 1536), the menu button (side drawer) at every
- * width; the institute name beside the logo comes from Settings (institute_name()).
+ * width. The logo itself carries the institute name (2026-12-13), so no name text is printed beside it.
  * Behaviour: frontend/site/core/{header,menu,mega,overlays}.ts (+ assets/js/main.js no-bundle fallback). Without JS
  * the panels open on :hover/:focus-within, drawer groups are <details>, every link works.
  * Hooks (keep): #site-header, [data-nav-item] [data-nav-toggle] [data-nav-panel], [data-mega] [data-mega-filter]
@@ -29,21 +29,18 @@ $ctaText = $ctaText ?? setting('header_cta_text', 'Apply Now');
 $ctaUrl = $ctaUrl ?? setting('header_cta_url', '/apply');
 $headerVariant = $headerVariant ?? 'full';
 $caret = icon('chevron-down', 'h-3.5 w-3.5');
-$logoAlt = e(setting('brand_name', 'Global IMT')) . ' logo';
-// institute name beside the logo (Settings › General): "Global Institute of" / "Management & Technology"
-$nameLines = preg_match('/^(.*?\bof)\s+(.+)$/iu', $name, $nm) ? [$nm[1], $nm[2]] : [$name, ''];
-$logoText = '<span class="slt-1">' . e($nameLines[0]) . '</span>' . ($nameLines[1] !== '' ? '<span class="slt-2">' . e($nameLines[1]) . '</span>' : '');
+$logoAlt = e(setting('institute_short_name', 'GIMT')) . ' logo';
 // light + white logo; the theme shows one of them (.logo-on-light / .logo-on-dark). The white one is lazy, so the light
 // theme never downloads it; with the theme toggle switched off and a light default it is not rendered at all.
 $darkLogo = function_exists('site_theme_toggle_enabled') && (site_theme_toggle_enabled() || site_theme_default() !== 'light');
-$logo = '<img src="' . e(logo_url()) . '" alt="' . $logoAlt . '" class="logo-on-light h-12 w-auto lg:h-14 xl:h-[60px]" width="120" height="60">'
-    . ($darkLogo ? '<img src="' . e(logo_url(true)) . '" alt="' . $logoAlt . '" class="logo-on-dark h-12 w-auto lg:h-14 xl:h-[60px]" width="120" height="60" loading="lazy" decoding="async">' : '');
+$logo = '<img src="' . e(logo_url()) . '" alt="' . $logoAlt . '" class="logo-on-light" width="169" height="60">'
+    . ($darkLogo ? '<img src="' . e(logo_url(true)) . '" alt="' . $logoAlt . '" class="logo-on-dark" width="169" height="60" loading="lazy" decoding="async">' : '');
 
 if ($headerVariant === 'minimal'): ?>
 <header id="site-header" class="site-header" data-autohide="off">
   <div class="container-site">
     <div class="site-header-bar">
-      <a href="<?= e(site_url('')) ?>" class="site-logo flex shrink-0 items-center gap-3" aria-label="<?= e($name) ?> - Home"><?= $logo ?><span class="site-logo-text sm:!block"><?= $logoText ?></span></a>
+      <a href="<?= e(site_url('')) ?>" class="site-logo flex shrink-0 items-center gap-3" aria-label="<?= e($name) ?> - Home"><?= $logo ?></a>
       <div class="ml-auto flex items-center gap-2 sm:gap-6">
         <?= function_exists('site_theme_toggle') ? site_theme_toggle(['variant' => 'header', 'class' => 'hidden md:inline-flex']) : '' ?>
         <?php /* the full number from 1024 px; below that a round call button (the spaced number + theme switch + Apply Now do not fit) */ ?>
@@ -81,6 +78,7 @@ if (!$menu) {
         ['title' => 'Campus Life', 'url' => '/campus', 'children' => [
             ['title' => 'Campus & Facilities', 'url' => '/campus', 'icon' => 'building', 'description' => 'Classrooms, computer lab and library', 'children' => []],
             ['title' => 'Student Life & Clubs', 'url' => '/campus-life', 'icon' => 'palette', 'description' => 'Clubs, fests and student activities', 'children' => []],
+            ['title' => 'Hostel (Proposed)', 'url' => '/hostel', 'icon' => 'bed-double', 'description' => 'Plans and interest registration', 'children' => []],
             ['title' => 'Placements', 'url' => '/placement', 'icon' => 'briefcase-business', 'description' => 'Placement assistance and career guidance', 'children' => []],
             ['title' => 'Alumni', 'url' => '/alumni', 'icon' => 'users', 'description' => 'Our global alumni network', 'children' => []],
             ['title' => 'Photo Gallery', 'url' => '/gallery', 'icon' => 'image', 'description' => 'Campus moments in pictures', 'children' => []],
@@ -93,6 +91,7 @@ if (!$menu) {
         ['title' => 'About', 'url' => '/about', 'children' => [
             ['title' => 'About GIMT', 'url' => '/about', 'icon' => 'landmark', 'description' => 'Our story, campus and values', 'children' => []],
             ['title' => 'Vision & Mission', 'url' => '/vision-mission', 'icon' => 'target', 'description' => 'What drives us every day', 'children' => []],
+            ['title' => 'Office Network', 'url' => '/office-network', 'icon' => 'network', 'description' => 'Proposed offices across India', 'children' => []],
             ['title' => 'Approvals & Affiliations', 'url' => '/about#approvals', 'icon' => 'badge-check', 'description' => 'Recognitions of our programs', 'children' => []],
             ['title' => 'Mandatory Disclosure', 'url' => '/mandatory-disclosure', 'icon' => 'file-text', 'description' => 'Statutory information about GIMT', 'children' => []],
             ['title' => 'Policies', 'url' => '/policies', 'icon' => 'shield-check', 'description' => 'Anti-ragging, grievance & POSH', 'children' => []],
@@ -101,7 +100,7 @@ if (!$menu) {
         ]],
         ['title' => 'Contact', 'url' => '/contact', 'children' => []],
     ];
-    $menu = site_menu_without_approvals($menu);
+    $menu = site_menu_visible($menu);
 }
 $programs = site_programs();
 $levels = site_program_levels();
@@ -188,7 +187,6 @@ $searchSuggestions = [['Programs', '/programs', 'graduation-cap'], ['Admissions'
     <div class="site-header-bar">
       <a href="<?= e(site_url('')) ?>" class="site-logo flex shrink-0 items-center gap-3" aria-label="<?= e($name) ?> - Home">
         <?= $logo ?>
-        <span class="site-logo-text"><?= $logoText ?></span>
       </a>
 
       <nav class="mx-auto hidden lg:block" aria-label="Main">
@@ -263,8 +261,8 @@ $drawerDeadline = site_admissions_deadline();
   <div class="drawer-panel">
     <div class="drawer-head">
       <a href="<?= e(site_url('')) ?>" class="shrink-0" aria-label="<?= e($name) ?> - Home">
-        <img src="<?= e(logo_url()) ?>" alt="<?= $logoAlt ?>" class="logo-on-light h-10 w-auto" loading="lazy" width="84" height="40">
-        <?php if ($darkLogo): ?><img src="<?= e(logo_url(true)) ?>" alt="<?= $logoAlt ?>" class="logo-on-dark h-10 w-auto" loading="lazy" width="84" height="40"><?php endif; ?>
+        <img src="<?= e(logo_url()) ?>" alt="<?= $logoAlt ?>" class="logo-on-light h-12 w-auto" loading="lazy" width="135" height="48">
+        <?php if ($darkLogo): ?><img src="<?= e(logo_url(true)) ?>" alt="<?= $logoAlt ?>" class="logo-on-dark h-12 w-auto" loading="lazy" width="135" height="48"><?php endif; ?>
       </a>
       <div class="flex items-center gap-2">
         <?php $themeToggle = function_exists('site_theme_toggle') ? site_theme_toggle(['variant' => 'header']) : ''; if ($themeToggle !== ''): ?>

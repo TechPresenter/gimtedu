@@ -260,7 +260,7 @@ function print_letterhead(): string
 {
     $addr = setting('address', 'Wave One, 36th Floor, L-2A, Pocket G, Sector 18, Noida, Uttar Pradesh - 201301');
     return '<header class="flex items-center gap-5 pb-4 border-b-2 border-brand-800">'
-        . '<img src="' . e(logo_url()) . '" alt="GIMT" class="h-16 w-auto">'
+        . '<img src="' . e(logo_emblem_url()) . '" alt="GIMT" class="h-[72px] w-auto">'
         . '<div class="flex-1 text-right"><p class="font-display text-lg font-extrabold text-brand-900 uppercase leading-tight">' . e(institute_name()) . '</p>'
         . '<p class="text-[11px] text-slate-600">' . e($addr) . '</p>'
         . '<p class="text-[11px] text-slate-600">' . e(setting('phone', '+91 9955446477')) . ' · ' . e(setting('email', 'info@gimt.ac.in')) . ' · ' . e(setting('website', 'www.gimt.ac.in')) . '</p></div></header>';

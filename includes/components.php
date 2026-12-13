@@ -1397,7 +1397,7 @@ function site_secure_form_fields(bool $dark = false): string
 /** Public form key of an endpoint ("…/api/public/event-registration" -> "event"); null for other endpoints. */
 function ef_form_key(string $endpoint): ?string
 {
-    $map = ['contact' => 'contact', 'enquiry' => 'enquiry', 'newsletter' => 'newsletter', 'event-registration' => 'event', 'apply' => 'apply', 'alumni-register' => 'alumni'];
+    $map = ['contact' => 'contact', 'enquiry' => 'enquiry', 'newsletter' => 'newsletter', 'event-registration' => 'event', 'apply' => 'apply', 'alumni-register' => 'alumni', 'hostel-interest' => 'hostel'];
     return preg_match('#/api/public/([a-z-]+)/?$#', (string) parse_url($endpoint, PHP_URL_PATH), $m) ? ($map[$m[1]] ?? null) : null;
 }
 
@@ -1488,7 +1488,7 @@ function enquiry_form(array $props): string
     $back .= $query !== '' ? '?' . $query : '';
     $props['formKey'] = $formKey;
     $props['fid'] = $fid; // the island keeps values typed into this fallback form before it mounted
-    $props['resetLabel'] ??= ['event' => 'Register another person', 'contact' => 'Send another message', 'alumni' => 'Submit another registration'][$formKey ?? ''] ?? 'Submit another enquiry';
+    $props['resetLabel'] ??= ['event' => 'Register another person', 'contact' => 'Send another message', 'alumni' => 'Submit another registration', 'hostel' => 'Register another person'][$formKey ?? ''] ?? 'Submit another enquiry';
     $props['formToken'] = pf_form_token();
     $props['captcha'] = pf_captcha_public();
     if ($flash) {

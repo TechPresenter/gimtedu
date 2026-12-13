@@ -1,0 +1,1 @@
+import{j as t}from"./query-BikGTTx8.js";import{N as r}from"./Screens-BE_zkLWq.js";import"./react-DRvcW4Ky.js";import"./ui-D16u3gJI.js";import"./index-C2rb9npM.js";import"./chevron-left-Cxo8LcKf.js";import"./lock-keyhole-CrbxVbyl.js";import"./smartphone-GqVB0gHz.js";function f(){return t.jsx(r,{area:"faculty"})}export{f as default};

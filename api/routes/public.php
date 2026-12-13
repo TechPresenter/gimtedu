@@ -162,6 +162,12 @@ route('POST', '/public/apply', function () {
     pf_api('apply', fn (array $in) => pf_submit_application($in, $_FILES), 20, 3600, '#application');
 }, $pfOpts);
 
+// Hostel interest register (/hostel#register) — not a booking; seen in Hostel › Interest register.
+route('POST', '/public/hostel-interest', function () {
+    require_once APP_ROOT . '/app/services/hostel_life.php';
+    pf_api('hostel', fn (array $in) => pf_submit_hostel_interest($in), 12, 600, '#register');
+}, $pfOpts);
+
 // "Join the alumni network" (/alumni#join) → unverified alumni profile + alumni coordinator notification.
 route('POST', '/public/alumni-register', function () {
     require_once APP_ROOT . '/includes/partials/public_career.php';

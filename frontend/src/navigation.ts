@@ -160,6 +160,10 @@ export const NAVIGATION: NavGroup[] = [
           { label: 'Room Allocation', to: '/hostel/allocations', perm: 'hostel' },
           { label: 'Complaints', to: '/hostel/complaints', perm: 'hostel' },
           { label: 'Visitors', to: '/hostel/visitors', perm: 'hostel' },
+          { label: 'Gate Passes', to: '/hostel/gate-passes', perm: 'hostel' },
+          { label: 'Night Roll Call', to: '/hostel/roll-call', perm: 'hostel' },
+          { label: 'Mess Menu', to: '/hostel/mess', perm: 'hostel' },
+          { label: 'Interest Register', to: '/hostel/interests', perm: 'hostel' },
         ],
       },
       {

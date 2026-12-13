@@ -16,16 +16,16 @@ interface LogoProps {
   alt?: string;
 }
 
-/** GIMT logo (landscape lock-up, ~2:1). */
+/** GIMT logo (landscape lock-up, ~2.8:1: round seal + wordmark). */
 export function Logo({ variant = 'auto', className = 'h-10 w-auto', src, srcWhite, alt = 'Global Institute of Management & Technology' }: LogoProps) {
   const color = src || COLOR; // server URLs already include the base path
   const white = srcWhite || WHITE;
-  if (variant === 'color') return <img src={color} alt={alt} className={className} width={206} height={100} />;
-  if (variant === 'white') return <img src={white} alt={alt} className={className} width={206} height={100} />;
+  if (variant === 'color') return <img src={color} alt={alt} className={className} width={282} height={100} />;
+  if (variant === 'white') return <img src={white} alt={alt} className={className} width={282} height={100} />;
   return (
     <>
-      <img src={color} alt={alt} className={clsx(className, 'dark:hidden')} width={206} height={100} />
-      <img src={white} alt={alt} className={clsx(className, 'hidden dark:block')} width={206} height={100} />
+      <img src={color} alt={alt} className={clsx(className, 'dark:hidden')} width={282} height={100} />
+      <img src={white} alt={alt} className={clsx(className, 'hidden dark:block')} width={282} height={100} />
     </>
   );
 }

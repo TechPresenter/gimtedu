@@ -166,6 +166,20 @@ route('POST', '/portal/student/hostel/complaints', function () {
     api_ok($r, 'Complaint ' . $r['complaint_no'] . ' has been registered. The hostel office will update you here.');
 }, ['auth' => false]);
 
+route('POST', '/portal/student/hostel/gate-passes', function () {
+    $me = portal_student_require();
+    ps_throttle($me, 'hostel-gate-pass', 15, 3600);
+    $r = ps_gate_pass_request($me['student'], api_input());
+    api_ok($r, 'Gate pass ' . $r['pass_no'] . ' has been requested. You can leave only after the warden approves it.');
+}, ['auth' => false]);
+
+route('POST', '/portal/student/hostel/gate-passes/{id:\d+}/cancel', function ($p) {
+    $me = portal_student_require();
+    ps_throttle($me, 'hostel-gate-pass', 30, 3600);
+    $r = ps_gate_pass_cancel($me['student'], (int) $p['id']);
+    api_ok($r, 'Gate pass ' . $r['pass_no'] . ' has been cancelled.');
+}, ['auth' => false]);
+
 route('GET', '/portal/student/transport', function () {
     $me = portal_student_require();
     api_ok(ps_transport($me['student']));

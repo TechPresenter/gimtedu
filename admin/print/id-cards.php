@@ -19,7 +19,7 @@ $institute = institute_name();
 $phone = (string) setting('phone', '+91 9955446477');
 $email = (string) setting('email', 'info@gimt.ac.in');
 $addressInst = (string) setting('address', '');
-$logoWhite = logo_url(true);
+$logoWhite = logo_emblem_url(true);
 
 /** Corner crop marks around a card (lines outside the card edges). */
 function idc_marks(): string

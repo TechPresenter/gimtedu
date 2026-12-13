@@ -385,7 +385,29 @@ export interface HostelComplaint {
   created_at: string;
   location: string;
 }
+export interface GatePass {
+  id: number;
+  pass_no: string;
+  type: string;
+  type_label: string;
+  leave_at: string;
+  return_by: string;
+  destination: string;
+  reason: string;
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled' | 'out' | 'returned';
+  status_label: string;
+  late: boolean;
+  note: string | null;
+  out_at: string | null;
+  in_at: string | null;
+  can_cancel: boolean;
+}
 export interface StudentHostel {
+  passes: GatePass[];
+  pass_types: Record<string, string>;
+  mess: { meals: Record<string, string>; timings: Record<string, string>; days: { day_no: number; day: string; meals: Record<string, string> }[]; today: number } | null;
+  /** Public hostel page (interest form) for students without a room. */
+  page: { status: 'hidden' | 'planned' | 'open'; register: boolean; url: string };
   allocation: {
     allocation_no: string;
     hostel: string;

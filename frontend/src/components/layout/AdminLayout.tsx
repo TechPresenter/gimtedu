@@ -94,7 +94,7 @@ export function Splash() {
     <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-slate-50 dark:bg-slate-950">
       {/* the uploaded logo (Settings › Website › Logo), on a white card in dark mode so a navy logo stays readable */}
       <span className="rounded-2xl dark:bg-white dark:px-4 dark:py-3">
-        <img src={BRAND_LOGO} alt="Global IMT" className="h-16 w-auto animate-pulse" />
+        <img src={BRAND_LOGO} alt="GIMT" className="h-16 w-auto animate-pulse" />
       </span>
       <p className="text-sm text-slate-500">Loading SmartCampus…</p>
     </div>
