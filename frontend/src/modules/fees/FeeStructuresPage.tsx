@@ -424,7 +424,7 @@ function StructureEditor({ id, onClose, onSaved }: { id: number | null; onClose:
 
 /* ------------------------------------------------------------------ assign */
 
-interface AssignPreview { matched: number; already_invoiced: number; to_create: number; total_amount: number; sample: { name: string; student_uid: string; amount: number }[]; created: number }
+interface AssignPreview { matched: number; already_invoiced: number; to_create: number; total_amount: number; sample: { name: string; student_uid: string; amount: number }[]; created: number; zone?: string | null }
 
 function AssignModal({ id, onClose }: { id: number | null; onClose: () => void }) {
   const toast = useToast();
@@ -494,6 +494,7 @@ function AssignModal({ id, onClose }: { id: number | null; onClose: () => void }
       <div className="mt-5">
         {error ? <Alert variant="error">{(error as ApiError).message}</Alert> : !preview ? <Skeleton className="h-28" /> : (
           <>
+            {preview.zone && <Alert variant="info" className="mb-3">You are viewing {preview.zone}. Only students of this zone get an invoice.</Alert>}
             <div className={clsx('grid grid-cols-2 gap-2.5 sm:grid-cols-4 transition-opacity', isFetching && 'opacity-60')}>
               <PreviewTile label="Matching students" value={formatNumber(preview.matched)} />
               <PreviewTile label="Already invoiced" value={formatNumber(preview.already_invoiced)} />

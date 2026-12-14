@@ -1,8 +1,11 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, CalendarClock, ExternalLink, Globe, KeyRound, Lightbulb, MapPin, ShieldCheck, Sparkles, UserRound } from 'lucide-react';
 import { Badge, Button, Card, CardHeader, DescriptionList, EmptyState, Reveal, StatusBadge } from '@/components/ui';
+import { ZoneBadge } from '@/components/zones';
+import { useAuth } from '@/lib/auth';
 import { formatDate, formatDateTime, formatNumber, formatPhone, labelize, telHref, timeAgo } from '@/lib/format';
 import { daysLabel, STAFF_CATEGORIES, type EmployeeType, type ProfilePayload } from '../../hr';
+import { ZoneList } from '../../../system/users/ZoneAccess';
 import { LeaveBalanceList } from '../LeaveBalance';
 
 function age(dob: string | null): string {
@@ -15,6 +18,7 @@ function age(dob: string | null): string {
 }
 
 export function OverviewTab({ type, data, onTab, onCreateLogin }: { type: EmployeeType; data: ProfilePayload; onTab: (t: string) => void; onCreateLogin?: () => void }) {
+  const { can } = useAuth();
   const p = data.person;
   const interests = (p.research_interests ?? '').split(/[,;]/).map((s) => s.trim()).filter(Boolean);
   const address = [p.address, p.city, p.state, p.pincode].filter(Boolean).join(', ');
@@ -73,6 +77,7 @@ export function OverviewTab({ type, data, onTab, onCreateLogin }: { type: Employ
                   { label: 'Gender', value: p.gender ? labelize(p.gender) : null },
                   { label: 'Date of birth', value: p.dob ? `${formatDate(p.dob)}${age(p.dob)}` : null },
                   { label: 'Department', value: p.department_name },
+                  ...(type === 'staff' ? [{ label: 'Posting', value: <ZoneBadge plain id={p.zone?.id ?? null} name={p.zone?.name} color={p.zone?.color} /> }] : []),
                   { label: 'Address', value: address || null, full: true },
                 ]}
               />
@@ -124,9 +129,23 @@ export function OverviewTab({ type, data, onTab, onCreateLogin }: { type: Employ
                 <dl className="space-y-2.5 text-sm">
                   <div className="flex justify-between gap-3"><dt className="text-slate-500">Username</dt><dd className="font-semibold text-slate-900 dark:text-white">{data.account.username}</dd></div>
                   <div className="flex justify-between gap-3"><dt className="text-slate-500">Role</dt><dd className="text-right">{data.account.roles ?? '—'}</dd></div>
+                  {type === 'staff' && data.account.zone && (
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-slate-500">Works for</dt>
+                      <dd className="text-right">
+                        <ZoneList level={data.account.zone.level} zones={data.account.zone.zones} className="justify-end" />
+                        {data.account.zone.level !== 'all' && <span className="block text-xs text-slate-500">{data.account.zone.label}</span>}
+                      </dd>
+                    </div>
+                  )}
                   <div className="flex justify-between gap-3"><dt className="text-slate-500">Status</dt><dd><StatusBadge status={data.account.status} /></dd></div>
                   <div className="flex justify-between gap-3"><dt className="text-slate-500">Last login</dt><dd className="text-right" title={data.account.last_login_at ? formatDateTime(data.account.last_login_at) : undefined}>{data.account.last_login_at ? timeAgo(data.account.last_login_at) : 'Never'}</dd></div>
                   {Number(data.account.must_change_password) === 1 && <p className="flex items-center gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-200"><ShieldCheck className="h-3.5 w-3.5" /> Password change pending at first login</p>}
+                  {data.account.zone_differs && (
+                    <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+                      The login does not match the posting ({p.zone?.name ?? 'Head Office'}). {can('users', 'edit') ? <Link className="font-semibold underline" to={`/users?q=${encodeURIComponent(data.account.username)}`}>Change it in Users</Link> : 'Ask a person who manages users.'}
+                    </p>
+                  )}
                 </dl>
               ) : (
                 <EmptyState

@@ -4,17 +4,20 @@ import clsx from 'clsx';
 import { Ban, KeyRound, Lock, LockOpen, LogIn, Printer, ShieldCheck, ShieldOff, UserCheck, UserPlus, Users, UserX } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { CrudTable } from '@/components/crud';
-import { Avatar, Badge, Button, Card, PageHeader, Skeleton, StatCard, Stagger, StatusBadge, useConfirm, useToast } from '@/components/ui';
+import { Alert, Avatar, Badge, Button, Card, PageHeader, Skeleton, StatCard, Stagger, StatusBadge, useConfirm, useToast } from '@/components/ui';
 import { api, ApiError, apiUrl } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useApi } from '@/lib/queries';
 import { formatDateTime, timeAgo } from '@/lib/format';
 import type { Row } from '@/lib/types';
+import { ZoneDot } from '@/components/zones';
 import { RoleBadges, roleDotClass } from './components';
+import { StrandedLeadsModal } from './users/StrandedLeadsModal';
+import { ZoneList } from './users/ZoneAccess';
 import { UserFormModal } from './users/UserFormModal';
 import { UserDrawer } from './users/UserDrawer';
 import { ResetPasswordModal } from './users/ResetPasswordModal';
-import type { UserRow, UserStats } from './types';
+import { openLeads, type StrandedLeads, type UserRow, type UserStats } from './types';
 
 /** users.two_factor_enabled comes back as 1 / "1" / true depending on the driver */
 const hasTwoFactor = (r: Row) => r.two_factor_enabled === true || Number(r.two_factor_enabled) === 1;
@@ -30,20 +33,23 @@ export default function UsersPage() {
   const [editId, setEditId] = useState<number | null>(null);
   const [detailId, setDetailId] = useState<number | null>(null);
   const [resetUser, setResetUser] = useState<UserRow | null>(null);
+  const [leadsOf, setLeadsOf] = useState<{ id: number; name: string } | null>(null);
   const { data: stats, isLoading: statsLoading } = useApi<UserStats>(['users-stats'], 'users/stats');
 
   const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ['crud', 'users'] }), qc.invalidateQueries({ queryKey: ['users-stats'] }), qc.invalidateQueries({ queryKey: ['user-detail'] })]);
-  const run = async (fn: () => Promise<{ message: string }>) => {
+  const run = async (fn: () => Promise<{ message: string; data?: unknown }>) => {
     try {
       const res = await fn();
       toast.success(res.message);
+      const left = (res.data as { stranded?: StrandedLeads | null } | null)?.stranded;
+      if (left) setLeadsOf(left);
       await refresh();
     } catch (e) {
       toast.error((e as ApiError).message);
     }
   };
   /** Apply a quick filter from a KPI card or role chip (re-mounts the table so it reads the URL). */
-  const quickFilter = (key: 'status' | 'role', value: string) => {
+  const quickFilter = (key: 'status' | 'role' | 'zone_id', value: string) => {
     setParams(value ? { [`f.${key}`]: value } : {}, { replace: true });
     setTableKey((k) => k + 1);
   };
@@ -107,7 +113,20 @@ export default function UsersPage() {
         ))}
       </Stagger>
 
-      {/* Users per role */}
+      {!!stats?.stranded.length && (
+        <Alert variant="warning" className="mb-6" title={`${openLeads(stats.stranded.reduce((n, s) => n + s.enquiries + s.admissions, 0))} with people who cannot work on them`}>
+          <p>The login is inactive or does not work in the zone of the lead. Give them to somebody else.</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {stats.stranded.map((s) => (
+              <Button key={s.id} size="xs" variant="secondary" onClick={() => setLeadsOf(s)}>
+                {s.name} ({s.enquiries + s.admissions})
+              </Button>
+            ))}
+          </div>
+        </Alert>
+      )}
+
+      {/* Users per role and per zone */}
       <Card className="mb-6 px-4 py-3.5">
         <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Users by role · click to filter</p>
         <div className="flex flex-wrap gap-2">
@@ -126,6 +145,26 @@ export default function UsersPage() {
             </button>
           ))}
         </div>
+        {!!stats && stats.zones.length > 1 && (
+          <>
+            <p className="mb-2.5 mt-4 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Users by zone · click to filter</p>
+            <div className="flex flex-wrap gap-2">
+              {stats.zones.map((z) => (
+                <button
+                  key={z.id ?? 0}
+                  type="button"
+                  onClick={() => quickFilter('zone_id', z.id ? String(z.id) : 'none')}
+                  className="group inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white py-1 pl-2.5 pr-1.5 text-xs font-medium text-slate-700 transition duration-200 hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-soft dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                  title={z.id ? `Show users of the ${z.name}` : 'Show Head Office users'}
+                >
+                  <ZoneDot color={z.color} className="!h-2 !w-2" />
+                  {z.name}
+                  <span className="rounded-full bg-slate-100 px-1.5 text-[10px] font-semibold tabular-nums text-slate-600 transition group-hover:bg-brand-50 group-hover:text-brand-800 dark:bg-slate-800 dark:text-slate-300">{z.users}</span>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
       </Card>
 
       <CrudTable
@@ -153,6 +192,12 @@ export default function UsersPage() {
             </button>
           ),
           role_names: (r) => <RoleBadges roles={r.role_list ?? []} max={2} />,
+          zone_names: (r) => (
+            <div className="leading-tight">
+              <ZoneList level={(r as unknown as UserRow).zone_level} zones={(r as unknown as UserRow).zone_list ?? []} className="text-sm text-slate-700 dark:text-slate-200" />
+              {r.zone_level !== 'all' && <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{r.zone_level_label}</p>}
+            </div>
+          ),
           status: (r) => (
             <div className="flex flex-wrap items-center gap-1">
               <StatusBadge status={r.status} />
@@ -233,12 +278,25 @@ export default function UsersPage() {
         }
       />
 
-      <UserFormModal open={formOpen} onClose={() => setFormOpen(false)} id={editId} onSaved={() => void refresh()} />
+      <UserFormModal
+        open={formOpen}
+        onClose={() => setFormOpen(false)}
+        id={editId}
+        onSaved={(_id, stranded) => {
+          if (stranded) setLeadsOf(stranded);
+          void refresh();
+        }}
+      />
+      <StrandedLeadsModal user={leadsOf} onClose={() => setLeadsOf(null)} />
       <UserDrawer
         id={detailId}
         onClose={() => setDetailId(null)}
         onEdit={(id) => openEdit(id)}
         onResetPassword={(u) => setResetUser(u)}
+        onLeads={(u) => {
+          setDetailId(null);
+          setLeadsOf(u);
+        }}
       />
       <ResetPasswordModal user={resetUser} onClose={() => setResetUser(null)} />
     </>

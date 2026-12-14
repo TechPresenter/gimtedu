@@ -88,10 +88,10 @@ if (!$menu) {
             ['title' => 'Events', 'url' => '/events', 'icon' => 'calendar-check', 'description' => 'Seminars, fests and workshops', 'children' => []],
             ['title' => 'Notice Board', 'url' => '/notices', 'icon' => 'megaphone', 'description' => 'Circulars, exam and holiday notices', 'children' => []],
         ]],
+        ['title' => 'Our Zones', 'url' => '/office-network', 'icon' => 'map', 'children' => []],
         ['title' => 'About', 'url' => '/about', 'children' => [
             ['title' => 'About GIMT', 'url' => '/about', 'icon' => 'landmark', 'description' => 'Our story, campus and values', 'children' => []],
             ['title' => 'Vision & Mission', 'url' => '/vision-mission', 'icon' => 'target', 'description' => 'What drives us every day', 'children' => []],
-            ['title' => 'Our Zones', 'url' => '/office-network', 'icon' => 'network', 'description' => 'Six proposed zones across India', 'children' => []],
             ['title' => 'Approvals & Affiliations', 'url' => '/about#approvals', 'icon' => 'badge-check', 'description' => 'Recognitions of our programs', 'children' => []],
             ['title' => 'Mandatory Disclosure', 'url' => '/mandatory-disclosure', 'icon' => 'file-text', 'description' => 'Statutory information about GIMT', 'children' => []],
             ['title' => 'Policies', 'url' => '/policies', 'icon' => 'shield-check', 'description' => 'Anti-ragging, grievance & POSH', 'children' => []],
@@ -186,7 +186,6 @@ $quick = site_menu('header_quick') ?: site_menu_visible([
     ['title' => 'Placements', 'url' => '/placement', 'icon' => 'briefcase-business'],
     ['title' => 'Notices', 'url' => '/notices', 'icon' => 'megaphone'],
     ['title' => 'Events', 'url' => '/events', 'icon' => 'calendar-days'],
-    ['title' => 'Our Zones', 'url' => '/office-network', 'icon' => 'map'],
     ['title' => 'Contact Us', 'url' => '/contact', 'icon' => 'map-pin'],
 ]);
 $pathOf = fn (string $u): string => trim((string) (parse_url($u, PHP_URL_PATH) ?? ''), '/');

@@ -10,7 +10,7 @@ require_once APP_ROOT . '/app/services/system.php';
 
 route('GET', '/roles/matrix', function () {
     api_require('roles', 'view');
-    $roles = db_all('SELECT r.id, r.name, r.slug, r.description, r.color, r.is_system, r.is_super, r.created_at,
+    $roles = db_all('SELECT r.id, r.name, r.slug, r.description, r.color, r.is_system, r.is_super, r.zone_level, r.created_at,
                             (SELECT COUNT(*) FROM user_roles ur WHERE ur.role_id = r.id) AS users_count
                      FROM roles r ORDER BY r.is_super DESC, r.id');
     $grants = [];
@@ -37,7 +37,7 @@ route('GET', '/roles/matrix', function () {
         $total += count($def['actions']);
     }
     api_ok(['groups' => permission_matrix_groups(), 'actions' => permission_action_meta(), 'roles' => $roles, 'total_permissions' => $total,
-        'can' => ['create' => can('roles', 'create'), 'edit' => can('roles', 'edit'), 'delete' => can('roles', 'delete')]]);
+        'zone_limits' => zone_module_limits(), 'zone_note' => SYSTEM_ZONE_ROLE_NOTE, 'can' => ['create' => can('roles', 'create'), 'edit' => can('roles', 'edit'), 'delete' => can('roles', 'delete')]]);
 });
 
 route('PUT', '/roles/{id:\d+}/permissions', function ($p) {
@@ -108,7 +108,7 @@ route('POST', '/roles/{id:\d+}/duplicate', function ($p) {
     }
     $id = db_transaction(function () use ($src, $in, $slug) {
         $id = db_insert('roles', ['name' => $in['name'], 'slug' => $slug, 'description' => mb_substr('Copy of ' . $src['name'] . ($src['description'] ? ' — ' . $src['description'] : ''), 0, 255),
-            'is_system' => 0, 'is_super' => 0, 'color' => $src['color']]);
+            'is_system' => 0, 'is_super' => 0, 'color' => $src['color'], 'zone_level' => $src['zone_level']]);
         db_exec('INSERT INTO role_permissions (role_id, permission_id) SELECT ?, permission_id FROM role_permissions WHERE role_id = ?', [$id, $src['id']]);
         return $id;
     });

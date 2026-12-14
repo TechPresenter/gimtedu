@@ -5,12 +5,14 @@ import clsx from 'clsx';
 import {
   Award, BadgeCheck, Ban, ChevronLeft, ChevronRight, Clock, Eye, FileCheck2, GripVertical, Hourglass, MoreHorizontal, PhoneCall, RefreshCw, Undo2, UserX,
 } from 'lucide-react';
-import { Avatar, Button, Dropdown, IconButton, SearchInput, Select, Skeleton, Toggle, toneClasses, useToast } from '@/components/ui';
+import { Avatar, Button, Dropdown, type DropdownItem, IconButton, SearchInput, Select, Skeleton, Toggle, toneClasses, useToast } from '@/components/ui';
+import { ZoneDot, useAssignees, useZoneActions } from '@/components/zones';
 import { api, ApiError } from '@/lib/api';
 import { useApi, useInvalidate, useLookup } from '@/lib/queries';
-import { useAuth } from '@/lib/auth';
+import { useAuth, useZone } from '@/lib/auth';
 import { useDebounce } from '@/lib/hooks';
 import { formatMoney } from '@/lib/format';
+import type { Row } from '@/lib/types';
 import { CLOSED_STAGES, DueChip, FollowupModal, PIPELINE, STAGE_TONE, StageMoveModal, sourceLabel, stageLabel, type BoardCard, type FollowupTarget, type MoveRequest } from './shared';
 
 interface BoardColumn {
@@ -72,7 +74,13 @@ export function KanbanBoard({ sessionId }: { sessionId: number | null }) {
   const params = { session_id: sessionId ?? undefined, q: debouncedQ || undefined, program_id: programId || undefined, assigned_to: counsellor || undefined, closed: showClosed ? 1 : undefined };
   const { data, isLoading, isFetching, refetch, error } = useApi<BoardData>(['adm-board', params], 'admissions/board', params, { placeholderData: keepPreviousData });
   const { data: programs = [] } = useLookup('programs');
-  const { data: users = [] } = useLookup('users');
+  // Head Office: every user as before; a zonal head: the people of the own zones; a counsellor has only the own cards
+  const { headOffice, own, zones, view } = useZone();
+  const { data: users = [] } = useLookup('users', {}, headOffice);
+  const { data: team = [] } = useAssignees('admissions', null, !headOffice && !own);
+  const counsellors = headOffice ? users : team.map((p) => ({ value: p.id, label: p.name }));
+  const zone = useZoneActions('admissions');
+  const showZone = zones.length > 1 && !view;
   const [extra, setExtra] = useState<Record<string, BoardCard[]>>({});
   const [loadingMore, setLoadingMore] = useState<string | null>(null);
   const [dragging, setDragging] = useState<BoardCard | null>(null);
@@ -139,7 +147,7 @@ export function KanbanBoard({ sessionId }: { sessionId: number | null }) {
         <SearchInput value={q} onChange={setQ} placeholder="Search applicant, application no, phone…" className="w-full lg:max-w-xs" size="sm" />
         <div className="flex flex-wrap items-center gap-2 lg:ml-auto">
           <Select inputSize="sm" value={programId} onChange={(e) => setProgramId(e.target.value)} options={programs.map((p) => ({ value: p.value, label: p.label.split(' — ')[0] }))} placeholder="All programs" aria-label="Program" className="!w-40" />
-          <Select inputSize="sm" value={counsellor} onChange={(e) => setCounsellor(e.target.value)} options={users} placeholder="All counsellors" aria-label="Counsellor" className="!w-44" />
+          {!own && <Select inputSize="sm" value={counsellor} onChange={(e) => setCounsellor(e.target.value)} options={counsellors} placeholder="All counsellors" aria-label="Counsellor" className="!w-44" />}
           <div className="rounded-lg border border-slate-200 px-2.5 py-1 dark:border-slate-700">
             <Toggle checked={showClosed} onChange={setShowClosed} label={<span className="text-xs">Closed stages</span>} />
           </div>
@@ -210,6 +218,8 @@ export function KanbanBoard({ sessionId }: { sessionId: number | null }) {
                         setOver(null);
                       }}
                       onMove={move}
+                      zoneItems={zone.rowItems(card as unknown as Row)}
+                      zoneOf={showZone && card.zone_id !== undefined ? zones.find((z) => z.id === card.zone_id) ?? { name: 'Head Office', color: '' } : undefined}
                       onFollowup={() => setFollowup({ kind: 'admission', id: card.id, name: card.name, sub: card.application_no })}
                     />
                   ))}
@@ -226,6 +236,7 @@ export function KanbanBoard({ sessionId }: { sessionId: number | null }) {
       )}
       <StageMoveModal request={moveReq} onClose={() => setMoveReq(null)} />
       <FollowupModal open={!!followup} target={followup} onClose={() => setFollowup(null)} />
+      {zone.dialogs}
     </div>
   );
 }
@@ -240,9 +251,12 @@ interface CardProps {
   onDragEnd: () => void;
   onMove: (c: BoardCard, to: string) => void;
   onFollowup: () => void;
+  /** "Give to ..." / "Move to another zone" */
+  zoneItems: (DropdownItem | false)[];
+  zoneOf?: { name: string; color: string };
 }
 
-function KanbanCard({ card, canEdit, canApprove, busy, dragging, onDragStart, onDragEnd, onMove, onFollowup }: CardProps) {
+function KanbanCard({ card, canEdit, canApprove, busy, dragging, onDragStart, onDragEnd, onMove, onFollowup, zoneItems, zoneOf }: CardProps) {
   const next = nextOf(card.stage);
   const prev = prevOf(card.stage);
   const locked = card.converted;
@@ -253,8 +267,9 @@ function KanbanCard({ card, canEdit, canApprove, busy, dragging, onDragStart, on
   const menu = [
     { label: 'View profile', icon: Eye, to: `/admissions/${card.id}` },
     canEdit && { label: 'Log follow-up', icon: PhoneCall, onClick: onFollowup },
+    ...zoneItems,
     canEdit && !locked && allowed.includes('waitlisted') && canApprove && { label: 'Waitlist', icon: Hourglass, onClick: () => onMove(card, 'waitlisted') },
-    canEdit && !locked && allowed.includes('withdrawn') && { divider: true, label: 'd' },
+    canEdit && !locked && allowed.includes('withdrawn') && { divider: true, label: '' },
     canEdit && !locked && allowed.includes('withdrawn') && { label: 'Mark withdrawn', icon: UserX, onClick: () => onMove(card, 'withdrawn') },
     canEdit && !locked && allowed.includes('rejected') && (!needsApprove('rejected') || canApprove) && { label: 'Reject', icon: Ban, danger: true, onClick: () => onMove(card, 'rejected') },
   ];
@@ -280,12 +295,13 @@ function KanbanCard({ card, canEdit, canApprove, busy, dragging, onDragStart, on
           <p className="truncate font-mono text-[10.5px] text-slate-500 dark:text-slate-400">{card.application_no}</p>
         </div>
         {canEdit && !locked && <GripVertical className="mt-0.5 h-4 w-4 shrink-0 text-slate-300 opacity-0 transition group-hover:opacity-100 dark:text-slate-600" aria-hidden />}
-        <Dropdown label={`Actions for ${card.name}`} triggerClassName="btn-icon -mr-1 -mt-1 !h-7 !w-7 !rounded-lg" trigger={<MoreHorizontal className="h-4 w-4" />} items={menu} width="w-48" />
+        <Dropdown label={`Actions for ${card.name}`} triggerClassName="btn-icon -mr-1 -mt-1 !h-7 !w-7 !rounded-lg" trigger={<MoreHorizontal className="h-4 w-4" />} items={menu} width="w-56" />
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <span className="badge badge-navy !px-2 !text-[11px]">{card.program}</span>
         <span className="badge badge-slate !px-2 !text-[11px]">{sourceLabel(card.source)}</span>
         {card.converted && <span className="badge badge-green !px-2 !text-[11px]">Enrolled</span>}
+        {zoneOf && <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400" title={`Zone: ${zoneOf.name}`}><ZoneDot color={zoneOf.color} className="!h-2 !w-2" />{zoneOf.name.replace(' Zone', '')}</span>}
       </div>
       <dl className="mt-2.5 grid grid-cols-3 gap-1 text-[11px] text-slate-500 dark:text-slate-400">
         <div className="flex items-center gap-1" title="Documents verified">

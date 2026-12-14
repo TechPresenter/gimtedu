@@ -1,4 +1,8 @@
+import type { ZoneRef } from '@/lib/types';
 import type { WaMessage, WaTemplateButton } from '../shared';
+
+/** Zone of the contact; null = Head Office list. */
+export type InboxZone = Pick<ZoneRef, 'id' | 'name' | 'color'> | null;
 
 /** Inbox list filters (counts come back with the first page). */
 export type InboxFilter = 'all' | 'unread' | 'read' | 'open' | 'pending' | 'resolved' | 'mine' | 'unassigned' | 'bot';
@@ -22,6 +26,7 @@ export interface InboxRow {
   phone_masked?: boolean;
   contact_type: string;
   program_name: string | null;
+  zone?: InboxZone;
   opt_in: boolean;
   blocked: boolean;
   status: ConvStatus;
@@ -85,6 +90,7 @@ export interface InboxProfile {
   payment_status: string | null;
   counsellor_id: number | null;
   counsellor_name: string | null;
+  zone?: InboxZone;
   city: string | null;
   state: string | null;
   language: string | null;
@@ -106,6 +112,8 @@ export interface InboxProfile {
 export interface InboxPermissions {
   send: boolean;
   edit: boolean;
+  /** give the chat to a person (not for zone counsellors) */
+  assign?: boolean;
   delete: boolean;
   manage: boolean;
   claim: boolean;
@@ -208,6 +216,10 @@ export interface InboxAgent {
   email: string;
   designation: string | null;
   avatar: string | null;
+  /** all = Head Office, zone = zonal head, own = counsellor */
+  level?: 'all' | 'zone' | 'own';
+  zones?: number[];
+  zone_names?: string;
   is_me: boolean;
   open_assigned: number;
   pending: number;

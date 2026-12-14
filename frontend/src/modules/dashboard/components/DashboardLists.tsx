@@ -46,9 +46,9 @@ function activityVisual(a: ActivityItem): { icon: LucideIcon; hue: Hue } {
   return { icon: ACTION_ICON[a.action] ?? Activity, hue: 'slate' };
 }
 
-export function ActivitiesCard({ items, can }: { items: ActivityItem[]; can: Can }) {
+export function ActivitiesCard({ items, can, subtitle = 'Latest changes across the campus' }: { items: ActivityItem[]; can: Can; subtitle?: string }) {
   return (
-    <Panel title="Recent Activities" subtitle="Latest changes across the campus" icon={History} hue="indigo" action={can('activity_logs') ? <ViewAll to="/activity-logs" /> : undefined}>
+    <Panel title="Recent Activities" subtitle={subtitle} icon={History} hue="indigo" action={can('activity_logs') ? <ViewAll to="/activity-logs" /> : undefined}>
       {items.length === 0 ? (
         <PanelEmpty icon={History} title="No recent activity" description="Admissions, payments, results and other changes will show up here." />
       ) : (
@@ -100,6 +100,12 @@ function DateTile({ date, hue }: { date: string; hue: Hue }) {
   );
 }
 
+/** Link to the module, or plain text when the user may not open it. */
+function UpcomingRow({ to, children }: { to: string | null; children: ReactNode }) {
+  if (!to) return <div className="-mx-2 flex items-center gap-3 px-2 py-2.5">{children}</div>;
+  return <Link to={to} className="group -mx-2 flex items-center gap-3 rounded-xl px-2 py-2.5 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:hover:bg-slate-800/50">{children}</Link>;
+}
+
 export function UpcomingCard({ items, can }: { items: UpcomingItem[]; can: Can }) {
   return (
     <Panel title="Upcoming Events & Deadlines" subtitle="Next 60 days" icon={CalendarClock} hue="rose" action={can('events') ? <ViewAll to="/events" /> : undefined}>
@@ -111,7 +117,7 @@ export function UpcomingCard({ items, can }: { items: UpcomingItem[]; can: Can }
             const c = CATEGORY[it.category] ?? CATEGORY.event;
             return (
               <li key={`${it.date}-${i}`}>
-                <Link to={it.url} className="group -mx-2 flex items-center gap-3 rounded-xl px-2 py-2.5 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:hover:bg-slate-800/50">
+                <UpcomingRow to={it.url}>
                   <DateTile date={it.date} hue={c.hue} />
                   <span className="min-w-0 flex-1">
                     <span className="line-clamp-2 block text-[13px] font-semibold leading-snug text-slate-800 group-hover:text-brand-800 dark:text-slate-100 dark:group-hover:text-white">{it.title}</span>
@@ -122,7 +128,7 @@ export function UpcomingCard({ items, can }: { items: UpcomingItem[]; can: Can }
                     </span>
                   </span>
                   <span className={clsx('hidden shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold sm:inline-flex', HUES[c.hue].soft)}>{c.label}</span>
-                </Link>
+                </UpcomingRow>
               </li>
             );
           })}

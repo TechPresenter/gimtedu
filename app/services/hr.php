@@ -122,12 +122,13 @@ function hr_next_employee_id(string $type): string
 {
     $prefix = $type === 'faculty' ? 'GIMT-F' : 'GIMT-S';
     $seq = 'employee_' . hr_type($type);
-    $max = (int) db_value('SELECT MAX(CAST(SUBSTRING(employee_id, ?) AS UNSIGNED)) FROM ' . $type . ' WHERE employee_id LIKE ?', [strlen($prefix) + 1, $prefix . '%']);
+    // numbers are unique in the whole institute, not only in the zone that is on screen
+    $max = (int) zone_unscoped(fn () => db_value('SELECT MAX(CAST(SUBSTRING(employee_id, ?) AS UNSIGNED)) FROM ' . $type . ' WHERE employee_id LIKE ?', [strlen($prefix) + 1, $prefix . '%']));
     db_exec('INSERT INTO sequences (name, current_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE current_value = GREATEST(current_value, ?)', [$seq, $max, $max]);
     $guard = 0;
     do {
         $candidate = next_number($seq, $prefix . '{n:3}');
-    } while ((int) db_value('SELECT COUNT(*) FROM ' . $type . ' WHERE employee_id = ?', [$candidate]) && ++$guard < 50);
+    } while ((int) zone_unscoped(fn () => db_value('SELECT COUNT(*) FROM ' . $type . ' WHERE employee_id = ?', [$candidate])) && ++$guard < 50);
     return $candidate;
 }
 
@@ -177,13 +178,43 @@ function hr_validate_person(array $data, ?array $old, array $input, string $type
         } elseif ($username !== '' && (int) db_value('SELECT COUNT(*) FROM users WHERE username = ?', [$username])) {
             $errors['login_username'] = 'This username is already taken.';
         }
-        if ($type === 'staff' && !empty($input['login_role_id'])) {
-            if (!(int) db_value('SELECT COUNT(*) FROM roles WHERE id = ? AND is_super = 0', [(int) $input['login_role_id']])) {
-                $errors['login_role_id'] = 'Select a valid role.';
-            }
+        if ($e = hr_login_role($type, $input['login_role_id'] ?? null, !empty($data['zone_id']) ? (int) $data['zone_id'] : null)[1]) {
+            $errors[$type === 'staff' ? 'login_role_id' : 'create_login'] = $e;
         }
     }
     return $errors;
+}
+
+/**
+ * Role for the login of an employee: faculty always get the Faculty role, staff the chosen one or "Staff". Returns
+ * [role row | null, error | null]. The same rule as in System > Users: nobody can give a role with more rights than the own
+ * ones (the Faculty Portal does not count, it opens only the own classes). A role with a zone limit needs a posting zone.
+ */
+function hr_login_role(string $type, $roleId, ?int $zoneId): array
+{
+    require_once APP_ROOT . '/app/services/system.php';
+    $chosen = $type === 'staff' && is_scalar($roleId) && (string) $roleId !== '';
+    $role = $chosen ? db_row('SELECT * FROM roles WHERE id = ? AND is_super = 0', [(int) $roleId]) : db_row('SELECT * FROM roles WHERE slug = ?', [$type === 'faculty' ? 'faculty' : 'staff']);
+    if (!$role) {
+        return [null, $chosen ? 'Select a valid role.' : 'The login role is not configured. Create it under Roles & Permissions first.'];
+    }
+    if ($e = system_role_grant_error($role, $type === 'faculty' ? ['faculty_portal'] : [])) {
+        return [null, $e];
+    }
+    if (!empty($role['zone_level']) && !$zoneId) {
+        return [null, "The {$role['name']} role works in a zone only. Choose the posting zone of this person first."];
+    }
+    return [$role, null];
+}
+
+/**
+ * Zone access of a login made for an employee: [level, zone ids]. Posted in a zone = that zone, with the limit of the role;
+ * a role without a limit starts with "only own leads" (the Head Office can widen it in System > Users). Not posted in a
+ * zone = Head Office.
+ */
+function hr_login_zone(array $role, ?int $zoneId): array
+{
+    return $zoneId ? [$role['zone_level'] ?: 'own', [$zoneId]] : ['all', []];
 }
 
 /** Normalises formats before saving (upper-case PAN/IFSC, digits-only account, auto employee id). */
@@ -302,8 +333,9 @@ function hr_suggest_username(array $person): string
 
 /**
  * Creates a users row (+ role) linked to the employee and emails the credentials.
- * Faculty always get the "Faculty" role; staff get $opts['role_id'] or the "Staff" role.
- * @return array{user_id:int, username:string, password:string, email:string, emailed:bool, role:string}
+ * Faculty always get the "Faculty" role; staff get $opts['role_id'] or the "Staff" role (hr_login_role). The zone access
+ * comes from the posting zone and the role (hr_login_zone).
+ * @return array{user_id:int, username:string, password:string, email:string, emailed:bool, role:string, works_for:string}
  */
 function hr_create_account(string $type, int $id, array $opts = []): array
 {
@@ -329,21 +361,14 @@ function hr_create_account(string $type, int $id, array $opts = []): array
     } elseif ((int) db_value('SELECT COUNT(*) FROM users WHERE username = ?', [$username])) {
         throw new CrudValidationException(['login_username' => 'This username is already taken.']);
     }
-    if ($type === 'faculty') {
-        $role = db_row("SELECT id, name FROM roles WHERE slug = 'faculty'");
-    } elseif (!empty($opts['role_id'])) {
-        $role = db_row('SELECT id, name FROM roles WHERE id = ? AND is_super = 0', [(int) $opts['role_id']]);
-        if (!$role) {
-            throw new CrudValidationException(['login_role_id' => 'Select a valid role.']);
-        }
-    } else {
-        $role = db_row("SELECT id, name FROM roles WHERE slug = 'staff'");
+    $posting = !empty($p['zone_id']) ? (int) $p['zone_id'] : null;
+    [$role, $roleError] = hr_login_role($type, $opts['role_id'] ?? null, $posting);
+    if ($roleError) {
+        throw new CrudValidationException(['login_role_id' => $roleError], $roleError);
     }
-    if (!$role) {
-        throw new CrudException('The login role is not configured. Create it under Roles & Permissions first.');
-    }
+    [$level, $zones] = hr_login_zone($role, $posting);
     $password = hr_random_password();
-    $userId = db_transaction(function () use ($p, $type, $id, $email, $username, $password, $role) {
+    $userId = db_transaction(function () use ($p, $type, $id, $email, $username, $password, $role, $level, $zones) {
         $uid = db_insert('users', [
             'name' => mb_substr($p['full_name'], 0, 150), 'username' => $username, 'email' => $email, 'phone' => $p['phone'] ?? null,
             'password_hash' => password_hash($password, PASSWORD_DEFAULT), 'designation' => $p['designation'] ?? null,
@@ -351,9 +376,11 @@ function hr_create_account(string $type, int $id, array $opts = []): array
             'status' => 'active', 'must_change_password' => 1, 'created_by' => user_id(),
         ]);
         db_insert('user_roles', ['user_id' => $uid, 'role_id' => (int) $role['id']]);
+        system_zone_access_save($uid, $level, $zones);
         db_update($type, ['user_id' => $uid], 'id = ?', [$id]);
         return $uid;
     });
+    $works = system_zone_text($level, $zones);
     $loginUrl = absolute_url('admin/');
     $vars = ['name' => $p['full_name'], 'username' => $username, 'password' => $password, 'email' => $email, 'login_url' => $loginUrl, 'role' => $role['name']];
     $tpl = db_value("SELECT code FROM email_templates WHERE code IN ('account_created', 'user_credentials', 'welcome_user') AND status = 'active' ORDER BY FIELD(code, 'account_created', 'user_credentials', 'welcome_user') LIMIT 1");
@@ -367,8 +394,8 @@ function hr_create_account(string $type, int $id, array $opts = []): array
             . '<p>You will be asked to set a new password when you sign in for the first time. Do not share these credentials.</p>';
         $emailed = send_mail($email, 'Your ' . institute_name() . ' SmartCampus login', $html, $opts2);
     }
-    log_activity('create', $type, $id, 'Created login account "' . $username . '" (' . $role['name'] . ') for ' . $p['full_name'] . ($emailed ? '; credentials emailed' : ''));
-    return ['user_id' => $userId, 'username' => $username, 'password' => $password, 'email' => $email, 'emailed' => $emailed, 'role' => $role['name']];
+    log_activity('create', $type, $id, 'Created login account "' . $username . '" (' . $role['name'] . ', ' . $works . ') for ' . $p['full_name'] . ($emailed ? '; credentials emailed' : ''));
+    return ['user_id' => $userId, 'username' => $username, 'password' => $password, 'email' => $email, 'emailed' => $emailed, 'role' => $role['name'], 'works_for' => $works];
 }
 
 /* ------------------------------------------------------------------
@@ -852,6 +879,17 @@ function hr_profile(string $type, int $id): ?array
                    WHERE a.type = ? AND r.person_type = ? AND r.person_id = ? AND a.attendance_date BETWEEN ? AND ?", [$type, $type, $id, $w['start'], $w['end']]);
     $account = !empty($p['user_id']) ? db_row('SELECT u.id, u.username, u.email, u.status, u.last_login_at, u.must_change_password, GROUP_CONCAT(r.name) AS roles
                                                FROM users u LEFT JOIN user_roles ur ON ur.user_id = u.id LEFT JOIN roles r ON r.id = ur.role_id WHERE u.id = ? GROUP BY u.id', [(int) $p['user_id']]) : null;
+    if ($type === 'staff') {
+        $p['zone'] = !empty($p['zone_id']) ? (zones_all()[(int) $p['zone_id']] ?? null) : null; // posting; null = Head Office
+    }
+    if ($account) {
+        require_once APP_ROOT . '/app/services/system.php';
+        $login = zone_login((int) $account['id']);
+        $account['zone'] = ['level' => $login['level'], 'label' => ZONE_LEVELS[$login['level']], 'zones' => system_zone_refs($login['zones'])];
+        // the posting changed after the login was made: the profile says so (access is changed in System > Users)
+        $account['zone_differs'] = $type === 'staff' && $account['status'] === 'active' && !system_user_is_super((int) $account['id'])
+            && ($p['zone'] ? !in_array((int) $p['zone_id'], $login['zones'], true) : $login['level'] !== 'all');
+    }
     $stats = [
         'experience_years' => $type === 'faculty' && $p['experience_years'] !== null ? (float) $p['experience_years'] : null,
         'tenure_years' => $p['joining_date'] ? round((time() - strtotime($p['joining_date'])) / (365.25 * 86400), 1) : null,
@@ -981,6 +1019,8 @@ function hr_register_employee_routes(string $type): void
             hr_sync_user($type, (int) $p['id']);   // deactivates the linked login for resigned / retired / inactive
         });
         log_activity('update', $type, (int) $p['id'], 'Changed status of ' . $person['full_name'] . ' from ' . label_from_key($person['status']) . ' to ' . label_from_key($v['status']));
-        api_ok(['status' => $v['status']], $person['full_name'] . ' marked ' . strtolower(label_from_key($v['status'])) . '.');
+        require_once APP_ROOT . '/app/services/system.php';
+        $left = !empty($person['user_id']) ? system_stranded_leads((int) $person['user_id'])[0] ?? null : null;
+        api_ok(['status' => $v['status'], 'stranded' => $left], $person['full_name'] . ' marked ' . strtolower(label_from_key($v['status'])) . '.' . system_stranded_text($left));
     });
 }

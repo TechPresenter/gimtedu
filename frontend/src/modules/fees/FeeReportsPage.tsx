@@ -9,7 +9,7 @@ import {
 import { BarChart, LineChart } from '@/components/charts';
 import { api, apiUrl, ApiError, downloadFile, type Query } from '@/lib/api';
 import { useApi, useLookup } from '@/lib/queries';
-import { useAcademicSession, useAuth } from '@/lib/auth';
+import { useAcademicSession, useAuth, useZone } from '@/lib/auth';
 import { useDebounce } from '@/lib/hooks';
 import { formatDate, formatDateTime, formatMoney, formatMoneyShort, formatNumber, labelize, timeAgo, toNumber } from '@/lib/format';
 import type { Option, Row } from '@/lib/types';
@@ -30,7 +30,9 @@ export default function FeeReportsPage() {
   const [params, setParams] = useSearchParams();
   const tab = (TABS.find((t) => t.key === params.get('tab'))?.key ?? 'collection') as TabKey;
   const setTab = (t: string) => setParams(new URLSearchParams({ tab: t }), { replace: true });
-  const meta = TABS.find((t) => t.key === tab)!;
+  const { headOffice, view } = useZone();
+  // expenses are institute money: they are not part of the cash book of one zone
+  const hint = tab === 'daybook' && (!headOffice || view) ? 'Fees received and refunded per day' : TABS.find((t) => t.key === tab)!.hint;
   return (
     <>
       <PageHeader
@@ -39,7 +41,7 @@ export default function FeeReportsPage() {
         description="Collection, outstanding, defaulter, head-wise and cash book reports — filter, export to CSV / Excel or print."
       />
       <Tabs className="mb-5" value={tab} onChange={setTab} tabs={TABS.map(({ key, label, icon }) => ({ key, label, icon }))} />
-      <Report key={tab} tab={tab} hint={meta.hint} />
+      <Report key={tab} tab={tab} hint={hint} />
     </>
   );
 }

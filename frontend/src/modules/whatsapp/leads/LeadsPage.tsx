@@ -11,7 +11,7 @@ import {
   Skeleton, Stagger, StatCard, useToast, type Column, type SortState,
 } from '@/components/ui';
 import { api, type Query } from '@/lib/api';
-import { useAuth } from '@/lib/auth';
+import { useAuth, useZone } from '@/lib/auth';
 import { formatDateTime, formatNumber, formatPercent, timeAgo } from '@/lib/format';
 import { useDebounce, useLocalStorage } from '@/lib/hooks';
 import { crmKeys, showPhone, stageInfo, useCrmRefresh, useFacets, type Paged, type WaContact } from '../contacts/crm';
@@ -29,6 +29,7 @@ function useCoarsePointer(): boolean {
   }, []);
   return coarse;
 }
+import { ZoneBadge, ZoneDot } from '@/components/zones';
 import { AssignDialog, ContactFormModal, LastMessage, NoteDialog, SendTemplateModal, StageBadge, TagChips } from '../contacts/crmUi';
 
 interface BoardColumn {
@@ -57,10 +58,11 @@ interface LeadStats {
 }
 
 const CRUMBS = [{ label: 'Dashboard', to: '/' }, { label: 'WhatsApp', to: '/whatsapp' }, { label: 'Admission Leads' }];
-const FILTERS = ['q', 'program_id', 'counsellor_id', 'lead_source', 'from', 'to'] as const;
+const FILTERS = ['q', 'program_id', 'zone_id', 'counsellor_id', 'lead_source', 'from', 'to'] as const;
 
 export default function LeadsPage() {
   const { can } = useAuth();
+  const { own } = useZone();
   const navigate = useNavigate();
   const toast = useToast();
   const qc = useQueryClient();
@@ -169,7 +171,8 @@ export default function LeadsPage() {
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-center">
           <SearchInput value={q} onChange={setQ} placeholder="Search name, phone, application no…" className="lg:w-72" size="sm" />
           <Select inputSize="sm" aria-label="Programme" className="lg:!w-56" value={params.get('program_id') ?? ''} onChange={(e) => update({ program_id: e.target.value || null })} options={optList(facets?.programs)} placeholder="All programmes" />
-          <Select inputSize="sm" aria-label="Counsellor" className="lg:!w-48" value={params.get('counsellor_id') ?? ''} onChange={(e) => update({ counsellor_id: e.target.value || null })} options={[{ value: 'me', label: 'My leads' }, { value: 'none', label: 'Unassigned' }, ...optList(facets?.counsellors)]} placeholder="All counsellors" />
+          {!!facets?.zones?.length && <Select inputSize="sm" aria-label="Zone" className="lg:!w-40" value={params.get('zone_id') ?? ''} onChange={(e) => update({ zone_id: e.target.value || null })} options={optList(facets.zones)} placeholder="All zones" />}
+          <Select inputSize="sm" aria-label="Counsellor" className={clsx('lg:!w-48', own && 'hidden')} value={params.get('counsellor_id') ?? ''} onChange={(e) => update({ counsellor_id: e.target.value || null })} options={[{ value: 'me', label: 'My leads' }, { value: 'none', label: 'Unassigned' }, ...optList(facets?.counsellors)]} placeholder="All counsellors" />
           <Select inputSize="sm" aria-label="Lead source" className="lg:!w-40" value={params.get('lead_source') ?? ''} onChange={(e) => update({ lead_source: e.target.value || null })} options={optList(facets?.lead_sources)} placeholder="All sources" />
           <div className="flex items-center gap-2">
             <Input inputSize="sm" type="date" aria-label="Added from" value={params.get('from') ?? ''} onChange={(e) => update({ from: e.target.value || null })} className="lg:!w-40" />
@@ -257,7 +260,7 @@ export default function LeadsPage() {
       </div>
 
       <ContactFormModal open={showAdd} onClose={() => setShowAdd(false)} onSaved={(id) => navigate(`/whatsapp/contacts/${id}`)} offerEnquiry />
-      <AssignDialog open={action?.type === 'assign'} onClose={() => setAction(null)} onSubmit={async (uid) => {
+      <AssignDialog open={action?.type === 'assign'} zone={action?.contact.zone_id} onClose={() => setAction(null)} onSubmit={async (uid) => {
         const r = await api.post(`whatsapp/contacts/${action!.contact.id}/assign`, { counsellor_id: uid });
         toast.success(r.message);
         refresh();
@@ -356,8 +359,19 @@ function LeadsBoard({ filters, onMove, onAction }: { filters: Record<string, str
   );
 }
 
+/** Zone of a lead: only for logins that see several zones (the zone filter has choices). */
+function LeadZone({ c }: { c: WaContact }) {
+  return (
+    <span className="inline-flex shrink-0 items-center" title={`Zone: ${c.zone?.name ?? 'Head Office'}`}>
+      <ZoneDot color={c.zone?.color} />
+      <span className="sr-only">{c.zone?.name ?? 'Head Office'}</span>
+    </span>
+  );
+}
+
 function LeadCard({ c, canMove, touch, dragging, onDragStart, onDragEnd, onMove, onAction }: { c: WaContact; canMove: boolean; touch: boolean; dragging: boolean; onDragStart: () => void; onDragEnd: () => void; onMove: (c: WaContact, to: string) => void; onAction: ActionFn }) {
   const { can } = useAuth();
+  const { own } = useZone();
   const { data: facets } = useFacets();
   const overdue = !!c.next_followup_at && new Date(c.next_followup_at.replace(' ', 'T')) < new Date();
   const label = c.name || showPhone(c.phone);
@@ -388,7 +402,7 @@ function LeadCard({ c, canMove, touch, dragging, onDragStart, onDragEnd, onMove,
             { label: 'Open profile', icon: Eye, to: `/whatsapp/contacts/${c.id}` },
             can('whatsapp', 'view') && { label: 'Message on WhatsApp', icon: MessageCircleMore, to: `/whatsapp/inbox?contact=${c.id}` },
             can('whatsapp', 'create') && { label: 'Send template', icon: Send, onClick: () => onAction('template', c) },
-            can('whatsapp_contacts', 'edit') && { label: 'Assign counsellor', icon: UserCheck, onClick: () => onAction('assign', c), divider: true },
+            !own && can('whatsapp_contacts', 'edit') && { label: 'Assign counsellor', icon: UserCheck, onClick: () => onAction('assign', c), divider: true },
             can('whatsapp_contacts', 'edit') && { label: 'Add note', icon: NotebookPen, onClick: () => onAction('note', c) },
             ...(can('whatsapp_contacts', 'edit')
               ? (facets?.stages ?? []).filter((s) => s.value !== c.stage).map((s, i) => ({ label: `Move to ${s.label}`, icon: ArrowRightLeft, onClick: () => onMove(c, String(s.value)), divider: i === 0 }))
@@ -398,6 +412,7 @@ function LeadCard({ c, canMove, touch, dragging, onDragStart, onDragEnd, onMove,
       </div>
       <TagChips tags={c.tags} max={2} className="mt-2" />
       <div className="mt-2.5 flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+        {!!facets?.zones?.length && <LeadZone c={c} />}
         {c.counsellor_name ? (
           <span className="inline-flex min-w-0 items-center gap-1" title={`Counsellor: ${c.counsellor_name}`}>
             <Avatar name={c.counsellor_name} size="xs" />
@@ -442,6 +457,7 @@ function LeadCard({ c, canMove, touch, dragging, onDragStart, onDragEnd, onMove,
 
 function LeadsList({ filters, onAction, onMove }: { filters: Record<string, string>; onAction: ActionFn; onMove: (c: WaContact, to: string) => void }) {
   const { can } = useAuth();
+  const { own } = useZone();
   const navigate = useNavigate();
   const { data: facets } = useFacets();
   const [params, setParams] = useSearchParams();
@@ -450,7 +466,7 @@ function LeadsList({ filters, onAction, onMove }: { filters: Record<string, stri
   const [sort, setSort] = useState<SortState>({ key: 'stage_changed_at', dir: 'desc' });
   const [stage, setStage] = useState(params.get('stage') ?? '');
   const query: Query = {
-    scope: 'leads', q: filters.q, program_id: filters.program_id, counsellor_id: filters.counsellor_id, lead_source: filters.lead_source,
+    scope: 'leads', q: filters.q, program_id: filters.program_id, zone_id: filters.zone_id, counsellor_id: filters.counsellor_id, lead_source: filters.lead_source,
     created_from: filters.from, created_to: filters.to, stage: stage || undefined, page, per_page: perPage, sort: sort.key, dir: sort.dir,
   };
   const list = useQuery({ queryKey: crmKeys.list(query), queryFn: ({ signal }) => api.get<Paged<WaContact>>('whatsapp/contacts', query, { signal }), placeholderData: keepPreviousData });
@@ -463,6 +479,7 @@ function LeadsList({ filters, onAction, onMove }: { filters: Record<string, stri
     { key: 'name', header: 'Lead', sortable: true, render: (r) => <PersonCell name={r.name || showPhone(r.phone)} sub={showPhone(r.phone)} to={`/whatsapp/contacts/${r.id}`} /> },
     { key: 'stage', header: 'Stage', sortable: true, render: (r) => <StageBadge stage={r.stage} facets={facets} /> },
     { key: 'program_name', header: 'Programme', sortable: true, render: (r) => r.program_code || r.program_name || <span className="text-slate-400">—</span> },
+    ...(facets?.zones?.length ? [{ key: 'zone_name', header: 'Zone', sortable: true, render: (r: WaContact) => <ZoneBadge plain id={r.zone_id} name={r.zone?.name} color={r.zone?.color} /> }] : []),
     { key: 'counsellor_name', header: 'Counsellor', sortable: true, render: (r) => r.counsellor_name ?? <span className="text-xs text-amber-600">Unassigned</span> },
     { key: 'lead_source', header: 'Source', render: (r) => (r.lead_source ? <span className="text-xs capitalize">{r.lead_source.replace(/_/g, ' ')}</span> : '—') },
     { key: 'tags', header: 'Tags', render: (r) => <TagChips tags={r.tags} max={2} /> },
@@ -502,7 +519,7 @@ function LeadsList({ filters, onAction, onMove }: { filters: Record<string, stri
               items={[
                 can('whatsapp', 'view') && { label: 'Message on WhatsApp', icon: MessageCircleMore, to: `/whatsapp/inbox?contact=${r.id}` },
                 can('whatsapp', 'create') && { label: 'Send template', icon: Send, onClick: () => onAction('template', r) },
-                can('whatsapp_contacts', 'edit') && { label: 'Assign counsellor', icon: UserCheck, onClick: () => onAction('assign', r) },
+                !own && can('whatsapp_contacts', 'edit') && { label: 'Assign counsellor', icon: UserCheck, onClick: () => onAction('assign', r) },
                 can('whatsapp_contacts', 'edit') && { label: 'Add note', icon: NotebookPen, onClick: () => onAction('note', r) },
                 ...(can('whatsapp_contacts', 'edit') ? (facets?.stages ?? []).filter((s) => s.value !== r.stage).map((s, i) => ({ label: `Move to ${s.label}`, icon: ArrowRightLeft, onClick: () => onMove(r, String(s.value)), divider: i === 0 })) : []),
               ]}

@@ -57,10 +57,12 @@ interface Props {
   readOnly?: boolean;
   /** Super admin: everything granted */
   all?: boolean;
+  /** Role with a zone limit: what it can do at most (module => actions). Other cells have no effect. */
+  limits?: Record<string, string[]>;
 }
 
 /** Modules (grouped by registry group) × actions grid with row / column / group select-all. */
-export function PermissionMatrix({ groups, actions, selected, original, onChange, readOnly, all }: Props) {
+export function PermissionMatrix({ groups, actions, selected, original, onChange, readOnly, all, limits }: Props) {
   const [q, setQ] = useState('');
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const term = q.trim().toLowerCase();
@@ -152,7 +154,7 @@ export function PermissionMatrix({ groups, actions, selected, original, onChange
                               <div className="min-w-0">
                                 <p className="max-w-[92px] truncate font-medium sm:max-w-[150px] text-slate-800 dark:text-slate-100" title={m.label}>{m.label}</p>
                                 <p className="text-[11px] text-slate-400">
-                                  {granted ? `${granted} of ${rowCells.length} granted` : 'No access'}
+                                  {limits && !limits[m.key] ? 'Closed for zone roles' : granted ? `${granted} of ${rowCells.length} granted` : 'No access'}
                                 </p>
                               </div>
                             </div>
@@ -169,9 +171,10 @@ export function PermissionMatrix({ groups, actions, selected, original, onChange
                             const on = has(m.key, a);
                             const changed = !all && on !== original.has(key(m.key, a));
                             const implied = !all && !on && a !== 'manage' && has(m.key, 'manage');
+                            const closed = !!limits && a !== 'manage' && !limits[m.key]?.includes(a) || (!!limits && a === 'manage' && !limits[m.key]);
                             return (
-                              <td key={a} className={clsx('border-b border-slate-100 px-1 py-2 text-center dark:border-slate-800/80', changed && 'bg-amber-50/70 dark:bg-amber-500/[.07]')}>
-                                <span className="inline-flex">
+                              <td key={a} className={clsx('border-b border-slate-100 px-1 py-2 text-center dark:border-slate-800/80', changed && 'bg-amber-50/70 dark:bg-amber-500/[.07]')} title={closed ? 'Closed for roles with a zone limit' : undefined}>
+                                <span className={clsx('inline-flex', closed && 'opacity-30')}>
                                   <TriBox state={on || implied ? 'all' : 'none'} onClick={() => flip([{ module: m, action: a }])} label={`${actions[a]?.label ?? a} ${m.label}`} disabled={readOnly} />
                                 </span>
                               </td>

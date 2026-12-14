@@ -85,7 +85,7 @@ route('GET', '/students/academic-tree', function () {
             return $r;
         }, $rows);
     };
-    api_ok([
+    api_ok(zone_unscoped(fn () => [ // strength counts every student of a section, also those of other zones
         'departments' => $int(db_all("SELECT id, name, code FROM departments WHERE status = 'active' ORDER BY name"), ['id']),
         'programs' => $int(db_all('SELECT id, department_id, name, short_name, code, level, total_semesters, status FROM programs ORDER BY sort_order, name'), ['id', 'department_id', 'total_semesters']),
         'courses' => $int(db_all("SELECT id, program_id, name, code FROM courses WHERE status = 'active' ORDER BY name"), ['id', 'program_id']),
@@ -96,7 +96,7 @@ route('GET', '/students/academic-tree', function () {
                                           (SELECT COUNT(*) FROM students s WHERE s.section_id = sc.id AND s.status = 'active') AS strength
                                    FROM sections sc WHERE sc.status = 'active' ORDER BY sc.semester_no, sc.name"), ['id', 'program_id', 'semester_no', 'academic_session_id', 'batch_id', 'capacity', 'strength']),
         'current_session_id' => current_session_id(),
-    ]);
+    ]));
 });
 
 route('GET', '/students/check-duplicates', function () {

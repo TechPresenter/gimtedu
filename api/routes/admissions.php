@@ -3,7 +3,7 @@
  * Admissions API (admissions unit). Every endpoint requires login; non-GET requests need the CSRF header.
  *
  *   GET    /admissions/dashboard?session_id=                         KPIs, funnel, source/program/trend charts, follow-ups due
- *   GET    /admissions/board?session_id=&program_id=&assigned_to=&source=&q=&closed=1   Kanban columns (first 20 cards per stage)
+ *   GET    /admissions/board?session_id=&program_id=&assigned_to=&source=&zone_id=&q=&closed=1   Kanban columns (first 20 cards per stage); assigned_to / zone_id "none" = nobody / Head Office list
  *   GET    /admissions/board?stage=approval&offset=20                one more page of a single column
  *   GET    /admissions/followups?scope=overdue|today|due|upcoming&session_id=&page=&per_page=
  *   GET    /admissions/form-meta?session_id=&program_id=             next application no, default fee, document types
@@ -45,7 +45,7 @@ function adm_card_select(): string
 {
     return "a.id, a.application_no, a.first_name, a.middle_name, a.last_name, a.photo, a.phone, a.stage, a.source, a.created_at, a.stage_changed_at,
             a.entrance_score, a.interview_score, a.admission_fee, a.fee_paid, a.student_id, a.rejection_reason, a.previous_percentage,
-            p.short_name AS program, u.name AS counsellor, u.avatar AS counsellor_avatar,
+            p.short_name AS program, u.name AS counsellor, u.avatar AS counsellor_avatar, a.assigned_to, a.zone_id, " . zone_crud_select() . ",
             (SELECT COUNT(*) FROM admission_documents d WHERE d.admission_id = a.id) AS docs_count,
             (SELECT COUNT(*) FROM admission_documents d WHERE d.admission_id = a.id AND d.status = 'verified') AS docs_verified,
             (SELECT MIN(f.next_followup_date) FROM admission_followups f WHERE f.admission_id = a.id AND f.completed_at IS NULL AND f.next_followup_date IS NOT NULL) AS next_followup";
@@ -57,6 +57,7 @@ function adm_card(array $r): array
     return [
         'id' => (int) $r['id'], 'application_no' => $r['application_no'], 'name' => admission_full_name($r), 'photo' => $r['photo'], 'phone' => $r['phone'],
         'stage' => $r['stage'], 'source' => $r['source'], 'program' => $r['program'], 'counsellor' => $r['counsellor'], 'counsellor_avatar' => $r['counsellor_avatar'],
+        'assigned_to' => $r['assigned_to'] !== null ? (int) $r['assigned_to'] : null, 'zone_id' => $r['zone_id'] !== null ? (int) $r['zone_id'] : null, 'zone_name' => $r['zone_name'], 'zone_color' => $r['zone_color'],
         'score' => $r['entrance_score'] !== null ? (float) $r['entrance_score'] : ($r['interview_score'] !== null ? (float) $r['interview_score'] : null),
         'percentage' => $r['previous_percentage'] !== null ? (float) $r['previous_percentage'] : null,
         'docs_count' => (int) $r['docs_count'], 'docs_verified' => (int) $r['docs_verified'],
@@ -162,7 +163,7 @@ route('GET', '/admissions/dashboard', function () {
 
     $overdue = followups_due('overdue', 8, $sid);
     $today = followups_due('today', 8, $sid);
-    $recent = array_map('adm_card', db_all('SELECT ' . adm_card_select() . " FROM admissions a JOIN programs p ON p.id = a.program_id LEFT JOIN users u ON u.id = a.assigned_to
+    $recent = array_map('adm_card', db_all('SELECT ' . adm_card_select() . " FROM admissions a JOIN programs p ON p.id = a.program_id LEFT JOIN users u ON u.id = a.assigned_to " . zone_crud_join('a') . "
                                               WHERE $w ORDER BY a.created_at DESC, a.id DESC LIMIT 6", $args));
     api_ok([
         'session' => $session ? ['id' => (int) $session['id'], 'name' => $session['name'], 'admissions_open' => (bool) $session['admissions_open']] : null,
@@ -178,8 +179,12 @@ route('GET', '/admissions/board', function () {
     $sid = adm_api_session_id();
     $where = ['a.academic_session_id ' . ($sid ? '= ?' : 'IS NULL')];
     $args = $sid ? [$sid] : [];
-    foreach (['program_id' => 'a.program_id', 'assigned_to' => 'a.assigned_to', 'source' => 'a.source'] as $param => $col) {
+    foreach (['program_id' => 'a.program_id', 'assigned_to' => 'a.assigned_to', 'source' => 'a.source', 'zone_id' => 'a.zone_id'] as $param => $col) {
         if (isset($_GET[$param]) && $_GET[$param] !== '' && !is_array($_GET[$param])) {
+            if ($_GET[$param] === 'none' && $param !== 'source') { // nobody has it / Head Office list
+                $where[] = "$col IS NULL";
+                continue;
+            }
             $where[] = "$col = ?";
             $args[] = $_GET[$param];
         }
@@ -190,7 +195,7 @@ route('GET', '/admissions/board', function () {
         array_push($args, ...array_fill(0, 5, '%' . mb_substr($q, 0, 80) . '%'));
     }
     $limit = max(1, min(50, (int) ($_GET['limit'] ?? 20)));
-    $base = 'SELECT ' . adm_card_select() . ' FROM admissions a JOIN programs p ON p.id = a.program_id LEFT JOIN users u ON u.id = a.assigned_to WHERE ' . implode(' AND ', $where);
+    $base = 'SELECT ' . adm_card_select() . ' FROM admissions a JOIN programs p ON p.id = a.program_id LEFT JOIN users u ON u.id = a.assigned_to ' . zone_crud_join('a') . ' WHERE ' . implode(' AND ', $where);
     $orderSql = ' ORDER BY a.stage_changed_at DESC, a.id DESC';
     if (!empty($_GET['stage'])) {
         $stage = api_str($_GET['stage']);
@@ -281,6 +286,9 @@ route('POST', '/admissions/bulk-stage', function () {
     if ($errors) {
         api_error('Please fix the highlighted fields and try again.', 422, $errors);
     }
+    if (!db_value('SELECT COUNT(*) FROM admissions WHERE id IN (' . implode(',', $ids) . ')')) {
+        api_error('Application not found. It may have been deleted.', 404);
+    }
     $moved = 0;
     $failed = [];
     foreach ($ids as $id) {
@@ -306,6 +314,7 @@ route('POST', '/admissions/{id:\d+}/move', function ($p) {
     if (!isset(admission_all_stages()[$to])) {
         api_error('Select a valid stage.', 422, ['to_stage' => 'Select a valid stage.']);
     }
+    adm_api_find((int) $p['id']);
     $row = admission_move((int) $p['id'], $to, isset($in['remarks']) ? (string) $in['remarks'] : null);
     $msg = match ($to) {
         'fee_payment' => in_array($in['from'] ?? '', ['approval', 'waitlisted'], true) || $row['approved_at'] ? 'Application approved. Offer letter ' . $row['offer_letter_no'] . ' issued.' : 'Moved to Fee Payment.',
@@ -400,6 +409,7 @@ route('GET', '/admissions/{id:\d+}/profile', function ($p) {
         'doc_types' => array_map(fn ($k2, $v) => ['value' => $k2, 'label' => $v], array_keys(admission_doc_types()), admission_doc_types()),
         'can' => [
             'edit' => can('admissions', 'edit'), 'approve' => can('admissions', 'approve'), 'delete' => can('admissions', 'delete'),
+            'assign' => can('admissions', 'edit') && zone_login((int) user_id())['level'] !== 'own', 'transfer' => can('zones', 'manage') && !zone_restricted(),
             'fee' => can('fees', 'create'), 'convert' => can('admissions', 'edit') && can('students', 'create'), 'view_student' => can('students', 'view'),
         ],
     ]);
@@ -410,17 +420,12 @@ route('POST', '/admissions/{id:\d+}/assign', function ($p) {
     api_require('admissions', 'edit');
     $a = adm_api_find((int) $p['id']);
     $uid = (int) (api_input()['assigned_to'] ?? 0);
-    if ($uid && !db_value("SELECT COUNT(*) FROM users WHERE id = ? AND status = 'active'", [$uid])) {
-        api_error('Select a valid counsellor.', 422, ['assigned_to' => 'Select a valid counsellor.']);
+    try {
+        admission_give('admissions', [(int) $a['id']], $uid ?: null);
+    } catch (CrudException $e) {
+        api_error($e->getMessage(), 422, ['assigned_to' => $e->getMessage()]);
     }
-    db_update('admissions', ['assigned_to' => $uid ?: null], 'id = ?', [(int) $a['id']]);
-    $who = $uid ? (string) db_value('SELECT name FROM users WHERE id = ?', [$uid]) : 'nobody';
-    log_activity('update', 'admissions', $a['id'], sprintf('Assigned %s (%s) to %s', admission_full_name($a), $a['application_no'], $who));
-    try { if ($uid && $uid !== (int) $a['assigned_to']) { require_once APP_ROOT . '/app/whatsapp_hook.php'; gimt_wa_event(['GIMT_APPLICATION_ASSIGNED', 'GIMT_LEAD_TRANSFERRED'], ['admission_id' => (int) $a['id'], 'counsellor_id' => $uid, 'assigned_by' => (string) db_value('SELECT name FROM users WHERE id = ?', [(int) user_id()])], ['dedupe_key' => 'adm:' . $a['id'] . ':u' . $uid . ':' . date('YmdHi'), 'source' => 'admin']); } } catch (\Throwable $waE) { error_log('[GIMT] WhatsApp hook: ' . $waE->getMessage()); }
-    if ($uid && $uid !== (int) user_id()) {
-        notify($uid, 'application', 'Application assigned to you', admission_full_name($a) . ' (' . $a['application_no'] . ')', 'admin/admissions/' . $a['id'], 'user-plus');
-    }
-    api_ok(null, $uid ? 'Counsellor assigned: ' . $who . '.' : 'Counsellor removed.');
+    api_ok(null, $uid ? 'Counsellor assigned: ' . db_value('SELECT name FROM users WHERE id = ?', [$uid]) . '.' : 'Counsellor removed.');
 });
 
 route('POST', '/admissions/{id:\d+}/notes', function ($p) {
@@ -455,6 +460,7 @@ route('POST', '/admissions/{id:\d+}/assessment', function ($p) {
 
 route('POST', '/admissions/{id:\d+}/fee', function ($p) {
     api_require('fees', 'create');
+    adm_api_find((int) $p['id']);
     $row = admission_record_fee((int) $p['id'], api_input());
     api_ok(['receipt_no' => $row['fee_receipt_no'], 'fee_paid' => (float) $row['fee_paid'], 'admission_fee' => (float) $row['admission_fee']],
         'Admission fee recorded. Receipt ' . $row['fee_receipt_no'] . ' generated.');
@@ -463,6 +469,7 @@ route('POST', '/admissions/{id:\d+}/fee', function ($p) {
 route('POST', '/admissions/{id:\d+}/convert', function ($p) {
     api_require('admissions', 'edit');
     api_require('students', 'create');
+    adm_api_find((int) $p['id']);
     $res = admission_convert((int) $p['id']);
     api_ok($res, 'Student ' . $res['student_uid'] . ' created. Admission confirmed.');
 });

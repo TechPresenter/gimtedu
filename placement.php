@@ -283,6 +283,7 @@ $mail = (string) setting('email', '');
               ['name' => 'subject', 'label' => 'Company / Organisation', 'required' => true, 'col' => 'half', 'maxLength' => 190, 'autocomplete' => 'organization'],
               ['name' => 'email', 'label' => 'Work Email', 'type' => 'email', 'required' => true, 'col' => 'half', 'maxLength' => 190, 'autocomplete' => 'email'],
               ['name' => 'phone', 'label' => 'Phone Number', 'type' => 'tel', 'required' => true, 'col' => 'half', 'maxLength' => 20, 'autocomplete' => 'tel'],
+              home_state_field(['label' => 'State']), // of the company: the same field as on the other contact forms
               ['name' => 'message', 'label' => 'Hiring requirement', 'type' => 'textarea', 'required' => true, 'minLength' => 10, 'maxLength' => 2000, 'rows' => 4,
                'placeholder' => 'Roles, number of positions, location, internship or full-time, preferred timeline'],
           ],

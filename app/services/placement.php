@@ -551,7 +551,7 @@ function placement_record_round(int $appId, array $in): array
     $after = db_row('SELECT status, current_round FROM placement_applications WHERE id = ?', [$appId]);
     log_activity('update', 'placement', $appId, sprintf('Recorded %s (%s) for %s — %s', $round, $data['result'], $a['student_name'], $a['company_name']));
     if (($after['status'] ?? '') === 'selected' && $a['status'] !== 'selected') {
-        notify('perm:placement', 'placement', 'Student selected', $a['student_name'] . ' cleared all rounds of ' . $a['company_name'] . ' (' . $a['job_role'] . ').', 'placement/applications?f.drive_id=' . $a['drive_id'], 'badge-check');
+        notify('perm:placement', 'placement', 'Student selected', $a['student_name'] . ' cleared all rounds of ' . $a['company_name'] . ' (' . $a['job_role'] . ').', 'placement/applications?f.drive_id=' . $a['drive_id'], 'badge-check', ['placement_applications', $appId]);
     }
     return ['interview_id' => (int) $id, 'status' => $after['status'] ?? null, 'current_round' => $after['current_round'] ?? null];
 }
@@ -719,7 +719,7 @@ function placement_set_offer_status(int $id, string $status, ?string $remarks = 
     $label = ['accepted' => 'Marked placed (offer accepted)', 'joined' => 'Marked joined', 'declined' => 'Offer declined', 'revoked' => 'Offer revoked', 'offered' => 'Offer reinstated'][$status];
     log_activity('update', 'placement', $id, sprintf('%s: %s — %s (%s LPA)', $label, $o['student_name'], $o['company_name'], rtrim(rtrim(number_format((float) $o['package_lpa'], 2), '0'), '.')));
     if ($status === 'accepted') {
-        notify('perm:placement', 'placement', 'Student placed', $o['student_name'] . ' accepted the offer from ' . $o['company_name'] . ' (' . rtrim(rtrim(number_format((float) $o['package_lpa'], 2), '0'), '.') . ' LPA).', 'placement/offers', 'party-popper');
+        notify('perm:placement', 'placement', 'Student placed', $o['student_name'] . ' accepted the offer from ' . $o['company_name'] . ' (' . rtrim(rtrim(number_format((float) $o['package_lpa'], 2), '0'), '.') . ' LPA).', 'placement/offers', 'party-popper', ['placement_offers', $id]);
     }
     return db_row('SELECT * FROM placement_offers WHERE id = ?', [$id]) ?? [];
 }

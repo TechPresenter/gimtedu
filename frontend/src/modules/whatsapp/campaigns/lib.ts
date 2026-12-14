@@ -21,6 +21,7 @@ export const EMPTY_AUDIENCE: CampaignAudience = {
   payment_status: [],
   cities: [],
   states: [],
+  zones: [],
   batches: [],
   tags: [],
   contact_types: [],
@@ -174,6 +175,7 @@ export function audienceFilterCount(a: CampaignAudience): number {
     a.payment_status.length +
     a.cities.length +
     a.states.length +
+    (a.zones?.length ?? 0) +
     a.batches.length +
     a.tags.length +
     a.contact_types.length +

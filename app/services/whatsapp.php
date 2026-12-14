@@ -419,6 +419,17 @@ function wa_contact_fields(): array
         'program_name', 'batch', 'city', 'state', 'admission_status', 'payment_status', 'counsellor_id', 'language', 'source', 'notes', 'status'];
 }
 
+/** The contact that has this (normalised) number, in whatever zone. A zone login is refused when it may not see it. */
+function wa_contact_of_number(string $phone): ?array
+{
+    $c = zone_unscoped(fn () => db_row('SELECT * FROM wa_contacts WHERE phone = ?', [$phone]));
+    $scope = zone_active_scope();
+    if ($c && $scope !== null && empty($scope['view']) && !zone_can_see('wa_contacts', (int) $c['id'])) {
+        throw new InvalidArgumentException(zone_hidden_text('WhatsApp contact'));
+    }
+    return $c;
+}
+
 /** FK columns => referenced table (checked before writing so a stale id never breaks the caller). */
 function wa_contact_fk(): array
 {
@@ -450,7 +461,7 @@ function wa_contact_upsert(array $data, array $opts = []): int
             throw new InvalidArgumentException('Invalid WhatsApp number: ' . mb_substr((string) $data['phone'], 0, 30));
         }
         if (!$existing) {
-            $existing = db_row('SELECT * FROM wa_contacts WHERE phone = ?', [$norm['phone']]);
+            $existing = wa_contact_of_number($norm['phone']);
         }
     } elseif (!$existing) {
         throw new InvalidArgumentException('A WhatsApp number is required.');
@@ -523,13 +534,18 @@ function wa_contact_upsert(array $data, array $opts = []): int
             $row['opt_in_at'] = $now;
             $row['opt_in_source'] = mb_substr((string) ($data['opt_in_source'] ?? $row['source']), 0, 80);
         }
+        if (!empty($data['zone_id']) && isset(zones_all()[(int) $data['zone_id']])) {
+            $row['zone_id'] = (int) $data['zone_id']; // else db_insert() takes it from the state
+        }
         try {
-            return db_insert('wa_contacts', $row);
+            $id = db_insert('wa_contacts', $row);
+            wa_sync_zone($id); // zone and counsellor of the linked enquiry / application / student
+            return $id;
         } catch (PDOException $e) {
             if ($e->getCode() !== '23000') {
                 throw $e;
             }
-            $existing = db_row('SELECT * FROM wa_contacts WHERE phone = ?', [$norm['phone']]); // lost a race: update instead
+            $existing = wa_contact_of_number($norm['phone']); // lost a race: update instead
             if (!$existing) {
                 throw $e;
             }
@@ -566,7 +582,11 @@ function wa_contact_upsert(array $data, array $opts = []): int
         $set['interakt_synced_at'] = null;
     }
     if ($set) {
-        db_update('wa_contacts', $set, 'id = ?', [(int) $existing['id']]);
+        zone_unscoped(fn () => db_update('wa_contacts', $set, 'id = ?', [(int) $existing['id']]));
+        if (array_intersect_key($set, ['state' => 1, 'enquiry_id' => 1, 'admission_id' => 1, 'student_id' => 1])) {
+            wa_zone_from_state((int) $existing['id']);
+            wa_sync_zone((int) $existing['id']);
+        }
     }
     return (int) $existing['id'];
 }
@@ -794,8 +814,15 @@ function wa_unlogged_events(): array
  *        while background work runs, 'admin' when a staff user is logged in, else 'core'), contact_id,
  *        log (bool, default true except WA_MESSAGE_STATUS), create_contact (bool, default true).
  * Returns the event log id, or null for a duplicate, an unlogged event or a failure.
+ * The engine works for every zone, also when a zone login's action raised the event (zone_unscoped()).
  */
 function wa_event(string $code, array $payload = [], array $opts = []): ?int
+{
+    return zone_unscoped(fn () => wa_event_raise($code, $payload, $opts));
+}
+
+/** @internal see wa_event() */
+function wa_event_raise(string $code, array $payload, array $opts): ?int
 {
     static $depth = 0;
     if ($depth > 6) {
@@ -817,6 +844,10 @@ function wa_event(string $code, array $payload = [], array $opts = []): ?int
         $contact = null;
         try {
             $contact = wa_event_resolve_contact($payload, $opts);
+            if ($contact && str_starts_with($code, 'GIMT_')) {
+                wa_sync_zone((int) $contact['id']); // the enquiry / application may just have been given to somebody
+                $contact = wa_contact((int) $contact['id']);
+            }
         } catch (Throwable $e) {
             $contact = null;
         }

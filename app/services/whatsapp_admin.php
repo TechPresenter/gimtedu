@@ -436,7 +436,7 @@ function wa_adm_activity_feed(int $limit = 20): array
     $inbox = wa_can('whatsapp', 'view');
     $scope = '';
     $scopeArgs = [];
-    if ($inbox && !wa_can('whatsapp', 'manage')) {
+    if ($inbox && !wa_can('whatsapp', 'manage') && !zone_restricted()) {
         $scope = ' AND (v.id IS NULL OR v.assigned_to IS NULL OR v.assigned_to = ?)';
         $scopeArgs = [(int) user_id()];
     }
@@ -467,7 +467,7 @@ function wa_adm_activity_feed(int $limit = 20): array
             'title' => 'Message from ' . $who, 'detail' => $r['body'] ? wa_preview((string) $r['body'], 90) : ucfirst((string) $r['type']),
             'link' => '/whatsapp/inbox?c=' . (int) $r['conversation_id']];
     }
-    foreach (db_all("SELECT id, name, status, started_at, completed_at, sent_count FROM wa_campaigns
+    foreach (zone_restricted() ? [] : db_all("SELECT id, name, status, started_at, completed_at, sent_count FROM wa_campaigns
                      WHERE started_at IS NOT NULL ORDER BY COALESCE(completed_at, started_at) DESC LIMIT 5") as $r) {
         $done = $r['status'] === 'completed' && $r['completed_at'];
         $items[] = ['id' => 'c' . $r['id'], 'kind' => 'campaign', 'action' => $r['status'], 'at' => $done ? $r['completed_at'] : $r['started_at'],
@@ -537,7 +537,7 @@ function wa_adm_connection(): array
     return $out;
 }
 
-/** Full dashboard payload. */
+/** Full dashboard payload. Zone logins get the figures of their contacts; campaigns, automation and connection (whole institute) are left out. */
 function wa_adm_dashboard(array $q): array
 {
     $range = wa_adm_range($q);
@@ -623,20 +623,21 @@ function wa_adm_dashboard(array $q): array
                      FROM wa_workflows w LEFT JOIN wa_workflow_runs r ON r.workflow_id = w.id AND r.is_test = 0 AND r.started_at BETWEEN ? AND ?
                      WHERE w.status = 'active' GROUP BY w.id, w.name, w.status ORDER BY runs DESC LIMIT 5", [$today, $start, $end]);
 
+    $zoneLogin = zone_restricted();
     return [
         'range' => array_diff_key($range, ['keys' => 1]),
-        'kpis' => $kpis,
+        'kpis' => $zoneLogin ? array_diff_key($kpis, ['automations' => 1, 'campaigns' => 1]) : $kpis,
         'charts' => [
             'labels' => $range['labels'],
             'delivery' => ['sent' => $trend['sent'], 'delivered' => $trend['delivered'], 'read' => $trend['rd'], 'failed' => $trend['failed']],
             'direction' => ['outbound' => $trend['outbound'], 'inbound' => $trend['inbound']],
             'funnel' => wa_adm_funnel($start, $end),
-            'campaigns' => $campaigns,
+            'campaigns' => $zoneLogin ? [] : $campaigns,
             'events' => $events,
         ],
         'activity' => wa_adm_activity_feed(18),
-        'connection' => wa_adm_connection(),
-        'automation' => [
+        'connection' => $zoneLogin ? null : wa_adm_connection(),
+        'automation' => $zoneLogin ? null : [
             'workflows_active' => $wfActive,
             'events_active' => $evActive,
             'runs_today' => wa_adm_int($runs['today'] ?? 0),
@@ -661,10 +662,10 @@ function wa_adm_dashboard(array $q): array
  * Reports (Module 12)
  * ================================================================================================================= */
 
-/** Report catalogue: key => [title, description]. */
+/** Report catalogue: key => [title, description]. Campaigns and workflows belong to the whole institute: not for zone logins. */
 function wa_adm_report_catalog(): array
 {
-    return [
+    return array_diff_key([
         'messages' => ['Messages', 'Sent, delivered, read and failed messages by day, sender and template.'],
         'campaigns' => ['Campaigns', 'Recipients, delivery, read and reply rates per campaign.'],
         'templates' => ['Templates', 'Usage and performance of every WhatsApp template.'],
@@ -674,7 +675,7 @@ function wa_adm_report_catalog(): array
         'automation' => ['Automation execution', 'Workflow runs and event executions with completion and failure rates.'],
         'failures' => ['Failed automation', 'Failed workflow runs, events and messages with their errors.'],
         'courses' => ['Course-wise enquiries', 'Enquiries, WhatsApp leads and admissions per program.'],
-    ];
+    ], zone_restricted() ? ['campaigns' => 1, 'automation' => 1, 'failures' => 1] : []);
 }
 
 /** Column helper. */
@@ -949,7 +950,7 @@ function wa_adm_agent_stats(string $start, string $end, ?array $userIds = null):
     // include anyone who replied / was assigned even if no longer in a WhatsApp role
     $extra = db_column("SELECT DISTINCT sent_by FROM wa_messages WHERE sender_type = 'agent' AND sent_by IS NOT NULL AND created_at BETWEEN ? AND ?", [$start, $end]);
     $extra = array_merge($extra, db_column("SELECT DISTINCT assigned_to FROM wa_conversations WHERE assigned_to IS NOT NULL AND status <> 'resolved'"));
-    $ids = array_values(array_unique(array_merge($userIds, array_map('intval', $extra))));
+    $ids = wa_zone_staff(array_values(array_unique(array_merge($userIds, array_map('intval', $extra)))));
     if (!$ids) {
         return [];
     }
@@ -2322,6 +2323,9 @@ function wa_adm_on_message_received(array $event, array $payload, ?array $contac
         return null;
     }
     $conv = db_row('SELECT id, assigned_to, bot_active, status FROM wa_conversations WHERE id = ?', [(int) $payload['conversation_id']]);
+    if ($conv && !$conv['assigned_to'] && wa_zone_user($contact['counsellor_id'] ?? null)) {
+        $conv['assigned_to'] = $contact['counsellor_id']; // nobody has the chat yet: the zone counsellor of the lead is told
+    }
     if (!$conv || !$conv['assigned_to'] || ((int) $conv['bot_active'] === 1 && wa_setting('wa_bot_enabled', '0') === '1')) {
         return null;
     }

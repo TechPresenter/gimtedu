@@ -648,6 +648,68 @@ function pf_check_address(array &$errors, array &$data, array $o = []): string
     return $iso;
 }
 
+/**
+ * Answer of the "Home state" select (site_states()) that decides the zone of a lead: ['state' => value for the state column,
+ * 'place' => text for the notes]. Official state name, 'Outside India' (no zone: Head Office list), or null when the form has
+ * no such field at all: a page that was cached before December 2026 still sends its lead, it goes to the Head Office list.
+ * Such a page may also send a typed province with a foreign number ("Bagmati", +977) — that is 'Outside India' as well.
+ */
+function pf_home_state(array &$errors, array $in, ?string $phone): array
+{
+    $text = pf_text($in['state'] ?? null);
+    $country = address_country(pf_text($in['country_code'] ?? null) ?? pf_text($in['country'] ?? null));
+    if (!$country && $text !== null && strcasecmp($text, 'Outside India') !== 0 && address_state_normalize($text) === null && $phone !== null) {
+        $iso = phone_parse($phone)['country'] ?? null;
+        $country = $iso && $iso !== '001' && $iso !== 'IN' ? ['iso' => $iso, 'name' => phone_country_name($iso)] : null;
+    }
+    if ($country && $country['iso'] !== 'IN') {
+        return ['state' => 'Outside India', 'place' => pf_location_text(null, strcasecmp((string) $text, 'Outside India') === 0 ? null : $text, $country['name'])];
+    }
+    if ($text === null) {
+        if (array_key_exists('state', $in)) {
+            $errors['state'] ??= 'Please select your state.';
+        }
+        return ['state' => null, 'place' => $country['name'] ?? null];
+    }
+    $state = strcasecmp($text, 'Outside India') === 0 ? 'Outside India' : address_state_normalize($text);
+    if ($state === null) {
+        $errors['state'] ??= 'Please select your state from the list.';
+    }
+    return ['state' => $state, 'place' => $state];
+}
+
+/** ['state' => …] for the insert of a lead; empty while 59_zones.sql has not run yet, so that no lead is lost during an update. */
+function pf_state_column(string $table, ?string $state): array
+{
+    return in_array('state', db_table_columns($table), true) ? ['state' => $state] : [];
+}
+
+/** zone_route() for a website lead. The lead is already saved: a problem here is logged and never shown to the visitor. */
+function pf_route_lead(string $table, int $id): array
+{
+    try {
+        require_once APP_ROOT . '/app/services/zones.php';
+        return zone_route($table, $id);
+    } catch (Throwable $e) {
+        log_system('error', 'A website lead could not be given to a zone', ['table' => $table, 'id' => $id, 'error' => $e->getMessage()]);
+        return ['zone_id' => null, 'assigned_to' => null];
+    }
+}
+
+/**
+ * The person has an earlier enquiry without a home state and now tells it: save it and give the lead its zone and counsellor.
+ * A lead that already has a state stays where it is, only the Head Office moves leads. Returns the id of its counsellor.
+ */
+function pf_enquiry_learn_state(array $enquiry, ?string $state): ?int
+{
+    $person = !empty($enquiry['assigned_to']) ? (int) $enquiry['assigned_to'] : null;
+    if ($state === null || !array_key_exists('state', $enquiry) || (string) $enquiry['state'] !== '') {
+        return $person;
+    }
+    db_update('enquiries', ['state' => $state], 'id = ?', [(int) $enquiry['id']]);
+    return !empty($enquiry['zone_id']) ? $person : (pf_route_lead('enquiries', (int) $enquiry['id'])['assigned_to'] ?? $person);
+}
+
 /** Location line for notes ("Noida, Uttar Pradesh, India"). */
 function pf_location_text(?string $city, ?string $state, ?string $country): string
 {
@@ -793,6 +855,7 @@ function pf_submit_contact(array $in): array
     ], ['name' => 'Full Name', 'email' => 'Email Address', 'enquiry_type' => 'Enquiry Type', 'message' => 'Your Message']);
     pf_check_name($errors, 'name', $data['name'], 'Full Name');
     pf_check_phone($errors, 'phone', $data['phone'], true, 'Phone Number');
+    $home = pf_home_state($errors, $in, $data['phone']);
     if (!pf_truthy($in['consent'] ?? '')) {
         $errors['consent'] = 'Please accept the terms and privacy policy to send your message.';
     }
@@ -802,9 +865,12 @@ function pf_submit_contact(array $in): array
     $type = $types[$data['enquiry_type']];
     // Dedupe window: a message from the same email or phone within 10 minutes is the same conversation — an identical
     // message is stored once, a different one is added to the earlier message (no second row, nothing lost).
-    $recent = db_row('SELECT id, message FROM contact_messages WHERE (email = ? OR ' . admission_phone_sql('phone') . ' = ?) AND created_at >= ? ORDER BY id DESC LIMIT 1',
+    $recent = db_row('SELECT * FROM contact_messages WHERE (email = ? OR ' . admission_phone_sql('phone') . ' = ?) AND created_at >= ? ORDER BY id DESC LIMIT 1',
         [$data['email'], admission_phone_key($data['phone']), date('Y-m-d H:i:s', time() - PF_DEDUPE_SECONDS)]);
     if ($recent) {
+        if ($home['state'] !== null && array_key_exists('state', $recent) && (string) $recent['state'] === '') {
+            db_update('contact_messages', ['state' => $home['state'], 'zone_id' => $recent['zone_id'] ?: zone_by_state($home['state'])], 'id = ?', [(int) $recent['id']]);
+        }
         if (trim((string) $recent['message']) !== $data['message'] && !str_contains((string) $recent['message'], $data['message'])) {
             db_update('contact_messages', ['message' => mb_substr($recent['message'] . "\n\n— Added " . date('d M Y, g:i A') . " —\n" . $data['message'], 0, 65000)], 'id = ?', [(int) $recent['id']]);
             log_activity('update', 'contact_messages', (int) $recent['id'], sprintf('Website contact message from %s: follow-up added to the earlier message', $data['name']));
@@ -816,7 +882,7 @@ function pf_submit_contact(array $in): array
         'name' => mb_substr($data['name'], 0, 150), 'email' => $data['email'], 'phone' => mb_substr((string) $data['phone'], 0, 20),
         'enquiry_type' => $type['type'], 'subject' => mb_substr($data['subject'] ?: $type['subject'], 0, 255), 'message' => $data['message'],
         'status' => 'new', 'ip_address' => client_ip(), 'user_agent' => user_agent(),
-    ]);
+    ] + pf_state_column('contact_messages', $home['state'])); // the zone comes from the state (zone_stamp())
     contact_message_notify($id);
     log_activity('create', 'contact_messages', $id, sprintf('Website contact message from %s (%s)', $data['name'], $type['label']));
     try { require_once APP_ROOT . '/app/whatsapp_hook.php'; gimt_wa_event('GIMT_CONTACT_FORM', ['contact_message_id' => $id, 'name' => $data['name'], 'phone' => $data['phone'], 'email' => $data['email'], 'subject' => $data['subject'] ?: $type['subject'], 'enquiry_type' => $type['type'], 'source' => 'website'], ['dedupe_key' => 'cm:' . $id, 'source' => 'website']); } catch (\Throwable $waE) { error_log('[GIMT] WhatsApp hook: ' . $waE->getMessage()); }
@@ -877,21 +943,10 @@ function pf_submit_enquiry(array $in): array
     $data = [
         'name' => pf_text($in['name'] ?? null), 'phone' => pf_text($in['phone'] ?? null), 'email' => pf_email($in['email'] ?? null),
         'city' => pf_text($in['city'] ?? null), 'state' => pf_text($in['state'] ?? null), 'country' => pf_text($in['country'] ?? null),
-        'country_code' => pf_text($in['country_code'] ?? null), 'message' => pf_text($in['message'] ?? null, true),
+        'message' => pf_text($in['message'] ?? null, true),
         'program_id' => pf_text($in['program_id'] ?? null), 'program' => pf_text($in['program'] ?? null),
         'utm_source' => pf_text($in['utm_source'] ?? null), 'utm_campaign' => pf_text($in['utm_campaign'] ?? null),
     ];
-    $hasCountry = $data['country'] !== null || $data['country_code'] !== null;
-    if (!$hasCountry && $data['state'] !== null && $data['phone'] !== null) {
-        // a state without a country (enquiry forms that only ask for the state): the phone number's country decides
-        // whether it must be an Indian state / UT — "Bagmati" with a +977 number is a valid Nepali province
-        $phoneCountry = phone_parse($data['phone'])['country'] ?? null;
-        if ($phoneCountry && $phoneCountry !== '001' && $phoneCountry !== 'IN') {
-            $data['country_code'] = $phoneCountry;
-            $data['country'] = phone_country_name($phoneCountry);
-            $hasCountry = true;
-        }
-    }
     // a question from the FAQ page is the point of the form: the message is required there
     $isQuestion = in_array($form, ['faq-question', 'question'], true);
     $errors = validate($data, [
@@ -904,10 +959,10 @@ function pf_submit_enquiry(array $in): array
         // the browser enforces the ticked box too, but a scripted post must not store a lead the visitor never agreed to
         $errors['consent'] = 'Please tick the box to agree to be contacted.';
     }
-    if (!$hasCountry) {
-        unset($data['country'], $data['country_code']);
+    if ($data['country'] !== null && !address_country(pf_text($in['country_code'] ?? null) ?? $data['country'])) {
+        $errors['country'] ??= 'Select a valid country.';
     }
-    pf_check_address($errors, $data);
+    $home = pf_home_state($errors, $in, $data['phone']);
     $program = null;
     $interest = null;
     if ($data['program_id'] !== null) {
@@ -926,17 +981,20 @@ function pf_submit_enquiry(array $in): array
     $pageLabel = ucwords(str_replace('-', ' ', $page));
     $what = $program ? $program['short_name'] : ($interest ?: 'a program');
     $phoneKey = admission_phone_key($data['phone']);
-    $location = isset($data['state']) || isset($data['country']) ? pf_location_text($data['city'], $data['state'] ?? null, $data['country'] ?? null) : '';
+    $location = $home['place'] ? pf_location_text($data['city'], $home['place'], null) : '';
     $first = pf_first_name($data['name']);
 
     // Dedupe window: the same phone or email within 10 minutes is the same request — no new row, no second
     // notification; a new question is added to the lead's notes so nothing is lost.
     $dedupe = [pf_dedupe_key('enquiry', $phoneKey), pf_dedupe_key('enquiry', $data['email'])];
     if (pf_dedupe_hit($dedupe[0]) || pf_dedupe_hit($dedupe[1])) {
-        $recent = db_row('SELECT id, notes, message FROM enquiries WHERE ' . admission_phone_sql('phone') . ' = ?' . ($data['email'] ? ' OR email = ?' : '') . ' ORDER BY id DESC LIMIT 1',
+        $recent = db_row('SELECT * FROM enquiries WHERE ' . admission_phone_sql('phone') . ' = ?' . ($data['email'] ? ' OR email = ?' : '') . ' ORDER BY id DESC LIMIT 1',
             array_values(array_filter([$phoneKey, $data['email']])));
         if ($recent && $data['message'] && !str_contains((string) $recent['notes'] . (string) $recent['message'], $data['message'])) {
             db_update('enquiries', ['notes' => trim(($recent['notes'] ? $recent['notes'] . "\n" : '') . '[' . date('d M Y H:i') . '] ' . $data['message'])], 'id = ?', [(int) $recent['id']]);
+        }
+        if ($recent) {
+            pf_enquiry_learn_state($recent, $home['state']);
         }
         return ['id' => $recent ? (int) $recent['id'] : null, 'duplicate' => true,
             'message' => 'Thank you, ' . $first . '! We already received your request a few minutes ago — our admission counsellor will call you shortly.'];
@@ -958,7 +1016,8 @@ function pf_submit_enquiry(array $in): array
             'priority' => 'high',
             'follow_up_date' => $open['follow_up_date'] && $open['follow_up_date'] <= date('Y-m-d', strtotime('+1 day')) ? $open['follow_up_date'] : date('Y-m-d', strtotime('+1 day')),
         ], 'id = ?', [(int) $open['id']]);
-        notify($open['assigned_to'] ? (int) $open['assigned_to'] : 'perm:enquiries', 'enquiry', 'Repeat enquiry', $data['name'] . ' (' . $data['phone'] . ') asked again about ' . $what . '.', 'admin/enquiries?q=' . rawurlencode($phoneKey), 'message-circle');
+        $open['assigned_to'] = pf_enquiry_learn_state($open, $home['state']);
+        notify($open['assigned_to'] ?: 'perm:enquiries', 'enquiry', 'Repeat enquiry', $data['name'] . ' (' . $data['phone'] . ') asked again about ' . $what . '.', 'admin/enquiries?q=' . rawurlencode($phoneKey), 'message-circle', ['enquiries', (int) $open['id']]);
         log_activity('update', 'enquiries', $open['id'], sprintf('Repeat website enquiry from %s for %s (%s)', $data['name'], $what, $pageLabel));
         try { require_once APP_ROOT . '/app/whatsapp_hook.php'; gimt_wa_event('GIMT_ENQUIRY_REPEAT', ['enquiry_id' => (int) $open['id'], 'name' => $data['name'], 'phone' => $data['phone'], 'email' => $data['email'], 'city' => $data['city'], 'program_id' => $program['id'] ?? $open['program_id'], 'program_name' => $program['name'] ?? $interest, 'counsellor_id' => $open['assigned_to'], 'form' => $form, 'page' => $page, 'message' => $data['message'], 'consent' => pf_truthy($in['consent'] ?? ''), 'source' => 'website'], ['dedupe_key' => 'enq:' . $open['id'] . ':' . date('YmdH'), 'source' => 'website']); } catch (\Throwable $waE) { error_log('[GIMT] WhatsApp hook: ' . $waE->getMessage()); }
         return ['id' => (int) $open['id'], 'message' => 'Thank you, ' . pf_first_name($data['name']) . '! We already have your request — our admission counsellor will call you shortly.'];
@@ -971,12 +1030,13 @@ function pf_submit_enquiry(array $in): array
         'status' => 'new', 'priority' => in_array($form, ['counselling', 'apply'], true) ? 'high' : 'medium', 'follow_up_date' => date('Y-m-d', strtotime('+1 day')),
         'notes' => 'Website form: ' . $pageLabel . ($form ? ' · ' . $form : '') . ($location !== '' ? "\nLocation: " . $location : ''),
         'utm_source' => $data['utm_source'], 'utm_campaign' => $data['utm_campaign'], 'ip_address' => client_ip(),
-    ]);
+    ] + pf_state_column('enquiries', $home['state']));
     pf_dedupe_mark($dedupe[0]);
     pf_dedupe_mark($dedupe[1]);
-    notify('perm:enquiries', 'enquiry', 'New website enquiry', $data['name'] . ' (' . $data['phone'] . ') is interested in ' . $what . '.', 'admin/enquiries?q=' . rawurlencode($phoneKey), 'message-circle');
+    pf_route_lead('enquiries', $id); // zone from the home state + the next counsellor of the zone, before anybody is told
+    notify('perm:enquiries', 'enquiry', 'New website enquiry', $data['name'] . ' (' . $data['phone'] . ') is interested in ' . $what . '.', 'admin/enquiries?q=' . rawurlencode($phoneKey), 'message-circle', ['enquiries', $id]);
     log_activity('create', 'enquiries', $id, sprintf('Website enquiry from %s for %s (%s)', $data['name'], $what, $pageLabel));
-    try { require_once APP_ROOT . '/app/whatsapp_hook.php'; gimt_wa_event(gimt_wa_enquiry_code($form, !empty($program)), ['enquiry_id' => $id, 'name' => $data['name'], 'phone' => $data['phone'], 'email' => $data['email'], 'city' => $data['city'], 'state' => $data['state'] ?? null, 'program_id' => $program['id'] ?? null, 'program_name' => $program['name'] ?? $interest, 'form' => $form, 'page' => $page, 'message' => $data['message'], 'callback_time' => is_string($in['callback_time'] ?? null) ? mb_substr($in['callback_time'], 0, 60) : null, 'consent' => pf_truthy($in['consent'] ?? ''), 'utm_source' => $data['utm_source'], 'utm_campaign' => $data['utm_campaign'], 'source' => 'website'], ['dedupe_key' => 'enq:' . $id, 'source' => 'website']); } catch (\Throwable $waE) { error_log('[GIMT] WhatsApp hook: ' . $waE->getMessage()); }
+    try { require_once APP_ROOT . '/app/whatsapp_hook.php'; gimt_wa_event(gimt_wa_enquiry_code($form, !empty($program)), ['enquiry_id' => $id, 'name' => $data['name'], 'phone' => $data['phone'], 'email' => $data['email'], 'city' => $data['city'], 'state' => $home['state'], 'program_id' => $program['id'] ?? null, 'program_name' => $program['name'] ?? $interest, 'form' => $form, 'page' => $page, 'message' => $data['message'], 'callback_time' => is_string($in['callback_time'] ?? null) ? mb_substr($in['callback_time'], 0, 60) : null, 'consent' => pf_truthy($in['consent'] ?? ''), 'utm_source' => $data['utm_source'], 'utm_campaign' => $data['utm_campaign'], 'source' => 'website'], ['dedupe_key' => 'enq:' . $id, 'source' => 'website']); } catch (\Throwable $waE) { error_log('[GIMT] WhatsApp hook: ' . $waE->getMessage()); }
     pf_send_ack('enquiry_received', $data['email'], ['name' => $data['name'], 'program' => $program ? $program['name'] : ($interest ?: 'our programs')], ['related_type' => 'enquiry', 'related_id' => $id]);
     return ['id' => $id, 'message' => 'Thank you, ' . pf_first_name($data['name']) . '! Our admission counsellor will call you within one working day.'];
 }
@@ -1456,7 +1516,7 @@ function pf_submit_application(array $in, array $files): array
     try {
         $admission = db_transaction(function () use ($data, $program, $sessionId, $stored, $photoPublic) {
             $now = date('Y-m-d H:i:s');
-            $enquiry = db_row("SELECT id FROM enquiries WHERE " . admission_phone_sql('phone') . " = ? AND status NOT IN ('converted','closed','not_interested') ORDER BY id DESC LIMIT 1",
+            $enquiry = db_row("SELECT * FROM enquiries WHERE " . admission_phone_sql('phone') . " = ? AND status NOT IN ('converted','closed','not_interested') ORDER BY id DESC LIMIT 1",
                 [admission_phone_key($data['phone'])]);
             $row = [
                 'application_no' => admission_next_application_no($sessionId), 'enquiry_id' => $enquiry ? (int) $enquiry['id'] : null, 'academic_session_id' => $sessionId,
@@ -1489,6 +1549,7 @@ function pf_submit_application(array $in, array $files): array
             if ($enquiry) {
                 db_exec("UPDATE enquiries SET status = 'converted', admission_id = ?, follow_up_date = NULL WHERE id = ?", [$id, (int) $enquiry['id']]);
                 db_exec('UPDATE admission_followups SET completed_at = NOW() WHERE enquiry_id = ? AND completed_at IS NULL AND next_followup_date IS NOT NULL', [(int) $enquiry['id']]);
+                pf_enquiry_learn_state($enquiry, ($data['country'] ?? 'India') === 'India' ? $data['state'] : 'Outside India');
             }
             return db_row('SELECT * FROM admissions WHERE id = ?', [$id]);
         });
@@ -1501,7 +1562,8 @@ function pf_submit_application(array $in, array $files): array
     $id = (int) $admission['id'];
     $name = admission_full_name($admission);
     $programLabel = $program['short_name'] . ' — ' . $program['name'];
-    notify('perm:admissions', 'application', 'New online application', sprintf('%s applied for %s (%s) on the website.', $name, $program['short_name'], $admission['application_no']), 'admin/admissions/' . $id, 'file-plus');
+    pf_route_lead('admissions', $id); // zone from the home state; the counsellor of the enquiry keeps the person, else the next one of the zone
+    notify('perm:admissions', 'application', 'New online application', sprintf('%s applied for %s (%s) on the website.', $name, $program['short_name'], $admission['application_no']), 'admin/admissions/' . $id, 'file-plus', ['admissions', $id]);
     log_activity('create', 'admissions', $id, sprintf('Online application %s received from %s for %s (%d document%s)', $admission['application_no'], $name, $program['short_name'], count($stored), count($stored) === 1 ? '' : 's'));
     try { require_once APP_ROOT . '/app/whatsapp_hook.php'; gimt_wa_event(['GIMT_APPLICATION_SUBMITTED', 'GIMT_APPLICATION_NUMBER_GENERATED'], ['admission_id' => $id, 'application_no' => $admission['application_no'], 'name' => $name, 'phone' => $admission['whatsapp'] ?: $admission['phone'], 'email' => $admission['email'], 'program_id' => (int) $program['id'], 'program_name' => $program['name'], 'session' => admission_session_name($sessionId), 'documents_count' => count($stored), 'admission_status' => 'Under review', 'ack_link' => absolute_url('apply') . '?ack=' . rawurlencode($admission['application_no']) . '&t=' . pf_ack_token($admission), 'source' => 'website'], ['dedupe_key' => 'adm:' . $id, 'source' => 'admission_portal']); } catch (\Throwable $waE) { error_log('[GIMT] WhatsApp hook: ' . $waE->getMessage()); }
     $mailed = pf_send_ack('admission_received', $admission['email'], ['name' => $name, 'program' => $programLabel, 'application_no' => $admission['application_no']],

@@ -225,7 +225,7 @@ route('GET', '/whatsapp/media/{id:\d+}', function (array $p) {
     }
     // inbox-only users (counsellors) see the media of their own and unassigned chats only — same rule as the inbox
     $broad = wa_can_any([['whatsapp', 'manage'], ['whatsapp_contacts', 'view'], ['whatsapp_campaigns', 'view'], ['whatsapp_automation', 'view']]);
-    if (!$broad && !empty($m['assigned_to']) && (int) $m['assigned_to'] !== (int) user_id()) {
+    if (!$broad && !zone_restricted() && !empty($m['assigned_to']) && (int) $m['assigned_to'] !== (int) user_id()) {
         api_error('This conversation is assigned to another agent.', 403);
     }
     if (!empty($m['media_local'])) {

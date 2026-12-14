@@ -46,6 +46,152 @@ function system_role_ids_from_input($value): array
     return array_values(array_unique(array_filter(array_map('intval', (array) $value))));
 }
 
+/* ---- who may give which role ---- */
+
+/**
+ * Roles that the signed-in user may give to somebody: only roles whose every permission the user holds too (a Super Admin:
+ * all roles). $ignore = permission modules that do not count. Used by the user form and by logins made for staff.
+ */
+function system_assignable_role_ids(array $ignore = []): array
+{
+    if (is_super_admin()) {
+        return array_map('intval', db_column('SELECT id FROM roles'));
+    }
+    $out = [];
+    foreach (db_all("SELECT r.id, p.module, p.action FROM roles r LEFT JOIN role_permissions rp ON rp.role_id = r.id LEFT JOIN permissions p ON p.id = rp.permission_id WHERE r.is_super = 0") as $r) {
+        $out[(int) $r['id']] = ($out[(int) $r['id']] ?? true) && ($r['module'] === null || in_array($r['module'], $ignore, true) || can($r['module'], $r['action']));
+    }
+    return array_keys(array_filter($out));
+}
+
+/** Why the signed-in user cannot give this role, or null when it is fine. */
+function system_role_grant_error(array $role, array $ignore = []): ?string
+{
+    if (is_super_admin()) {
+        return null;
+    }
+    if (!empty($role['is_super'])) {
+        return 'Only a Super Admin can assign the Super Admin role.';
+    }
+    foreach (role_permission_keys((int) $role['id']) as $k) {
+        [$mod, $act] = explode('.', $k, 2);
+        if (!in_array($mod, $ignore, true) && !can($mod, $act)) {
+            return "You cannot assign the {$role['name']} role because it includes permissions you do not have ($k).";
+        }
+    }
+    return null;
+}
+
+/* ---- zone access of a login (what it means: app/zones.php) ---- */
+
+/** Choices of "Works for" in the user form. */
+const SYSTEM_ZONE_ACCESS = ['all' => 'Head Office (all zones)', 'zone' => 'Whole zone (Zonal Head)', 'own' => 'Only own leads (Counsellor)'];
+
+/** Shown with every role that has a zone limit. */
+const SYSTEM_ZONE_ROLE_NOTE = 'People with this role work only in their own zones. Fees are view only for them; users, roles, settings and backup stay closed, whatever is ticked here.';
+
+/** Level of a login with these roles: the chosen one, never wider than roles.zone_level of any role; a Super Admin is always Head Office. */
+function system_zone_level(string $chosen, array $roleIds): string
+{
+    $narrow = ['all' => 0, 'zone' => 1, 'own' => 2];
+    $level = isset($narrow[$chosen]) ? $chosen : 'own';
+    $roleIds = array_map('intval', $roleIds);
+    foreach ($roleIds ? db_all('SELECT is_super, zone_level FROM roles WHERE id IN (' . implode(',', $roleIds) . ')') : [] as $r) {
+        if ((int) $r['is_super'] === 1) {
+            return 'all';
+        }
+        if (($narrow[$r['zone_level'] ?? ''] ?? 0) > $narrow[$level]) {
+            $level = (string) $r['zone_level'];
+        }
+    }
+    return $level;
+}
+
+/** SQL of the same rule for lists ($t = alias of users): all | zone | own. */
+function system_zone_level_sql(string $t = 't'): string
+{
+    $has = fn (string $cond): string => "EXISTS (SELECT 1 FROM user_roles zur JOIN roles zr ON zr.id = zur.role_id WHERE zur.user_id = $t.id AND $cond)";
+    return "(CASE WHEN " . $has('zr.is_super = 1') . " THEN 'all' WHEN $t.zone_access = 'own' OR " . $has("zr.zone_level = 'own'") . " THEN 'own' WHEN $t.zone_access = 'zone' OR " . $has("zr.zone_level = 'zone'") . " THEN 'zone' ELSE 'all' END)";
+}
+
+/** "Head Office (all zones)", "Whole zone: East Zone", "Only own leads: West Zone, South Zone". */
+function system_zone_text(string $level, array $zoneIds): string
+{
+    return $level === 'all' ? ZONE_LEVELS['all'] : ZONE_LEVELS[$level === 'zone' ? 'zone' : 'own'] . ': ' . ($zoneIds ? implode(', ', array_map(fn ($z) => zone_name((int) $z), $zoneIds)) : 'no zone yet');
+}
+
+/** Zones as the admin app shows them: [{id, key, name, color}]. */
+function system_zone_refs(array $zoneIds): array
+{
+    $out = [];
+    foreach ($zoneIds as $id) {
+        if ($z = zones_all()[(int) $id] ?? null) {
+            $out[] = ['id' => $z['id'], 'key' => $z['key'], 'name' => $z['name'], 'color' => $z['color']];
+        }
+    }
+    return $out;
+}
+
+/**
+ * Saves level and zones of a login (checked by the caller). The new rights count from the next request of that user: roles,
+ * level and zones are read from the database on every request, nothing of it is kept in the session.
+ */
+function system_zone_access_save(int $userId, string $level, array $zoneIds): void
+{
+    db_update('users', ['zone_access' => $level], 'id = ?', [$userId]);
+    db_exec('DELETE FROM user_zones WHERE user_id = ?', [$userId]);
+    foreach ($level === 'all' ? [] : array_unique(array_map('intval', $zoneIds)) as $z) {
+        db_exec('INSERT INTO user_zones (user_id, zone_id) VALUES (?, ?)', [$userId, $z]);
+    }
+    zone_login_reset();
+}
+
+/**
+ * Open enquiries and applications that are still given to a person who cannot work on them: the login is inactive, or the
+ * record is in a zone that the person does not work in (any more). One entry per person ($userId = only this person):
+ * ['id', 'name', 'status', 'enquiries', 'admissions', 'groups' => [['zone_id', 'zone', 'color', 'enquiries', 'admissions']]].
+ * $withIds adds the record ids to the groups ('enquiry_ids', 'admission_ids').
+ */
+function system_stranded_leads(?int $userId = null, bool $withIds = false): array
+{
+    return zone_unscoped(function () use ($userId, $withIds): array {
+        $out = [];
+        foreach (['enquiries' => "r.status NOT IN ('converted', 'closed', 'not_interested')", 'admissions' => "r.stage NOT IN ('confirmed', 'rejected', 'withdrawn')"] as $table => $open) {
+            $rows = db_all('SELECT r.assigned_to, r.zone_id, u.name, u.status, ' . ($withIds ? 'r.id' : 'COUNT(*) AS n') . " FROM $table r JOIN users u ON u.id = r.assigned_to WHERE $open" . ($userId ? ' AND r.assigned_to = ?' : '')
+                . ($withIds ? ' ORDER BY r.id' : ' GROUP BY r.assigned_to, r.zone_id, u.name, u.status ORDER BY u.name'), $userId ? [$userId] : []);
+            foreach ($rows as $r) {
+                $uid = (int) $r['assigned_to'];
+                $zone = $r['zone_id'] ? (int) $r['zone_id'] : null;
+                if ($r['status'] === 'active' && zone_covers($uid, $zone)) {
+                    continue;
+                }
+                $out[$uid] ??= ['id' => $uid, 'name' => $r['name'], 'status' => $r['status'], 'enquiries' => 0, 'admissions' => 0, 'groups' => []];
+                $out[$uid]['groups'][(int) $zone] ??= ['zone_id' => $zone, 'zone' => $zone ? zone_name($zone) : 'Head Office list', 'color' => $zone ? zones_all()[$zone]['color'] ?? null : null, 'enquiries' => 0, 'admissions' => 0]
+                    + ($withIds ? ['enquiry_ids' => [], 'admission_ids' => []] : []);
+                $n = $withIds ? 1 : (int) $r['n'];
+                $out[$uid][$table] += $n;
+                $out[$uid]['groups'][(int) $zone][$table] += $n;
+                if ($withIds) {
+                    $out[$uid]['groups'][(int) $zone][$table === 'enquiries' ? 'enquiry_ids' : 'admission_ids'][] = (int) $r['id'];
+                }
+            }
+        }
+        return array_values(array_map(fn ($p) => ['groups' => array_values($p['groups'])] + $p, $out));
+    });
+}
+
+/** " 8 open enquiries and 2 open applications are still with this person." or "" (for messages after a login was changed). */
+function system_stranded_text(?array $person): string
+{
+    $parts = [];
+    foreach ($person ? ['enquiries' => ['enquiry', 'enquiries'], 'admissions' => ['application', 'applications']] : [] as $k => [$one, $many]) {
+        if ($person[$k]) {
+            $parts[] = $person[$k] . ' open ' . ($person[$k] === 1 ? $one : $many);
+        }
+    }
+    return $parts ? ' ' . implode(' and ', $parts) . ($person['enquiries'] + $person['admissions'] === 1 ? ' is' : ' are') . ' still with this person.' : '';
+}
+
 /** Throws CrudException when changing $userId would leave the institute without an active super admin. */
 function system_guard_last_super_admin(int $userId, string $what): void
 {
@@ -1186,12 +1332,16 @@ function system_print_user_profile(array $u): void
 {
     $roles = $u['role_list'] ?? [];
     $isSuper = (bool) ($u['is_super'] ?? false);
+    $zone = zone_login((int) $u['id']);
     $granted = [];
     foreach ($roles as $r) {
         foreach (role_permission_keys((int) $r['id']) as $k) {
             [$m, $a] = explode('.', $k, 2);
             $granted[$m][$a] = true;
         }
+    }
+    if ($zone['level'] !== 'all') {
+        $granted = zone_limit_permissions($granted); // what the login can really do
     }
     $logins = db_all('SELECT status, reason, ip_address, user_agent, created_at FROM login_logs WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 12', [$u['id']]);
     print_layout_start('User access profile - ' . $u['name']);
@@ -1200,7 +1350,7 @@ function system_print_user_profile(array $u): void
     $facts = [
         'Full name' => $u['name'], 'Username' => $u['username'], 'Email' => $u['email'], 'Phone' => $u['phone'] ?: '-', 'Designation' => $u['designation'] ?: '-',
         'Department' => $u['department_name'] ?: '-', 'Status' => ucfirst((string) $u['status']) . (!empty($u['is_locked']) ? ' (locked)' : ''),
-        'Roles' => implode(', ', array_column($roles, 'name')) ?: '-', 'Last sign-in' => $u['last_login_at'] ? format_datetime($u['last_login_at']) . ' from ' . $u['last_login_ip'] : 'Never',
+        'Roles' => implode(', ', array_column($roles, 'name')) ?: '-', 'Works for' => system_zone_text($zone['level'], $zone['zones']), 'Last sign-in' => $u['last_login_at'] ? format_datetime($u['last_login_at']) . ' from ' . $u['last_login_ip'] : 'Never',
         'Password changed' => $u['password_changed_at'] ? format_datetime($u['password_changed_at']) : '-', 'Must change password' => !empty($u['must_change_password']) ? 'Yes' : 'No',
         'Account created' => format_datetime($u['created_at']),
     ];
@@ -1235,11 +1385,15 @@ function system_print_role_matrix(array $role): void
         $granted[$m][$a] = true;
     }
     $super = (bool) $role['is_super'];
+    $limit = !$super && !empty($role['zone_level']) ? ' &middot; Zone limit: ' . e(ZONE_LEVELS[$role['zone_level']] ?? $role['zone_level']) : '';
     $count = array_sum(array_map('count', $granted));
     print_layout_start('Role permissions - ' . $role['name'], true, 'landscape');
     echo system_print_styles();
     echo '<h1 class="sp-h1">Role permissions: ' . e($role['name']) . '</h1><p class="sp-sub">' . e((string) ($role['description'] ?? '')) . ' &middot; ' . (int) $role['users_count'] . ' user(s) &middot; '
-        . ($super ? 'All permissions (Super Admin)' : $count . ' permission(s)') . '</p>';
+        . ($super ? 'All permissions (Super Admin)' : $count . ' permission(s)') . $limit . '</p>';
+    if ($limit !== '') {
+        echo '<p class="sp-muted">' . e(SYSTEM_ZONE_ROLE_NOTE) . '</p>';
+    }
     echo system_print_permission_rows($granted, $super, true);
     echo '<p class="sp-muted" style="margin-top:8px;font-size:10px">&#10003; granted &middot; dot = not granted &middot; dash = not applicable to the module. Manage implies every action of the module.</p>';
     echo system_print_foot();

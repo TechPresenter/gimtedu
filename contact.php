@@ -67,7 +67,8 @@ $address = (string) preg_replace('/ - (\d{6})$/', "\u{00A0}-\u{00A0}$1", $c['add
               ['name' => 'name', 'label' => 'Full Name', 'required' => true, 'col' => 'half', 'minLength' => 2, 'maxLength' => 150, 'autocomplete' => 'name'],
               ['name' => 'email', 'label' => 'Email Address', 'type' => 'email', 'required' => true, 'col' => 'half', 'maxLength' => 190, 'autocomplete' => 'email'],
               ['name' => 'phone', 'label' => 'Phone Number', 'type' => 'tel', 'required' => true, 'col' => 'half', 'autocomplete' => 'tel'],
-              ['name' => 'enquiry_type', 'label' => 'Enquiry Type', 'type' => 'select', 'required' => true, 'col' => 'half', 'options' => pf_contact_type_options(), 'placeholder' => 'Select enquiry type', 'value' => $type],
+              home_state_field(['col' => 'half']),
+              ['name' => 'enquiry_type', 'label' => 'Enquiry Type', 'type' => 'select', 'required' => true, 'options' => pf_contact_type_options(), 'placeholder' => 'Select enquiry type', 'value' => $type],
               ['name' => 'message', 'label' => 'Your Message', 'type' => 'textarea', 'required' => true, 'rows' => 4, 'minLength' => 10, 'maxLength' => 2000],
           ],
       ]) ?>

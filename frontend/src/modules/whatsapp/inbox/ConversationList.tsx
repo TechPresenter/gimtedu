@@ -3,7 +3,9 @@ import clsx from 'clsx';
 import { Bot, Inbox, MessageCircleMore, SearchX, UserRound } from 'lucide-react';
 import { Alert, Avatar, Button, EmptyState, SearchInput, Skeleton } from '@/components/ui';
 import { ApiError } from '@/lib/api';
+import { useZone } from '@/lib/auth';
 import { formatNumber } from '@/lib/format';
+import { ZoneDot } from '@/components/zones';
 import { StatusTicks } from '../shared';
 import type { InboxCounts, InboxFilter, InboxRow } from './types';
 import { listTime, tagClass } from './utils';
@@ -137,6 +139,7 @@ export function ConversationList({ rows, counts, filter, onFilter, q, onQ, activ
 }
 
 function ConversationRow({ row: r, active, onOpen }: { row: InboxRow; active: boolean; onOpen: (id: number) => void }) {
+  const { zones } = useZone();
   const unread = r.unread_count > 0;
   return (
     <li className="relative">
@@ -189,6 +192,9 @@ function ConversationRow({ row: r, active, onOpen }: { row: InboxRow; active: bo
               <span key={t.id} className={clsx('truncate rounded px-1.5 py-px text-[10px] font-medium ring-1 ring-inset', tagClass(t.color))}>{t.name}</span>
             ))}
             {r.tags.length > 2 && <span className="text-[10px] text-slate-400">+{r.tags.length - 2}</span>}
+            {zones.length > 1 && r.zone && (
+              <span className="inline-flex shrink-0 items-center gap-1 text-[10px] font-medium text-slate-500 dark:text-slate-400"><ZoneDot color={r.zone.color} className="!h-2 !w-2" />{r.zone.name}</span>
+            )}
             <span className="ml-auto shrink-0" title={r.assigned_name ? `Assigned to ${r.assigned_name}` : 'Unassigned'}>
               {r.assigned_name ? (
                 <Avatar name={r.assigned_name} src={r.assigned_avatar} size="xs" />

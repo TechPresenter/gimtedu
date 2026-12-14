@@ -116,10 +116,10 @@ export function ProgressRings({ rings }: { rings: HeroData['rings'] }) {
   if (ad) {
     specs.push({
       key: 'admissions', label: 'Admissions', icon: Armchair, to: '/admissions', percent: ad.intake ? ad.percent : null, colors: ['#FDE68A', '#FB923C'],
-      main: ad.intake ? `${formatNumber(ad.admitted)} of ${formatNumber(ad.intake)}` : formatNumber(ad.admitted), sub: ad.intake ? 'seats filled' : 'Intake not set',
+      main: ad.intake ? `${formatNumber(ad.admitted)} of ${formatNumber(ad.intake)}` : formatNumber(ad.admitted), sub: ad.intake ? 'seats filled' : ad.one_zone ? 'this session' : 'Intake not set',
       details: [
         `${formatNumber(ad.admitted)} students admitted this session`,
-        ad.intake ? `Total intake ${formatNumber(ad.intake)} seats (active programs)` : 'Set program intake capacity to track seats.',
+        ...(ad.one_zone ? [] : [ad.intake ? `Total intake ${formatNumber(ad.intake)} seats (active programs)` : 'Set program intake capacity to track seats.']),
         ...(ad.pipeline !== null ? [`${formatNumber(ad.pipeline)} applications in pipeline`] : []),
       ],
     });

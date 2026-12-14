@@ -7,7 +7,7 @@
  *                             → {conversation_id, message_id, reply, sources[], suggestions[], lead_prompt, lead_prefill?, created_at}
  *   POST /api/chat/stream     same input → text/event-stream (events: meta, delta {t}, done {…as /message}, error {message})
  *                             when the "streaming" setting is on; otherwise the same JSON as /message
- *   POST /api/chat/lead       {conversation_id?, name, phone, email?, program_id?, message?, website} → enquiry (source = chatbot)
+ *   POST /api/chat/lead       {conversation_id?, name, phone, email?, state?, program_id?, message?, website} → enquiry (source = chatbot)
  *   POST /api/chat/feedback   {conversation_id, message_id, value: up|down|none}
  *   GET  /api/chat/history    ?conversation_id=… → the visitor's own conversation (resume after navigation)
  *

@@ -52,6 +52,12 @@ export interface ParentRow {
 
 export interface StudentProfileRow {
   id: number;
+  /** null = Head Office list; not sent by older servers */
+  zone_id?: number | null;
+  zone_name?: string | null;
+  zone_color?: string | null;
+  counsellor_id?: number | null;
+  counsellor_name?: string | null;
   student_uid: string;
   admission_no: string;
   roll_no: string | null;

@@ -13,9 +13,9 @@ return [
     'permissions' => ['create' => ['contact_messages', 'manage'], 'import' => ['contact_messages', 'manage']],
     'icon' => 'inbox',
     'description' => 'Messages received through the website contact form.',
-    'select' => 't.*, u.name AS replied_by_name, e.status AS enquiry_status',
-    'joins' => 'LEFT JOIN users u ON u.id = t.replied_by LEFT JOIN enquiries e ON e.id = t.enquiry_id',
-    'search' => ['t.name', 't.email', 't.phone', 't.subject', 't.message'],
+    'select' => 't.*, u.name AS replied_by_name, e.status AS enquiry_status, ' . zone_crud_select(),
+    'joins' => 'LEFT JOIN users u ON u.id = t.replied_by LEFT JOIN enquiries e ON e.id = t.enquiry_id ' . zone_crud_join(),
+    'search' => ['t.name', 't.email', 't.phone', 't.subject', 't.message', 't.state'],
     'search_placeholder' => 'Search messages…',
     'order' => 't.created_at DESC, t.id DESC',
     'columns' => [
@@ -25,11 +25,13 @@ return [
         ['key' => 'status', 'label' => 'Status', 'format' => 'badge', 'sortable' => true, 'colors' => ['new' => 'blue', 'read' => 'slate', 'replied' => 'green', 'closed' => 'purple']],
         ['key' => 'is_starred', 'label' => 'Starred', 'format' => 'boolean', 'hidden' => true],
         ['key' => 'phone', 'label' => 'Phone', 'format' => 'phone', 'hidden' => true],
+        ['key' => 'state', 'label' => 'State', 'sortable' => true],
+        zone_crud_column(),
         ['key' => 'created_at', 'label' => 'Received', 'format' => 'datetime', 'sortable' => true],
     ],
     'export_columns' => [
         ['key' => 'id', 'label' => '#'], ['key' => 'name', 'label' => 'Name'], ['key' => 'email', 'label' => 'Email'], ['key' => 'phone', 'label' => 'Phone'],
-        ['key' => 'enquiry_type', 'label' => 'Type', 'format' => 'badge'], ['key' => 'subject', 'label' => 'Subject'], ['key' => 'message', 'label' => 'Message'],
+        ['key' => 'state', 'label' => 'State'], ['key' => 'zone_name', 'label' => 'Zone'], ['key' => 'enquiry_type', 'label' => 'Type', 'format' => 'badge'], ['key' => 'subject', 'label' => 'Subject'], ['key' => 'message', 'label' => 'Message'],
         ['key' => 'status', 'label' => 'Status', 'format' => 'badge'], ['key' => 'reply', 'label' => 'Reply'], ['key' => 'replied_by_name', 'label' => 'Replied By'],
         ['key' => 'replied_at', 'label' => 'Replied At', 'format' => 'datetime'], ['key' => 'created_at', 'label' => 'Received', 'format' => 'datetime'],
     ],
@@ -45,12 +47,14 @@ return [
             ]],
         ['key' => 'enquiry_type', 'label' => 'Type', 'options' => contact_message_types()],
         ['key' => 'status', 'label' => 'Status', 'options' => ['new' => 'New', 'read' => 'Read', 'replied' => 'Replied', 'closed' => 'Resolved']],
+        ...zone_crud_filters(),
         ['key' => 'created_at', 'label' => 'Received', 'type' => 'daterange'],
     ],
     'fields' => [
         ['name' => 'name', 'label' => 'Name', 'type' => 'text', 'required' => true, 'maxlength' => 150],
         ['name' => 'email', 'label' => 'Email', 'type' => 'email', 'required' => true],
         ['name' => 'phone', 'label' => 'Phone', 'type' => 'tel'],
+        ['name' => 'state', 'label' => 'State', 'type' => 'select', 'options' => enquiry_state_options(), 'validate_options' => false],
         ['name' => 'enquiry_type', 'label' => 'Type', 'type' => 'select', 'options' => contact_message_types()],
         ['name' => 'subject', 'label' => 'Subject', 'type' => 'text', 'col' => 12, 'maxlength' => 255],
         ['name' => 'message', 'label' => 'Message', 'type' => 'textarea', 'required' => true, 'col' => 12, 'rows' => 5, 'maxlength' => 10000],
@@ -59,6 +63,14 @@ return [
     'export' => true,
     'per_page' => 20,
     'hooks' => [
+        'validate' => function (array $data, ?int $id, ?array $old, array $input): array {
+            $state = $data['state'] ?? null;
+            $known = $state === null || (is_scalar($state) && ((string) $state === (string) ($old['state'] ?? '') || enquiry_state((string) $state) !== null));
+            return $known ? [] : ['state' => 'Select the state from the list.'];
+        },
+        'before_save' => function (array $data, ?int $id, ?array $old, array $input): array {
+            return !empty($data['state']) ? ['state' => enquiry_state((string) $data['state']) ?? $data['state']] + $data : $data;
+        },
         'transform_row' => function (array $r): array {
             $r['is_starred'] = (int) ($r['is_starred'] ?? 0);
             $r['is_archived'] = (int) ($r['is_archived'] ?? 0);

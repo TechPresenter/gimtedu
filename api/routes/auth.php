@@ -17,7 +17,7 @@
  *   POST /api/auth/password           {current_password, password, password_confirmation}
  *                                     (also completes a mandatory change: while users.must_change_password = 1 every
  *                                     other API answers 403 {code: password_change_required} - see enforce_password_change())
- *   POST /api/auth/prefs              {theme?, academic_session_id?}
+ *   POST /api/auth/prefs              {theme?, academic_session_id?, zone_view?}
  *   POST /api/auth/ping               keep the session alive
  */
 
@@ -81,6 +81,7 @@ function auth_session_payload(): array
         'permissions' => (object) $perms,
         'sessions' => array_map(fn ($s) => ['id' => (int) $s['id'], 'name' => $s['name'], 'is_current' => (bool) $s['is_current'], 'status' => $s['status']], $sessions),
         'current_session_id' => current_session_id(),
+        'zone' => zone_session_payload(),
     ];
 }
 
@@ -307,7 +308,15 @@ route('POST', '/auth/prefs', function () {
         }
         $_SESSION['academic_session_id'] = $sid;
     }
-    api_ok(['current_session_id' => $_SESSION['academic_session_id'] ?? current_session_id()], 'Preferences saved.');
+    if (array_key_exists('zone_view', $in)) {
+        // Head Office looks at one zone, a login with several zones at one of them; null / 0 = all of them
+        $zid = is_scalar($in['zone_view']) ? (int) $in['zone_view'] : 0;
+        if ($zid && !in_array($zid, array_column(zone_session_payload()['zones'], 'id'), true)) {
+            api_error('You cannot open this zone.', 422);
+        }
+        $_SESSION['zone_view'] = $zid ?: null;
+    }
+    api_ok(['current_session_id' => $_SESSION['academic_session_id'] ?? current_session_id(), 'zone' => zone_session_payload()], 'Preferences saved.');
 });
 
 route('POST', '/auth/ping', function () {

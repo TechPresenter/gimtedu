@@ -1,6 +1,6 @@
 import {
   Award, BadgeCheck, BedDouble, Bot, BriefcaseBusiness, Bus, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ChartColumn, ChartNoAxesCombined, ChartPie,
-  ClipboardList, Contact, Database, Globe, GraduationCap, HandCoins, History, IndianRupee, Inbox, LayoutDashboard, LibraryBig, Library, Mail, Megaphone,
+  ClipboardList, Contact, Database, Globe, GraduationCap, HandCoins, History, IndianRupee, Inbox, LayoutDashboard, LibraryBig, Library, Mail, MapPinned, Megaphone,
   MessageCircle, MessageSquare, MessagesSquare, PencilRuler, Plug, School, Send, Settings, Settings2, ShieldCheck, Target, UserCog, UserPlus, Users,
   UsersRound, Wallet, Webhook, Workflow, Zap, type LucideIcon,
 } from 'lucide-react';
@@ -53,6 +53,7 @@ export const NAVIGATION: NavGroup[] = [
           { label: 'Enquiries', to: '/enquiries', perm: 'enquiries' },
         ],
       },
+      { key: 'zones', label: 'Zones', icon: MapPinned, to: '/zones', perm: 'zones' },
       {
         key: 'students', label: 'Students', icon: GraduationCap, perm: 'students', match: ['/students'],
         children: [

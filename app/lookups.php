@@ -44,7 +44,7 @@ function lookup_sources(): array
             'filters' => ['program_id' => 's.program_id', 'semester' => 's.current_semester', 'section_id' => 's.section_id', 'department_id' => 's.department_id'], 'async' => true],
         'all_students' => ['table' => 'students s', 'value' => 's.id', 'label' => "CONCAT(TRIM(CONCAT_WS(' ', s.first_name, s.last_name)), ' (', s.student_uid, ')')", 'sub' => 's.status', 'order' => 's.first_name',
             'search' => ['s.first_name', 's.last_name', 's.student_uid', 's.admission_no'], 'async' => true],
-        'users' => ['table' => 'users u', 'value' => 'u.id', 'label' => 'u.name', 'sub' => 'u.email', 'where' => "u.status = 'active'", 'order' => 'u.name', 'search' => ['u.name', 'u.email', 'u.username']],
+        'users' => ['table' => 'users u', 'value' => 'u.id', 'label' => 'u.name', 'sub' => 'u.email', 'where' => "u.status = 'active'" . zone_colleagues_sql('u.id'), 'order' => 'u.name', 'search' => ['u.name', 'u.email', 'u.username']],
         'roles' => ['table' => 'roles r', 'value' => 'r.id', 'label' => 'r.name', 'order' => 'r.id', 'search' => ['r.name']],
         'fee_heads' => ['table' => 'fee_heads fh', 'value' => 'fh.id', 'label' => 'fh.name', 'sub' => 'fh.type', 'where' => "fh.status = 'active'", 'order' => 'fh.sort_order', 'search' => ['fh.name', 'fh.code']],
         'fee_structures' => ['table' => 'fee_structures fs', 'value' => 'fs.id', 'label' => 'fs.name', 'sub' => 'fs.total_amount', 'where' => "fs.status = 'active'", 'order' => 'fs.name', 'search' => ['fs.name'],

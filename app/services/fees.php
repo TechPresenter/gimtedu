@@ -110,6 +110,15 @@ function fees_session(?int $sessionId = null): array
     return $row ?: ['id' => null, 'name' => date('Y') . '-' . substr((string) (date('Y') + 1), 2), 'start_date' => date('Y') . '-07-01', 'end_date' => (date('Y') + 1) . '-06-30'];
 }
 
+/**
+ * Zone a mass action of Head Office is limited to: while one zone is selected at the top of the screen, "all overdue" and
+ * "assign to the class" mean the students on the screen. 0 = every zone. (The zone filter itself covers GET requests only.)
+ */
+function fees_zone_view(): int
+{
+    return zone_viewed();
+}
+
 function fees_invoice_no(): string
 {
     $pattern = (string) setting('invoice_prefix', 'INV/{session}/{n:6}');
@@ -919,7 +928,7 @@ function fees_void_payment(int $paymentId, string $reason): array
     $total = (float) $p['amount'] + (float) $p['fine_amount'];
     log_activity('update', 'fees', $paymentId, sprintf('Voided receipt %s (%s) of %s — %s', $p['receipt_no'], money($total, 2), $p['student_name'] ?? '—', $reason));
     try { if (!empty($p['student_id'])) { require_once APP_ROOT . '/app/whatsapp_hook.php'; gimt_wa_event('GIMT_RECEIPT_CANCELLED', ['student_id' => (int) $p['student_id'], 'payment_id' => $paymentId, 'receipt_no' => $p['receipt_no'], 'amount' => $total, 'reason' => $reason], ['dedupe_key' => 'pay:' . $paymentId . ':void', 'source' => 'admin']); } } catch (\Throwable $waE) { error_log('[GIMT] WhatsApp hook: ' . $waE->getMessage()); }
-    notify('perm:fees', 'fee', 'Receipt voided', sprintf('%s (%s) of %s was voided: %s', $p['receipt_no'], money($total), $p['student_name'] ?? '—', $reason), 'admin/fees/payments', 'receipt');
+    notify('perm:fees', 'fee', 'Receipt voided', sprintf('%s (%s) of %s was voided: %s', $p['receipt_no'], money($total), $p['student_name'] ?? '—', $reason), 'admin/fees/payments', 'receipt', ['payments', $paymentId]);
     return ['invoices' => count($invoiceIds)];
 }
 
@@ -995,7 +1004,7 @@ function fees_refund_request(int $paymentId, float $amount, string $reason): int
     ]));
     $no = db_value('SELECT refund_no FROM refunds WHERE id = ?', [$id]);
     log_activity('create', 'fees', $id, sprintf('Requested refund %s of %s against receipt %s (%s)', $no, money($amount, 2), $p['receipt_no'], $p['student_name'] ?? '—'));
-    notify('perm:fees', 'fee', 'Refund request awaiting approval', sprintf('%s: %s to %s against %s', $no, money($amount), $p['student_name'] ?? '—', $p['receipt_no']), 'admin/fees/refunds', 'undo-2');
+    notify('perm:fees', 'fee', 'Refund request awaiting approval', sprintf('%s: %s to %s against %s', $no, money($amount), $p['student_name'] ?? '—', $p['receipt_no']), 'admin/fees/refunds', 'undo-2', ['payments', $paymentId]);
     try { if (!empty($p['student_id'])) { require_once APP_ROOT . '/app/whatsapp_hook.php'; gimt_wa_event('GIMT_REFUND_REQUESTED', ['student_id' => (int) $p['student_id'], 'refund_id' => (int) $id, 'refund_no' => (string) $no, 'transaction_id' => (string) $no, 'amount' => $amount, 'refund_amount' => money($amount), 'receipt_no' => $p['receipt_no'], 'reason' => $reason], ['dedupe_key' => 'rf:' . $id . ':requested', 'source' => 'admin']); } } catch (\Throwable $waE) { error_log('[GIMT] WhatsApp hook: ' . $waE->getMessage()); }
     return (int) $id;
 }
@@ -1335,6 +1344,10 @@ function fees_assign_structure(int $structureId, array $f, bool $commit): array
         $where[] = 's.section_id = ?';
         $args[] = (int) $f['section_id'];
     }
+    if ($zone = fees_zone_view()) {
+        $where[] = 's.zone_id = ?';
+        $args[] = $zone;
+    }
     $students = db_all("SELECT s.id, TRIM(CONCAT_WS(' ', s.first_name, s.last_name)) AS name, s.student_uid, s.is_hosteller, s.uses_transport, s.current_semester,
                                (SELECT COUNT(*) FROM student_fees sf WHERE sf.student_id = s.id AND sf.fee_structure_id = ? AND sf.status <> 'cancelled') AS invoiced
                         FROM students s WHERE " . implode(' AND ', $where) . ' ORDER BY s.first_name, s.last_name', array_merge([$structureId], $args));
@@ -1372,7 +1385,7 @@ function fees_assign_structure(int $structureId, array $f, bool $commit): array
     $result = [
         'matched' => count($students), 'already_invoiced' => $already, 'to_create' => count($toCreate), 'total_amount' => fees_round($total),
         'sample' => array_map(fn ($x) => ['name' => $x['student']['name'], 'student_uid' => $x['student']['student_uid'], 'amount' => $x['total']], array_slice($toCreate, 0, 8)),
-        'created' => 0,
+        'created' => 0, 'zone' => $zone ? zone_name($zone) : null,
     ];
     if (!$commit || !$toCreate) {
         return $result;
@@ -1475,7 +1488,8 @@ function fees_dashboard(?int $sessionId = null): array
     }
     unset($o);
     $refundsPending = db_row("SELECT COUNT(*) AS n, COALESCE(SUM(amount), 0) AS amount FROM refunds WHERE status IN ('pending', 'approved')");
-    $expMonth = (float) db_value("SELECT COALESCE(SUM(amount + tax_amount), 0) FROM expenses WHERE status IN ('approved', 'paid') AND expense_date BETWEEN ? AND ?", [$monthStart, $today]);
+    // expenses belong to the institute, not to a zone
+    $expMonth = zone_active_scope() !== null ? null : (float) db_value("SELECT COALESCE(SUM(amount + tax_amount), 0) FROM expenses WHERE status IN ('approved', 'paid') AND expense_date BETWEEN ? AND ?", [$monthStart, $today]);
     $scholarshipStudents = (int) db_value("SELECT COUNT(DISTINCT fc.student_id) FROM fee_concessions fc JOIN student_fees t ON t.id = fc.student_fee_id WHERE fc.status = 'approved' AND fc.type = 'scholarship' AND (t.academic_session_id = ? OR ? IS NULL)", [$sid, $sid]);
     $pct = fn (float $a, float $b) => $b > 0 ? round(($a - $b) * 100 / $b, 1) : null;
     return [
@@ -1684,7 +1698,8 @@ function fees_report(string $tab, array $f, ?int $page = 1, ?int $perPage = 25):
             $to = $f['to'];
             $in = db_all("SELECT p.payment_date AS d, p.mode, SUM(p.amount + p.fine_amount) AS amount, COUNT(*) AS n FROM payments p WHERE p.status IN ('success', 'refunded') AND p.payment_date BETWEEN ? AND ? GROUP BY p.payment_date, p.mode", [$from, $to]);
             $refunds = db_all("SELECT r.refund_date AS d, r.mode, SUM(r.amount) AS amount, COUNT(*) AS n FROM refunds r WHERE r.status = 'processed' AND r.refund_date BETWEEN ? AND ? GROUP BY r.refund_date, r.mode", [$from, $to]);
-            $exp = db_all("SELECT COALESCE(DATE(e.paid_at), e.expense_date) AS d, COALESCE(e.payment_mode, 'bank_transfer') AS mode, SUM(e.amount + e.tax_amount) AS amount, COUNT(*) AS n
+            $oneZone = zone_active_scope() !== null; // expenses and the cash in hand belong to the institute, not to a zone
+            $exp = $oneZone ? [] : db_all("SELECT COALESCE(DATE(e.paid_at), e.expense_date) AS d, COALESCE(e.payment_mode, 'bank_transfer') AS mode, SUM(e.amount + e.tax_amount) AS amount, COUNT(*) AS n
                            FROM expenses e WHERE e.status = 'paid' AND COALESCE(DATE(e.paid_at), e.expense_date) BETWEEN ? AND ? GROUP BY d, mode", [$from, $to]);
             $days = [];
             $blank = fn ($d) => ['date' => $d, 'receipts' => 0, 'cash_in' => 0.0, 'bank_in' => 0.0, 'total_in' => 0.0, 'refunds_out' => 0.0, 'expenses_out' => 0.0, 'total_out' => 0.0, 'cash_out' => 0.0, 'net' => 0.0, 'cash_balance' => 0.0];
@@ -1723,9 +1738,10 @@ function fees_report(string $tab, array $f, ?int $page = 1, ?int $perPage = 25):
             $total = count($list);
             $p = $page === null ? paginate($total, 1, max(1, $total)) : paginate($total, $page, $perPage ?? 25);
             $chartDays = array_slice(array_values($days), -31);
+            $columns = [['date', 'Date', 'date'], ['receipts', 'Receipts', 'number'], ['cash_in', 'Cash in', 'money'], ['bank_in', 'Bank / digital in', 'money'], ['total_in', 'Total in', 'money'],
+                ['refunds_out', 'Refunds out', 'money'], ['expenses_out', 'Expenses out', 'money'], ['total_out', 'Total out', 'money'], ['net', 'Net', 'money'], ['cash_balance', 'Cumulative cash', 'money']];
             return [
-                'columns' => [['date', 'Date', 'date'], ['receipts', 'Receipts', 'number'], ['cash_in', 'Cash in', 'money'], ['bank_in', 'Bank / digital in', 'money'], ['total_in', 'Total in', 'money'],
-                    ['refunds_out', 'Refunds out', 'money'], ['expenses_out', 'Expenses out', 'money'], ['total_out', 'Total out', 'money'], ['net', 'Net', 'money'], ['cash_balance', 'Cumulative cash', 'money']],
+                'columns' => $oneZone ? array_values(array_filter($columns, fn ($c) => !in_array($c[0], ['expenses_out', 'total_out', 'cash_balance'], true))) : $columns,
                 'rows' => $page === null ? $list : array_slice($list, $p['offset'], $p['per_page']), 'pagination' => $p, 'summary' => $tot,
                 'chart' => ['labels' => array_map(fn ($d) => date('d M', strtotime($d['date'])), $chartDays), 'values' => array_map(fn ($d) => $d['total_in'], $chartDays), 'out' => array_map(fn ($d) => $d['total_out'], $chartDays)],
             ];

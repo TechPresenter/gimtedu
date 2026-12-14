@@ -6,7 +6,7 @@ import { ArrowRightLeft, CalendarClock, RefreshCw } from 'lucide-react';
 import { Alert, Button, Card, CardSkeleton, Reveal, Skeleton, useToast } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { useApi } from '@/lib/queries';
-import { useAcademicSession, useAuth } from '@/lib/auth';
+import { useAcademicSession, useAuth, useZone } from '@/lib/auth';
 import { useDocumentTitle } from '@/lib/hooks';
 import { timeAgo } from '@/lib/format';
 import type { DashboardData } from './components/types';
@@ -18,6 +18,7 @@ import {
 import {
   ActivitiesCard, hasQuickActions, QuickActionsCard, RecentAdmissionsCard, RecentEnquiriesCard, RecentNoticesCard, RecentPaymentsCard, SystemStatusCard, TopProgramsCard, UpcomingCard,
 } from './components/DashboardLists';
+import { MyWorkCard, TeamCard, ZonesCard } from './components/ZoneCards';
 
 type Breakpoint = 'md' | 'lg' | 'xl' | '2xl';
 type Cols = Partial<Record<Breakpoint, number>>;
@@ -133,11 +134,12 @@ function NoDataSession({ name, currentId, currentName, onSwitch }: { name: strin
 export default function DashboardPage() {
   useDocumentTitle('Dashboard');
   const { session, can, setAcademicSession } = useAuth();
+  const zone = useZone();
   const academic = useAcademicSession();
   const toast = useToast();
   const qc = useQueryClient();
   const sessionId = academic.id ?? null;
-  const key = ['dashboard', sessionId];
+  const key = ['dashboard', sessionId, zone.view?.id ?? 0];
   // The hero shows live counters ("classes running now", "collected today"): refresh them every 5 minutes while the tab
   // is visible (the server caches the payload for 60 s, so this stays cheap).
   const { data, isLoading, error, refetch } = useApi<DashboardData>(key, 'dashboard', { session_id: sessionId ?? undefined }, { staleTime: 60_000, refetchInterval: 5 * 60_000 });
@@ -178,6 +180,13 @@ export default function DashboardPage() {
   const c = data?.charts;
   const l = data?.lists;
   const name = session?.user?.name ?? 'Administrator';
+  // Head Office compares the zones (or sees the team of the zone it looks at), a zonal head sees the team, a counsellor the own work
+  const range = data && { sessionStart: data.session.start_date, sessionEnd: data.session.end_date, can };
+  const zoneCard = l?.my_work ? <MyWorkCard data={l.my_work} />
+    : !range || !can('zones') || zone.own ? null
+    : zone.headOffice && !zone.view ? <ZonesCard {...range} />
+    : zone.zones.length > 0 ? <TeamCard {...range} /> : null;
+  const zoneCards = zoneCard && <Reveal>{zoneCard}</Reveal>;
 
   return (
     <div className="space-y-6">
@@ -232,6 +241,8 @@ export default function DashboardPage() {
             </>
           ) : (
             <>
+              {!zone.headOffice && zoneCards}
+
               {!noData && <CardGrid
                 cols={{ md: 2, '2xl': 4 }}
                 items={[
@@ -242,10 +253,12 @@ export default function DashboardPage() {
                 ]}
               />}
 
+              {zone.headOffice && zoneCards}
+
               <CardGrid
                 cols={{ lg: 2, xl: 3 }}
                 items={[
-                  { key: 'act', node: l?.activities && <ActivitiesCard items={l.activities} can={can} /> },
+                  { key: 'act', node: l?.activities && <ActivitiesCard items={l.activities} can={can} subtitle={zone.own ? 'Your latest work' : zone.view ? `Latest work of the ${zone.view.name} team` : zone.headOffice ? undefined : 'Latest work of your team'} /> },
                   { key: 'up', node: l?.upcoming && <UpcomingCard items={l.upcoming} can={can} /> },
                   { key: 'top', node: l?.top_programs && <TopProgramsCard data={l.top_programs} /> },
                 ]}
@@ -262,9 +275,9 @@ export default function DashboardPage() {
               {!noData && <CardGrid
                 cols={{ lg: 2, xl: 3 }}
                 items={[
-                  { key: 'growth', node: c?.student_growth && <StudentGrowthCard data={c.student_growth} />, span: { lg: 2, xl: 2 } },
+                  { key: 'growth', node: c?.student_growth && <StudentGrowthCard data={c.student_growth} can={can} />, span: { lg: 2, xl: 2 } },
                   { key: 'gender', node: c?.gender && <GenderCard data={c.gender} /> },
-                  { key: 'dept', node: c?.departments && <DepartmentsCard data={c.departments} /> },
+                  { key: 'dept', node: c?.departments && <DepartmentsCard data={c.departments} can={can} /> },
                   { key: 'exam', node: c?.exam_performance && <ExamPerformanceCard data={c.exam_performance} can={can} /> },
                   { key: 'place', node: c?.placement && <PlacementCard data={c.placement} can={can} /> },
                 ]}

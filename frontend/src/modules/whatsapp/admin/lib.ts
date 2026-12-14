@@ -122,7 +122,8 @@ export interface DashboardData {
     events: { category: string; label: string; total: number; processed: number; failed: number; skipped: number }[];
   };
   activity: ActivityItem[];
-  connection: Connection;
+  /** null for zone logins (Head Office only, like the automations and campaigns figures in kpis) */
+  connection: Connection | null;
   automation: {
     workflows_active: number;
     events_active: number;
@@ -139,7 +140,7 @@ export interface DashboardData {
     followups_sent_today: number;
     paused: boolean;
     workflows: { id: number; name: string; runs: number; runs_today: number; completed: number; failed: number }[];
-  };
+  } | null;
 }
 
 export function useWaDashboard(q: Query) {

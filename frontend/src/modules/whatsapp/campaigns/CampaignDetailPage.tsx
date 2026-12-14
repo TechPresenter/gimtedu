@@ -408,6 +408,7 @@ function AudienceCard({ c }: { c: CampaignDetail }) {
   if (a.payment_status.length) rows.push({ label: 'Fee status', value: label(f?.payment_statuses, a.payment_status) });
   if (a.cities.length) rows.push({ label: 'City', value: a.cities.join(', ') });
   if (a.states.length) rows.push({ label: 'State', value: a.states.join(', ') });
+  if (a.zones?.length) rows.push({ label: 'Zone', value: label(f?.zones, a.zones) });
   if (a.batches.length) rows.push({ label: 'Batch', value: a.batches.join(', ') });
   if (a.tags.length) rows.push({ label: 'Tags', value: a.tags.map((t) => f?.tags.find((x) => x.id === t)?.name ?? `#${t}`).join(', ') });
   return (

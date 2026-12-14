@@ -231,7 +231,8 @@ $leadFields = function (string $variant) use ($programOptions, $program) {
         ['name' => 'name', 'label' => 'Full Name', 'required' => true, 'maxLength' => 150, 'autocomplete' => 'name', 'col' => 'full', 'placeholder' => ''],
         ['name' => 'email', 'label' => 'Email Address', 'type' => 'email', 'required' => true, 'autocomplete' => 'email', 'col' => $half, 'placeholder' => 'name@example.com'],
         ['name' => 'phone', 'label' => 'Mobile Number', 'type' => 'tel', 'required' => true, 'prefix' => '+91', 'pattern' => '^[6-9][0-9]{9}$', 'patternMessage' => 'Enter a valid 10-digit mobile number.', 'maxLength' => 10, 'autocomplete' => 'tel-national', 'col' => $half, 'placeholder' => '10-digit mobile number'],
-        ['name' => 'program_id', 'label' => 'Program', 'type' => 'select', 'required' => true, 'options' => $programOptions, 'placeholder' => 'Select a program', 'value' => $program ? (string) $program['id'] : '', 'col' => 'full'],
+        home_state_field(['col' => 'half', 'placeholder' => 'Select state']),
+        ['name' => 'program_id', 'label' => 'Program', 'type' => 'select', 'required' => true, 'options' => $programOptions, 'placeholder' => 'Select one', 'value' => $program ? (string) $program['id'] : '', 'col' => 'half'],
     ];
 };
 $consent = 'I authorise GIMT and its admission team to contact me about admissions by phone, SMS, email or WhatsApp. This consent overrides any DND/NDNC registration.';

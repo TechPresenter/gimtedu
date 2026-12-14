@@ -8,10 +8,11 @@ import clsx from 'clsx';
 import { ChevronDown, Clock3, Info, Plus, Send, ShieldCheck, ShieldOff } from 'lucide-react';
 import { Alert, Badge, Button, Checkbox, Combobox, Field, Input, Modal, PhoneInput, Select, Skeleton, Textarea, Toggle, useToast } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
-import { useAuth } from '@/lib/auth';
+import { useAuth, useZone } from '@/lib/auth';
 import { formatDateTime, timeAgo } from '@/lib/format';
 import type { BadgeColor } from '@/lib/status';
-import { ENQUIRY_CONTACT_TYPES, isMasked, PAYMENT_COLORS, plus, stageInfo, TYPE_COLORS, TYPE_LABELS, useCrmRefresh, useFacets, type EnquiryResult, type Facets, type WaContact, type WaTag } from './crm';
+import { INDIAN_STATES } from '@/modules/students/constants';
+import { ENQUIRY_CONTACT_TYPES, isMasked, PAYMENT_COLORS, peopleForZone, personSub, plus, stageInfo, TYPE_COLORS, TYPE_LABELS, useCrmRefresh, useFacets, type EnquiryResult, type Facets, type WaContact, type WaTag } from './crm';
 
 /* ================================================================================================ badges */
 
@@ -175,6 +176,7 @@ const emptyForm: ContactFormValues = {
 export function ContactFormModal({ open, onClose, contact, onSaved, offerEnquiry = false }: { open: boolean; onClose: () => void; contact?: WaContact | null; onSaved?: (id: number) => void; offerEnquiry?: boolean }) {
   const { data: facets } = useFacets();
   const { can } = useAuth();
+  const { own, zones, headOffice } = useZone();
   const toast = useToast();
   const refresh = useCrmRefresh();
   const [v, setV] = useState<ContactFormValues>(emptyForm);
@@ -293,12 +295,15 @@ export function ContactFormModal({ open, onClose, contact, onSaved, offerEnquiry
         <Field label="City" htmlFor="wa-c-city">
           <Input id="wa-c-city" value={v.city} onChange={(e) => set('city', e.target.value)} maxLength={80} />
         </Field>
-        <Field label="State" htmlFor="wa-c-state">
-          <Input id="wa-c-state" value={v.state} onChange={(e) => set('state', e.target.value)} maxLength={80} />
+        <Field label="State" error={errors.state} htmlFor="wa-c-state" hint={headOffice && zones.length && !contact?.zone_id ? 'The home state decides the zone.' : undefined}>
+          <Input id="wa-c-state" value={v.state} onChange={(e) => set('state', e.target.value)} maxLength={80} list="wa-c-states" />
+          <datalist id="wa-c-states">{INDIAN_STATES.map((s) => <option key={s} value={s} />)}</datalist>
         </Field>
-        <Field label="Counsellor" error={errors.counsellor_id} htmlFor="wa-c-counsellor">
-          <Select id="wa-c-counsellor" value={v.counsellor_id} onChange={(e) => set('counsellor_id', e.target.value)} options={options(facets?.counsellors)} placeholder="— Unassigned —" />
-        </Field>
+        {!own && (
+          <Field label="Counsellor" error={errors.counsellor_id} htmlFor="wa-c-counsellor">
+            <Select id="wa-c-counsellor" value={v.counsellor_id} onChange={(e) => set('counsellor_id', e.target.value)} options={options(peopleForZone(facets?.counsellors, contact ? contact.zone_id : undefined))} placeholder="— Unassigned —" />
+          </Field>
+        )}
         <div className="grid grid-cols-2 gap-4">
           <Field label="Language" htmlFor="wa-c-lang">
             <Select id="wa-c-lang" value={v.language} onChange={(e) => set('language', e.target.value)} options={{ en: 'English', hi: 'Hindi' }} />
@@ -588,8 +593,8 @@ export function DialogShell({ open, onClose, title, description, busy, onSubmit,
   );
 }
 
-/** Choose a counsellor (or none). */
-export function AssignDialog({ open, onClose, onSubmit, title = 'Assign counsellor', count }: { open: boolean; onClose: () => void; onSubmit: (id: number | null) => Promise<void>; title?: string; count?: number }) {
+/** Choose a counsellor (or none). `zone`: only people who work in this zone (null = Head Office list, undefined = several contacts). */
+export function AssignDialog({ open, onClose, onSubmit, title = 'Assign counsellor', count, zone }: { open: boolean; onClose: () => void; onSubmit: (id: number | null) => Promise<void>; title?: string; count?: number; zone?: number | null }) {
   const { data: facets } = useFacets();
   const [value, setValue] = useState<string>('');
   const [busy, setBusy] = useState(false);
@@ -617,7 +622,7 @@ export function AssignDialog({ open, onClose, onSubmit, title = 'Assign counsell
       <Field label="Counsellor" error={error} htmlFor="wa-assign">
         <Combobox
           id="wa-assign"
-          options={(facets?.counsellors ?? []).map((c) => ({ value: String(c.value), label: c.label, sub: `${c.sub ? `${c.sub} · ` : ''}${c.contacts} contacts` }))}
+          options={peopleForZone(facets?.counsellors, zone).map((c) => ({ value: String(c.value), label: c.label, sub: `${personSub(c) ? `${personSub(c)} · ` : ''}${c.contacts} contacts` }))}
           value={value || null}
           onChange={(v) => setValue(v ? String(v) : '')}
           placeholder="Search counsellors…"

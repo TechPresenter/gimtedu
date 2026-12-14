@@ -6,11 +6,13 @@ import {
   Pencil, Phone, Printer, ReceiptIndianRupee, Trophy, User, UserCheck, UserX, Briefcase, ClipboardList, Cake, AlertTriangle, CalendarDays, FileSpreadsheet,
 } from 'lucide-react';
 import { Alert, Avatar, Button, Card, CardSkeleton, CountUp, Dropdown, EmptyState, PageHeader, Skeleton, StatusBadge, Tabs, type TabDef } from '@/components/ui';
+import { ZoneBadge, ZoneViewNotice, rowZone, useZoneActions } from '@/components/zones';
 import { useApi } from '@/lib/queries';
 import { useAuth, type PermissionAction } from '@/lib/auth';
 import { appUrl, printUrl } from '@/lib/config';
 import { formatDate, formatMoneyShort, formatNumber, formatPhone, telHref } from '@/lib/format';
 import type { ApiError } from '@/lib/api';
+import type { Row } from '@/lib/types';
 import { INACTIVE_STATUSES, STATUS_COLORS, statusLabel } from './constants';
 import { StatusDialog } from './components/StatusDialog';
 import type { StudentProfile } from './types';
@@ -42,6 +44,7 @@ export default function StudentProfilePage() {
   const [params, setParams] = useSearchParams();
   const { can } = useAuth();
   const [dialog, setDialog] = useState<'deactivate' | 'activate' | null>(null);
+  const zone = useZoneActions('students');
   const q = useApi<StudentProfile>(['students', id, 'profile'], `students/${id}/profile`, undefined, { enabled: valid, retry: (n, e) => (e as ApiError).status !== 404 && n < 2 });
 
   const tabs = useMemo(() => tabsDef.filter((t) => !t.perm || can(t.perm[0], t.perm[1])), [can]);
@@ -58,6 +61,7 @@ export default function StudentProfilePage() {
     return (
       <>
         <PageHeader title="Student not found" breadcrumbs={[{ label: 'Students', to: '/students' }, { label: 'Not found' }]} />
+        <ZoneViewNotice />
         <Card>
           <EmptyState icon={User} title="This student does not exist" description="The record may have been deleted or the link is incorrect." action={<Button to="/students" icon={ArrowLeft}>Back to students</Button>} />
         </Card>
@@ -77,6 +81,7 @@ export default function StudentProfilePage() {
   if (!q.data) return <ProfileSkeleton />;
 
   const { student: s, stats } = q.data;
+  const row = s as unknown as Row;
   const inactive = INACTIVE_STATUSES.includes(s.status) || s.status !== 'active';
   const canEdit = can('students', 'edit');
   const Active = lazyTabs[tab];
@@ -133,6 +138,7 @@ export default function StudentProfilePage() {
                   can('fees', 'create') && { label: 'Collect fee', icon: ReceiptIndianRupee, to: `/fees/collect?student=${s.id}` },
                   can('fees', 'view') && q.data.print_views['fee-statement'] && { label: 'Fee statement', icon: FileSpreadsheet, href: printUrl('fee-statement.php', { student_id: s.id }), target: '_blank' },
                   can('timetable', 'view') && q.data.print_views.timetable && !!s.section_id && { label: 'Print timetable', icon: CalendarDays, href: printUrl('timetable.php', { view: 'student', id: s.id }), target: '_blank' },
+                  ...zone.rowItems(row),
                   canEdit && { label: '', divider: true },
                   canEdit && !inactive && { label: 'Deactivate…', icon: UserX, danger: true, onClick: () => setDialog('deactivate') },
                   canEdit && inactive && { label: 'Re-activate', icon: UserCheck, onClick: () => setDialog('activate') },
@@ -146,6 +152,7 @@ export default function StudentProfilePage() {
               <h2 className="font-display text-xl font-bold text-slate-900 sm:text-2xl dark:text-white">{s.full_name}</h2>
               <StatusBadge status={s.status} label={statusLabel(s.status)} colors={STATUS_COLORS} />
               {!!s.is_hosteller && <span className="badge badge-purple">Hosteller</span>}
+              {rowZone(row) !== undefined && <ZoneBadge id={rowZone(row)} name={s.zone_name} color={s.zone_color} />}
             </div>
             <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-300">
               {s.program_full_name}
@@ -210,6 +217,7 @@ export default function StudentProfilePage() {
       </Suspense>
 
       <StatusDialog open={!!dialog} onClose={() => setDialog(null)} mode={dialog ?? 'deactivate'} students={[{ id: s.id, name: s.full_name }]} onDone={() => void q.refetch()} />
+      {zone.dialogs}
     </>
   );
 }

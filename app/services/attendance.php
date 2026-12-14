@@ -283,6 +283,36 @@ function att_time_slots(): array
         db_all("SELECT id, name, start_time, end_time FROM time_slots WHERE is_break = 0 AND status = 'active' ORDER BY sort_order, start_time"));
 }
 
+/**
+ * Table to read student sheets with their counters from: FROM {att_sheets_table()} a. The counters stored on a sheet are
+ * for the whole class, so a zone login (and Head Office looking at one zone) gets sheets with the counters of the own
+ * students only. Dates (Y-m-d) and sheet ids narrow that count; the caller still filters in its own WHERE.
+ */
+function att_sheets_table(?string $from = null, ?string $to = null, array $ids = []): string
+{
+    if (zone_active_scope() === null) {
+        return 'attendance';
+    }
+    $where = "sh.type = 'student'";
+    if (att_valid_date($from) && att_valid_date($to)) {
+        $where .= " AND sh.attendance_date BETWEEN '$from' AND '$to'";
+    }
+    if ($ids) {
+        $where .= ' AND sh.id IN (' . implode(',', array_map('intval', $ids)) . ')';
+    }
+    return "(SELECT sh.id, sh.type, sh.attendance_date, sh.academic_session_id, sh.program_id, sh.semester_no, sh.section_id, sh.subject_id, sh.time_slot_id, sh.faculty_id,
+                sh.created_at, sh.updated_at, sc.total_count, sc.present_count, sc.absent_count, sc.late_count, sc.leave_count, sc.half_day_count
+             FROM attendance sh JOIN (SELECT ar.attendance_id, COUNT(*) AS total_count, SUM(ar.status = 'present') AS present_count, SUM(ar.status = 'absent') AS absent_count,
+                SUM(ar.status = 'late') AS late_count, SUM(ar.status = 'leave') AS leave_count, SUM(ar.status = 'half_day') AS half_day_count
+                FROM attendance sh JOIN attendance_records ar ON ar.attendance_id = sh.id AND ar.person_type = 'student' WHERE $where GROUP BY ar.attendance_id) sc ON sc.attendance_id = sh.id)";
+}
+
+/** Index hint for reading whole sheets. With a zone filter the database chooses (idx_attrec_zone, or the few students first). */
+function att_records_hint(): string
+{
+    return zone_active_scope() === null ? ' FORCE INDEX (idx_attrec_sheet_status)' : '';
+}
+
 /** Count summary for a set of sheets (from the per-sheet count columns): [attendance_id => [present, absent, late, leave, half_day, total, percent]] */
 function att_sheet_counts(array $sheetIds): array
 {
@@ -291,7 +321,7 @@ function att_sheet_counts(array $sheetIds): array
         return [];
     }
     $out = [];
-    foreach (db_all('SELECT id, total_count, present_count, absent_count, late_count, leave_count, half_day_count FROM attendance WHERE id IN (' . implode(',', $sheetIds) . ')') as $r) {
+    foreach (db_all('SELECT a.id, a.total_count, a.present_count, a.absent_count, a.late_count, a.leave_count, a.half_day_count FROM ' . att_sheets_table(null, null, $sheetIds) . ' a WHERE a.id IN (' . implode(',', $sheetIds) . ')') as $r) {
         $out[(int) $r['id']] = att_counts_from_row($r);
     }
     return $out;
@@ -712,7 +742,8 @@ function att_detect_threshold_crossings(array $marks, array $before, array $oldS
     $first = array_slice($list, 0, 3);
     $text = implode(', ', array_map(fn ($x) => $x['name'] . ' (' . $x['percent'] . '%)', $first)) . (count($list) > 3 ? ' and ' . (count($list) - 3) . ' more' : '');
     notify('perm:attendance', 'attendance', count($list) === 1 ? 'Low attendance alert' : count($list) . ' students below ' . $min . '% attendance',
-        $text . ' in ' . $sec['label'] . ' fell below the minimum ' . $min . '% attendance.', 'attendance/reports?tab=defaulters&program_id=' . $sec['program_id'] . '&semester=' . $sec['semester_no'] . '&section_id=' . $sec['id'], 'user-x');
+        $text . ' in ' . $sec['label'] . ' fell below the minimum ' . $min . '% attendance.', 'attendance/reports?tab=defaulters&program_id=' . $sec['program_id'] . '&semester=' . $sec['semester_no'] . '&section_id=' . $sec['id'], 'user-x',
+        count($list) === 1 ? ['students', (int) $list[0]['id']] : null); // a list can name students of several zones: Head Office only
     // Students with a portal account are told directly as well
     foreach (db_pairs('SELECT id, user_id FROM students WHERE user_id IS NOT NULL AND id IN (' . implode(',', array_map('intval', $crossed)) . ')') as $sid => $uid) {
         notify([(int) $uid], 'attendance', 'Your attendance is below ' . $min . '%',
@@ -995,7 +1026,7 @@ function att_dashboard(string $date, bool $mine = false): array
     $sum = db_row('SELECT SUM(a.total_count) AS marks, SUM(a.present_count) AS present, SUM(a.absent_count) AS absent, SUM(a.late_count) AS late,
                    SUM(a.leave_count) AS on_leave, COUNT(*) AS sessions, COUNT(DISTINCT a.section_id) AS sections,
                    ROUND(100 * SUM(' . att_sheet_attended_sql() . ") / NULLIF(SUM(a.total_count), 0), 1) AS percent
-                   FROM attendance a WHERE a.type = 'student' AND a.attendance_date = ?", [$date]);
+                   FROM " . att_sheets_table($date, $date) . " a WHERE a.type = 'student' AND a.attendance_date = ?", [$date]);
     // Day status per student: leave (all periods on leave) / absent (attended none) / late / present
     $dayStatus = db_pairs("SELECT x.ds, COUNT(*) FROM (SELECT r.person_id,
                     CASE WHEN SUM(r.status = 'leave') = COUNT(*) THEN 'leave' WHEN SUM(r.status IN ('present','late')) = 0 THEN 'absent'
@@ -1044,7 +1075,7 @@ function att_dashboard(string $date, bool $mine = false): array
         $pctBySection = [];
         foreach (db_all('SELECT a.section_id, SUM(a.total_count) AS marks, ROUND(100 * SUM(' . att_sheet_attended_sql() . ") / NULLIF(SUM(a.total_count), 0), 1) AS percent,
                          MAX(COALESCE(a.updated_at, a.created_at)) AS last_marked, SUM(a.absent_count) AS absent
-                         FROM attendance a WHERE a.type = 'student' AND a.attendance_date = ? GROUP BY a.section_id", [$date]) as $r) {
+                         FROM " . att_sheets_table($date, $date) . " a WHERE a.type = 'student' AND a.attendance_date = ? GROUP BY a.section_id", [$date]) as $r) {
             $pctBySection[(int) $r['section_id']] = $r;
         }
         foreach ($rows as $r) {
@@ -1059,7 +1090,7 @@ function att_dashboard(string $date, bool $mine = false): array
 
     // Trend: last 14 days that have attendance up to the date (per-sheet counts)
     $trend = array_reverse(db_all('SELECT a.attendance_date AS date, ROUND(100 * SUM(' . att_sheet_attended_sql() . ") / NULLIF(SUM(a.total_count), 0), 1) AS percent, COUNT(*) AS sessions
-                    FROM attendance a WHERE a.type = 'student' AND a.attendance_date <= ? AND a.attendance_date >= DATE_SUB(?, INTERVAL 40 DAY)
+                    FROM " . att_sheets_table(date('Y-m-d', strtotime($date . ' -40 days')), $date) . " a WHERE a.type = 'student' AND a.attendance_date <= ? AND a.attendance_date >= DATE_SUB(?, INTERVAL 40 DAY)
                     GROUP BY a.attendance_date ORDER BY a.attendance_date DESC LIMIT 14", [$date, $date]));
     foreach ($trend as &$t) {
         $t['percent'] = $t['percent'] !== null ? (float) $t['percent'] : null;
@@ -1096,11 +1127,11 @@ function att_dashboard(string $date, bool $mine = false): array
 
     // Employees on the date
     $emp = ['faculty' => ['present' => 0, 'absent' => 0, 'late' => 0, 'leave' => 0, 'half_day' => 0], 'staff' => ['present' => 0, 'absent' => 0, 'late' => 0, 'leave' => 0, 'half_day' => 0]];
-    foreach (db_all("SELECT a.type, r.status, COUNT(*) AS n FROM attendance a JOIN attendance_records r ON r.attendance_id = a.id AND r.person_type = a.type
-                     WHERE a.type IN ('faculty','staff') AND a.attendance_date = ? GROUP BY a.type, r.status", [$date]) as $r) {
+    foreach (zone_restricted() ? [] : zone_unscoped(fn () => db_all("SELECT a.type, r.status, COUNT(*) AS n FROM attendance a JOIN attendance_records r ON r.attendance_id = a.id AND r.person_type = a.type
+                     WHERE a.type IN ('faculty','staff') AND a.attendance_date = ? GROUP BY a.type, r.status", [$date])) as $r) {
         $emp[$r['type']][$r['status']] = (int) $r['n'];
     }
-    $empTotal = (int) db_value("SELECT (SELECT COUNT(*) FROM faculty WHERE status IN ('active','on_leave')) + (SELECT COUNT(*) FROM staff WHERE status IN ('active','on_leave'))");
+    $empTotal = zone_restricted() ? 0 : (int) zone_unscoped(fn () => db_value("SELECT (SELECT COUNT(*) FROM faculty WHERE status IN ('active','on_leave')) + (SELECT COUNT(*) FROM staff WHERE status IN ('active','on_leave'))"));
 
     $studentsMarked = array_sum(array_map('intval', $dayStatus));
     return [
@@ -1274,9 +1305,10 @@ function att_student_agg_source(array $f, string $where, array $args): array
         return [$sql, [(int) $sess['id']], $outer, $outerArgs, 'summary'];
     }
     $att = att_attended_expr();
+    $hint = att_records_hint();
     $sql = "SELECT r.person_id, COUNT(r.id) AS held, SUM(r.status = 'present') AS present, SUM(r.status = 'absent') AS absent, SUM(r.status = 'late') AS late,
             SUM(r.status = 'leave') AS on_leave, SUM($att) AS attended, " . att_pct_expr() . " AS percent, MAX(a.attendance_date) AS last_date
-            FROM attendance a JOIN programs ap ON ap.id = a.program_id JOIN attendance_records r FORCE INDEX (idx_attrec_sheet_status) ON r.attendance_id = a.id
+            FROM attendance a JOIN programs ap ON ap.id = a.program_id JOIN attendance_records r$hint ON r.attendance_id = a.id
             WHERE $where GROUP BY r.person_id";
     return [$sql, $args, [], [], 'live'];
 }
@@ -1300,6 +1332,11 @@ function att_report_students(array $q, array $opts = []): array
             $outerWhere[] = '(s.first_name LIKE ? OR s.last_name LIKE ? OR s.student_uid LIKE ? OR s.roll_no LIKE ?)';
             array_push($outerArgs, "%$w%", "%$w%", "%$w%", "%$w%");
         }
+    }
+    if (empty($opts['ids']) && !zone_restricted() && !empty($_SESSION['zone_view']) && !empty($GLOBALS['__zone_on'])) {
+        // Head Office with one zone selected: "alert all defaulters" (POST) means the students on the screen
+        $outerWhere[] = 's.zone_id = ?';
+        $outerArgs[] = (int) $_SESSION['zone_view'];
     }
     if (!empty($opts['ids'])) {
         $outerWhere[] = 'x.person_id IN (' . implode(',', array_map('intval', $opts['ids'])) . ')';
@@ -1334,7 +1371,7 @@ function att_report_students(array $q, array $opts = []): array
             'last_alert' => $lastAlert[(int) $r['id']] ?? null,
         ];
     }
-    $sessions = (int) db_value("SELECT COUNT(*) FROM attendance a JOIN programs ap ON ap.id = a.program_id WHERE $where", $args);
+    $sessions = (int) db_value('SELECT COUNT(*) FROM ' . att_sheets_table($f['from'], $f['to']) . " a JOIN programs ap ON ap.id = a.program_id WHERE $where", $args);
     return [
         'rows' => $out, 'total' => $total, 'page' => $p['page'], 'per_page' => $p['per_page'], 'pages' => $p['pages'], 'filters' => $f, 'source' => $source,
         'summary' => [
@@ -1375,12 +1412,13 @@ function att_report_departments(array $q): array
 {
     [$where, $args, $f] = att_report_scope($q);
     $att = att_sheet_attended_sql();
+    $sheets = att_sheets_table($f['from'], $f['to']);
     $rows = db_all("SELECT d.id, d.name, d.code, COUNT(*) AS sessions, SUM(a.total_count) AS held, SUM(a.present_count) AS present, SUM(a.absent_count) AS absent,
                     SUM(a.late_count) AS late, SUM(a.leave_count) AS on_leave, SUM($att) AS attended, ROUND(100 * SUM($att) / NULLIF(SUM(a.total_count), 0), 1) AS percent
-                    FROM attendance a JOIN programs ap ON ap.id = a.program_id JOIN departments d ON d.id = ap.department_id
+                    FROM $sheets a JOIN programs ap ON ap.id = a.program_id JOIN departments d ON d.id = ap.department_id
                     WHERE $where GROUP BY d.id, d.name, d.code ORDER BY d.name", $args);
     $programs = db_all("SELECT ap.department_id, ap.id, ap.short_name, ap.name, COUNT(*) AS sessions, ROUND(100 * SUM($att) / NULLIF(SUM(a.total_count), 0), 1) AS percent
-                        FROM attendance a JOIN programs ap ON ap.id = a.program_id WHERE $where
+                        FROM $sheets a JOIN programs ap ON ap.id = a.program_id WHERE $where
                         GROUP BY ap.department_id, ap.id, ap.short_name, ap.name, ap.sort_order ORDER BY ap.sort_order, ap.short_name", $args);
     // Students & defaulters per department / program (per-student aggregates)
     [$inner, $innerArgs, $outerWhere, $outerArgs] = att_student_agg_source($f, $where, $args);
@@ -1422,10 +1460,11 @@ function att_report_subjects(array $q, array $opts = []): array
 {
     [$where, $args, $f] = att_report_scope($q);
     $att = att_sheet_attended_sql();
+    $sheets = att_sheets_table($f['from'], $f['to']);
     $rows = db_all("SELECT a.subject_id, a.section_id, COUNT(*) AS sessions, MAX(a.total_count) AS students, SUM(a.total_count) AS held,
                     SUM(a.present_count) AS present, SUM(a.absent_count) AS absent, SUM(a.late_count) AS late, SUM(a.leave_count) AS on_leave,
                     ROUND(100 * SUM($att) / NULLIF(SUM(a.total_count), 0), 1) AS percent, MAX(a.attendance_date) AS last_date, MAX(a.faculty_id) AS faculty_id
-                    FROM attendance a JOIN programs ap ON ap.id = a.program_id
+                    FROM $sheets a JOIN programs ap ON ap.id = a.program_id
                     WHERE $where AND a.subject_id IS NOT NULL GROUP BY a.subject_id, a.section_id", $args);
     $subjects = [];
     $sections = [];
@@ -1488,9 +1527,10 @@ function att_report_subjects(array $q, array $opts = []): array
             array_push($pairArgs, $r['subject_id'], $r['section_id']);
         }
         $pct = att_attended_expr();
+        $hint = att_records_hint();
         $below = [];
         foreach (db_all("SELECT x.subject_id, x.section_id, COUNT(*) AS n FROM (SELECT a.subject_id, a.section_id, r.person_id, 100 * SUM($pct) / COUNT(r.id) AS pct
-                         FROM attendance a JOIN programs ap ON ap.id = a.program_id JOIN attendance_records r FORCE INDEX (idx_attrec_sheet_status) ON r.attendance_id = a.id
+                         FROM attendance a JOIN programs ap ON ap.id = a.program_id JOIN attendance_records r$hint ON r.attendance_id = a.id
                          WHERE $where AND (" . implode(' OR ', $pairs) . ") GROUP BY a.subject_id, a.section_id, r.person_id) x WHERE x.pct < ? GROUP BY x.subject_id, x.section_id",
             array_merge($args, $pairArgs, [$f['threshold']])) as $b) {
             $below[$b['subject_id'] . ':' . $b['section_id']] = (int) $b['n'];

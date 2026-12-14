@@ -1,9 +1,16 @@
 <?php
 /** Hostel interest register: students who asked to be told about the (proposed) hostel — public /hostel form or added by staff. */
 require_once APP_ROOT . '/app/services/hostel_life.php';
+require_once APP_ROOT . '/app/services/phone.php';
 
 $residentSource = ['table' => 'students s', 'value' => 's.id', 'label' => "CONCAT(TRIM(CONCAT_WS(' ', s.first_name, s.last_name)), ' (', s.student_uid, ')')", 'sub' => 's.mobile',
     'order' => 's.first_name, s.last_name', 'search' => ['s.first_name', 's.last_name', 's.student_uid', 's.mobile', "CONCAT(s.first_name, ' ', s.last_name)"], 'async' => true];
+// zones the signed-in person can choose between in the filter (one zone: no filter needed)
+$zoneNames = array_map(fn ($z) => $z['name'], zones_all());
+if (zone_restricted()) {
+    $zoneNames = array_intersect_key($zoneNames, array_flip(zone_login((int) user_id())['zones']));
+}
+$zoneFilter = zone_restricted() ? [] : ['none' => 'Head Office list'];
 
 return [
     'table' => 'hostel_interests',
@@ -12,8 +19,8 @@ return [
     'permission' => 'hostel',
     'icon' => 'clipboard-list',
     'description' => 'Students who want to be informed about the hostel. A registration is not a booking.',
-    'select' => "t.*, p.short_name AS program_short, p.name AS program_name, TRIM(CONCAT_WS(' ', s.first_name, s.last_name)) AS student_name, s.student_uid",
-    'joins' => 'LEFT JOIN programs p ON p.id = t.program_id LEFT JOIN students s ON s.id = t.student_id',
+    'select' => "t.*, p.short_name AS program_short, p.name AS program_name, TRIM(CONCAT_WS(' ', s.first_name, s.last_name)) AS student_name, s.student_uid, COALESCE(z.name, 'Head Office') AS zone_name",
+    'joins' => 'LEFT JOIN programs p ON p.id = t.program_id LEFT JOIN students s ON s.id = t.student_id LEFT JOIN zones z ON z.id = t.zone_id',
     'search' => ['t.name', 't.phone', 't.email', 't.reference_no', 't.city'],
     'search_placeholder' => 'Search name, phone, email or reference…',
     'order' => "FIELD(t.status, 'new') DESC, t.id DESC",
@@ -23,15 +30,19 @@ return [
         ['key' => 'status', 'label' => 'Status', 'format' => 'badge', 'sortable' => true, 'colors' => ['new' => 'blue', 'contacted' => 'amber', 'interested' => 'green', 'not_needed' => 'slate', 'allotted' => 'purple']],
         ['key' => 'hostel_type_label', 'label' => 'Hostel', 'format' => 'title', 'sub' => 'room_food', 'sortable' => 't.hostel_type'],
         ['key' => 'program_short', 'label' => 'Program', 'format' => 'title', 'sub' => 'student_status_label', 'sortable' => 'p.short_name'],
-        ['key' => 'place', 'label' => 'From', 'format' => 'text', 'sortable' => 't.state'],
+        ['key' => 'place', 'label' => 'From', 'format' => 'title', 'sub' => 'zone_name', 'sortable' => 't.state'],
         ['key' => 'move_in_label', 'label' => 'Needed', 'format' => 'text', 'sortable' => 't.move_in'],
         ['key' => 'follow_up_on', 'label' => 'Follow-up', 'format' => 'date', 'sortable' => true],
         ['key' => 'created_at', 'label' => 'Registered', 'format' => 'datetime', 'sortable' => true],
         ['key' => 'message', 'label' => 'Message', 'format' => 'truncate', 'truncate' => 60, 'hidden' => true],
         ['key' => 'notes', 'label' => 'Office notes', 'format' => 'truncate', 'truncate' => 60, 'hidden' => true],
     ],
-    'filters' => [
+    'filters' => array_merge([
         ['key' => 'status', 'label' => 'Status', 'options' => hostel_interest_statuses()],
+    ], count($zoneFilter + $zoneNames) > 1 ? [
+        ['key' => 'zone_id', 'label' => 'Zone', 'options' => $zoneFilter + $zoneNames,
+            'sql_map' => ($zoneFilter ? ['none' => 't.zone_id IS NULL'] : []) + array_map(fn ($id) => "t.zone_id = $id", array_combine(array_keys($zoneNames), array_keys($zoneNames)))],
+    ] : [], [
         ['key' => 'hostel_type', 'label' => 'Hostel', 'options' => hostel_interest_types()],
         ['key' => 'room_type', 'label' => 'Room', 'options' => hostel_interest_room_types()],
         ['key' => 'move_in', 'label' => 'Needed', 'options' => hostel_interest_move_in()],
@@ -39,7 +50,7 @@ return [
         ['key' => 'follow', 'label' => 'Follow-up', 'options' => ['due' => 'Due today or earlier', 'none' => 'No date set'],
             'sql_map' => ['due' => "t.follow_up_on <= CURDATE() AND t.status IN ('new', 'contacted', 'interested')", 'none' => 't.follow_up_on IS NULL']],
         ['key' => 'created_at', 'label' => 'Registered on', 'type' => 'daterange'],
-    ],
+    ]),
     'fields' => [
         ['type' => 'section', 'label' => 'Person'],
         ['name' => 'name', 'label' => 'Full name', 'type' => 'text', 'required' => true, 'maxlength' => 150, 'col' => 6],
@@ -49,7 +60,7 @@ return [
         ['name' => 'program_id', 'label' => 'Program', 'type' => 'select', 'source' => 'programs', 'col' => 6],
         ['name' => 'student_id', 'label' => 'Student record', 'type' => 'combobox', 'source' => $residentSource, 'col' => 6, 'help' => 'Link it when the person is already a GIMT student.'],
         ['name' => 'city', 'label' => 'Home city', 'type' => 'text', 'maxlength' => 80, 'col' => 6],
-        ['name' => 'state', 'label' => 'Home state', 'type' => 'text', 'maxlength' => 80, 'col' => 6],
+        ['name' => 'state', 'label' => 'Home state', 'type' => 'text', 'maxlength' => 80, 'col' => 6, 'help' => 'The zone of a registration comes from the home state.'],
         ['type' => 'section', 'label' => 'What they need'],
         ['name' => 'hostel_type', 'label' => 'Hostel', 'type' => 'select', 'required' => true, 'options' => hostel_interest_types(), 'default' => 'any', 'col' => 6],
         ['name' => 'room_type', 'label' => 'Room', 'type' => 'select', 'required' => true, 'options' => hostel_interest_room_types(), 'default' => 'any', 'col' => 6],
@@ -74,7 +85,13 @@ return [
             }
             return $errors;
         },
-        'before_save' => function (array $data, ?int $id): array {
+        'before_save' => function (array $data, ?int $id, ?array $old): array {
+            if (!empty($data['state'])) {
+                $data['state'] = address_state_normalize((string) $data['state']) ?? $data['state'];
+                if ($old && empty($old['zone_id']) && empty($old['state'])) {
+                    $data['zone_id'] = zone_by_state($data['state']); // the state was not known until now; later only the Head Office moves it
+                }
+            }
             if ($id === null) {
                 $data['reference_no'] = hostel_next_interest_no();
                 $data['source'] = 'office';

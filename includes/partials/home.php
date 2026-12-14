@@ -1085,7 +1085,8 @@ function hm_hero_form(array $o = []): string
             ['name' => 'name', 'label' => 'Full name', 'required' => true, 'maxLength' => 150, 'autocomplete' => 'name', 'col' => 'full', 'placeholder' => 'Enter your full name'],
             ['name' => 'phone', 'label' => 'Mobile number', 'type' => 'tel', 'required' => true, 'prefix' => '+91', 'pattern' => '^[6-9][0-9]{9}$', 'patternMessage' => 'Enter a valid 10-digit mobile number.', 'maxLength' => 10, 'autocomplete' => 'tel-national', 'col' => 'full', 'placeholder' => '10-digit mobile number'],
             ['name' => 'email', 'label' => 'Email address', 'type' => 'email', 'required' => true, 'autocomplete' => 'email', 'col' => 'full', 'placeholder' => 'name@example.com'],
-            ['name' => 'program_id', 'label' => 'Program', 'type' => 'select', 'required' => true, 'options' => site_program_select_options(site_programs()), 'placeholder' => 'Select a program', 'col' => 'full'],
+            home_state_field(['col' => 'half', 'placeholder' => 'Select state']),
+            ['name' => 'program_id', 'label' => 'Program', 'type' => 'select', 'required' => true, 'options' => site_program_select_options(site_programs()), 'placeholder' => 'Select one', 'col' => 'half'],
         ],
     ]);
 }
@@ -1857,7 +1858,7 @@ function hm_render_campus_life(array $s): string
     return $h . '</div></section>';
 }
 
-/** Our Zones: the proposed zone-wise office network on the map of India (the same map as on /office-network). */
+/** Our Zones: the zone-wise office network on the map of India (the same map as on /office-network). */
 function hm_render_zones(array $s): string
 {
     require_once __DIR__ . '/zones.php';
@@ -2314,9 +2315,13 @@ function hm_render_smart_enquiry(): string
     foreach ($programs as $p) {
         $opts .= '<option value="' . e($p['slug']) . '"' . (($old['program'] ?? '') === $p['slug'] ? ' selected' : '') . '>' . e($p['name']) . '</option>';
     }
+    $states = '<option value="">Select your state</option>';
+    foreach (site_states() as $st) {
+        $states .= '<option value="' . e($st) . '"' . (($old['state'] ?? '') === $st ? ' selected' : '') . '>' . e($st) . '</option>';
+    }
     $notice = '';
     if ($flash) {
-        $other = array_diff_key($errs, array_flip(['program', 'name', 'phone', 'email', 'city', 'consent']));
+        $other = array_diff_key($errs, array_flip(['program', 'name', 'phone', 'email', 'state', 'city', 'consent']));
         $notice = '<div class="form-message sm:col-span-2 ' . ($flash['ok'] ? 'form-message-success' : 'form-message-error') . '" role="' . ($flash['ok'] ? 'status' : 'alert') . '">'
             . '<p class="flex items-start gap-2">' . icon($flash['ok'] ? 'circle-check' : 'circle-alert', 'mt-0.5 h-4 w-4 shrink-0') . e((string) $flash['message']) . '</p>'
             . ($other ? '<ul class="mt-1.5 list-disc pl-6 text-[13px]">' . implode('', array_map(fn ($m) => '<li>' . e((string) $m) . '</li>', $other)) . '</ul>' : '') . '</div>';
@@ -2327,10 +2332,11 @@ function hm_render_smart_enquiry(): string
         . '<input type="hidden" name="_ft" value="' . e(pf_form_token()) . '"><input type="hidden" name="_fid" value="' . $fid . '"><input type="hidden" name="_back" value="/">'
         . '<input type="hidden" name="source" value="home"><input type="hidden" name="form" value="smart-enquiry"><input type="text" name="website" tabindex="-1" autocomplete="off" class="hidden" aria-hidden="true">'
         . $notice
-        . '<label class="sm:col-span-2"><span class="form-label">Program of interest</span><select name="program" class="' . $field . '"' . $inv('program') . '>' . $opts . '</select>' . $err('program') . '</label>'
+        . '<label><span class="form-label">Program of interest</span><select name="program" class="' . $field . '"' . $inv('program') . '>' . $opts . '</select>' . $err('program') . '</label>'
         . '<label><span class="form-label">Full name <span class="form-required">*</span></span><input name="name" required maxlength="150" autocomplete="name" class="' . $field . '"' . $val('name') . $inv('name') . '>' . $err('name') . '</label>'
         . '<label><span class="form-label">Mobile number <span class="form-required">*</span></span><input name="phone" type="tel" required inputmode="tel" autocomplete="tel" placeholder="+91" class="' . $field . '"' . $val('phone') . $inv('phone') . '>' . $err('phone') . '</label>'
         . '<label><span class="form-label">Email</span><input name="email" type="email" autocomplete="email" class="' . $field . '"' . $val('email') . $inv('email') . '>' . $err('email') . '</label>'
+        . '<label><span class="form-label">Home state <span class="form-required">*</span></span><select name="state" required autocomplete="address-level1" class="' . $field . '"' . $inv('state') . '>' . $states . '</select>' . $err('state') . '</label>'
         . '<label><span class="form-label">City</span><input name="city" maxlength="80" autocomplete="address-level2" class="' . $field . '"' . $val('city') . $inv('city') . '>' . $err('city') . '</label>'
         . '<div class="sm:col-span-2"><label class="flex items-start gap-2.5 text-[13px]"><input type="checkbox" name="consent" value="1" required class="form-check mt-0.5"' . (!empty($old['consent']) ? ' checked' : '') . $inv('consent') . '>' . e($consent) . '<span class="form-required"> *</span></label>' . $err('consent') . '</div>'
         . '<button type="submit" class="btn btn-apply sm:col-span-2">Request a Callback' . icon('arrow-right', 'h-4 w-4') . '</button></form></div>';

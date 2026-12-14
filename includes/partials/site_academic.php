@@ -963,7 +963,8 @@ function sa_counselling_form(array $o = []): string
     $fields = [
         ['name' => 'name', 'label' => 'Full name', 'required' => true, 'maxLength' => 150, 'autocomplete' => 'name', 'col' => !empty($o['wide']) ? 'half' : 'full'],
         ['name' => 'phone', 'label' => 'Phone number', 'type' => 'tel', 'required' => true, 'maxLength' => 20, 'autocomplete' => 'tel', 'col' => !empty($o['wide']) ? 'half' : 'full'],
-        ['name' => 'email', 'label' => 'Email address', 'type' => 'email', 'required' => true, 'maxLength' => 190, 'autocomplete' => 'email'],
+        ['name' => 'email', 'label' => 'Email address', 'type' => 'email', 'required' => true, 'maxLength' => 190, 'autocomplete' => 'email', 'col' => !empty($o['wide']) ? 'half' : 'full'],
+        home_state_field(['col' => !empty($o['wide']) ? 'half' : 'full']),
     ];
     if (empty($o['program_id'])) {
         $fields[] = ['name' => 'program_id', 'label' => $o['select_label'] ?? 'Program', 'type' => 'select', 'placeholder' => $o['select_placeholder'] ?? 'Select a program', 'options' => $o['options'] ?? sa_program_options()];

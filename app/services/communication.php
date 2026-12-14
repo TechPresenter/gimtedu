@@ -320,7 +320,8 @@ function comm_address(array $p, string $channel): string
 /** Recipient counts for an audience (preview before sending). */
 function comm_audience_summary(string $audience, array $t = []): array
 {
-    $people = comm_audience_people($audience, $t);
+    // Head Office sends to every zone, also while it looks at one zone: count everybody
+    $people = zone_restricted() ? comm_audience_people($audience, $t) : zone_unscoped(fn () => comm_audience_people($audience, $t));
     $emails = $phones = $wa = [];
     $byType = [];
     foreach ($people as $p) {
@@ -1043,6 +1044,13 @@ function comm_run_scheduled(float $budget = 20.0): array
         $processed += (int) (comm_process_queue(['batch' => (string) $b], $left, 2000)['processed'] ?? 0);
     }
     save_setting('_comm_last_cron', date('Y-m-d H:i:s'), 'internal');
+    try {
+        // leads that nobody has called in time: tell the zonal heads (the function itself allows one run per 10 minutes)
+        require_once APP_ROOT . '/app/services/zones.php';
+        zone_escalate_due();
+    } catch (Throwable $e) {
+        log_system('warning', 'zone_escalate_due failed: ' . $e->getMessage());
+    }
     return ['started' => $started, 'processed' => $processed,
         'pending' => (int) db_value("SELECT COUNT(*) FROM message_queue WHERE status IN ('pending', 'processing')")];
 }

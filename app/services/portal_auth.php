@@ -820,6 +820,7 @@ function portal_faculty_require(bool $allowMustChange = false): array
     if (!$allowMustChange && $ctx['must_change_password']) {
         portal_password_change_required(portal_faculty_password_reason($ctx['user']));
     }
+    zone_guard_off(); // the portal shows own classes only, whatever zone the students come from
     return $ctx;
 }
 

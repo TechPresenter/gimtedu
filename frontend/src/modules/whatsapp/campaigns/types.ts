@@ -12,6 +12,8 @@ export interface CampaignAudience {
   payment_status: string[];
   cities: string[];
   states: string[];
+  /** zone ids as text, 'none' = Head Office list (contacts without a zone) */
+  zones: string[];
   batches: string[];
   tags: number[];
   contact_types: string[];
@@ -164,6 +166,7 @@ export interface CampaignMeta {
     programs: FacetOption[];
     cities: FacetOption[];
     states: FacetOption[];
+    zones?: FacetOption[];
     batches: FacetOption[];
     admission_statuses: FacetOption[];
     payment_statuses: FacetOption[];

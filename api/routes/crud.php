@@ -78,6 +78,13 @@ route('POST', '/crud/{module}/bulk', function ($p) {
     if (!$ids) {
         api_error('Select at least one record.', 422);
     }
+    if (zone_restricted()) { // none of them exists for this login: 404, not "0 updated"
+        $m = crud_api_module($p['module'], 'view');
+        $n = array_values(array_filter(array_map(fn ($v) => is_scalar($v) ? (int) $v : 0, $ids)));
+        if (!$n || !db_value('SELECT COUNT(*) FROM ' . db_quote_ident($m['table']) . ' WHERE ' . db_quote_ident($m['primary']) . ' IN (' . implode(',', $n) . ')')) {
+            api_error('Record not found. It may have been deleted.', 404);
+        }
+    }
     if ($action === 'delete') {
         $m = crud_api_module($p['module'], 'delete');
         if (empty($m['bulk']['delete'])) {

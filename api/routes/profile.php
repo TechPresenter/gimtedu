@@ -201,7 +201,11 @@ route('GET', '/profile/activity', function () {
     $where = 'user_id = ?' . (empty($_GET['include_logins']) ? " AND action NOT IN ('login', 'logout')" : '');
     $total = (int) db_value("SELECT COUNT(*) FROM activity_logs WHERE $where", [user_id()]);
     $p = paginate($total, $page, $perPage);
-    $rows = db_all("SELECT id, action, module, description, status, ip_address, created_at FROM activity_logs WHERE $where ORDER BY created_at DESC, id DESC LIMIT {$p['per_page']} OFFSET {$p['offset']}", [user_id()]);
+    $rows = db_all("SELECT id, action, module, record_id, description, status, ip_address, created_at FROM activity_logs WHERE $where ORDER BY created_at DESC, id DESC LIMIT {$p['per_page']} OFFSET {$p['offset']}", [user_id()]);
+    foreach ($rows as &$r) {
+        $r['description'] = zone_log_visible($r['module'], $r['record_id']) ? $r['description'] : 'This record is now with another zone or person.';
+    }
+    unset($r);
     api_ok(['rows' => array_map(fn ($a) => profile_activity_row($a, $labels), $rows), 'total' => $p['total'], 'page' => $p['page'], 'pages' => $p['pages'], 'per_page' => $p['per_page']]);
 });
 

@@ -1,5 +1,10 @@
 import { apiUrl, getCsrfToken } from '@/lib/api';
 import { parseServerDate, type WaMediaUpload } from '../shared';
+import type { InboxAgent, InboxZone } from './types';
+
+/** People who can get a chat: Head Office staff and the people of the contact's zone (without a zone: people with one zone). */
+export const agentsForZone = (agents: InboxAgent[], zone: InboxZone | undefined, current?: number | null): InboxAgent[] =>
+  agents.filter((a) => a.id === current || !a.level || a.level === 'all' || zone === undefined || (zone ? a.zones?.includes(zone.id) : a.zones?.length === 1));
 
 /** Tag chip colours (literal classes so Tailwind keeps them). */
 export const TAG_CLASSES: Record<string, string> = {

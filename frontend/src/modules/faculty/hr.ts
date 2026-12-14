@@ -1,5 +1,6 @@
 /** Shared types + helpers for the Faculty & Staff (HR) module. */
 import type { Tone } from '@/components/ui';
+import type { ZoneRef } from '@/lib/types';
 import { formatNumber } from '@/lib/format';
 
 export type EmployeeType = 'faculty' | 'staff';
@@ -86,6 +87,8 @@ export interface NewAccount {
   email: string;
   emailed: boolean;
   role: string;
+  /** "Head Office (all zones)", "Only own leads: East Zone" */
+  works_for?: string;
 }
 
 export interface Person {
@@ -131,6 +134,9 @@ export interface Person {
   show_on_website?: number | boolean;
   category?: string;
   section?: string | null;
+  /** Staff: posting zone, null = Head Office */
+  zone_id?: number | null;
+  zone?: { id: number; name: string; color: string } | null;
   status: string;
   employee_type: EmployeeType;
   ref: string;
@@ -157,7 +163,9 @@ export interface ProfilePayload {
   session: SessionWindow;
   on_leave_today: { id: number; leave_type: string; leave_type_name: string; from_date: string; to_date: string; days: string } | null;
   upcoming_leaves: { id: number; leave_type: string; leave_type_name: string; from_date: string; to_date: string; days: string; status: string }[];
-  account: { id: number; username: string; email: string; status: string; last_login_at: string | null; must_change_password: number; roles: string | null } | null;
+  account: { id: number; username: string; email: string; status: string; last_login_at: string | null; must_change_password: number; roles: string | null;
+    /** Whose records the login works with; differs = not the posting zone any more */
+    zone?: { level: 'all' | 'zone' | 'own'; label: string; zones: ZoneRef[] }; zone_differs?: boolean } | null;
   can: { edit: boolean; delete: boolean; approve: boolean; create: boolean; sensitive: boolean };
   lop: { month: string; label: string; days: number }[];
 }

@@ -264,6 +264,10 @@ function pa_bulk_scope(array $q): array
         $where .= ' AND s.section_id = ?';
         $args[] = (int) $q['section_id'];
     }
+    if ($zone = zone_viewed()) { // same people in the preview and when the accounts are made
+        $where .= ' AND s.zone_id = ?';
+        $args[] = $zone;
+    }
     return [$where, $args];
 }
 

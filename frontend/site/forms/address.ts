@@ -11,6 +11,12 @@ export const INDIA_STATES = [
   'Andaman and Nicobar Islands', 'Chandigarh', 'Dadra and Nagar Haveli and Daman and Diu', 'Delhi', 'Jammu and Kashmir', 'Ladakh', 'Lakshadweep', 'Puducherry',
 ];
 
+/** Answer of the "Home state" selects for visitors from abroad; such leads stay with the Head Office. */
+export const OUTSIDE_INDIA = 'Outside India';
+
+/** Options of every "Home state" select — the same list and order as site_states() in includes/components.php. */
+export const HOME_STATES = [...[...INDIA_STATES].sort(), OUTSIDE_INDIA];
+
 /** Postal code formats (case-insensitive) — countries not listed have no mandatory postal code. */
 const POSTAL: Record<string, string> = {
   IN: '^[1-9]\\d{5}$', US: '^\\d{5}(?:-\\d{4})?$', CA: '^[ABCEGHJ-NPRSTVXY]\\d[ABCEGHJ-NPRSTV-Z] ?\\d[ABCEGHJ-NPRSTV-Z]\\d$',

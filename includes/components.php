@@ -840,7 +840,8 @@ function enquiry_modal(array $o = []): string
             ['name' => 'name', 'label' => 'Full Name', 'required' => true, 'maxLength' => 150, 'autocomplete' => 'name'],
             ['name' => 'phone', 'label' => 'Mobile Number', 'type' => 'tel', 'required' => true, 'country' => 'IN', 'autocomplete' => 'tel'],
             ['name' => 'email', 'label' => 'Email Address', 'type' => 'email', 'autocomplete' => 'email'],
-            ['name' => 'program_id', 'label' => 'Program of interest', 'type' => 'select', 'options' => $options, 'placeholder' => 'Program of interest', 'value' => (string) ($o['program'] ?? '')],
+            home_state_field(['col' => 'half']),
+            ['name' => 'program_id', 'label' => 'Program of interest', 'type' => 'select', 'options' => $options, 'placeholder' => 'Program of interest', 'value' => (string) ($o['program'] ?? ''), 'col' => 'half'],
         ],
     ]);
     $picture = '<picture>' . (!empty($img['webp']) ? '<source srcset="' . e($img['webp']) . '"' . (!empty($img['sizes']) ? ' sizes="' . e($img['sizes']) . '"' : '') . ' type="image/webp">' : '')
@@ -1399,6 +1400,24 @@ function site_secure_form_fields(bool $dark = false): string
         . ($captcha ? '<div data-captcha-holder class="flex justify-center empty:hidden"></div>' . $note : '');
 }
 
+/**
+ * Options of every "Home state" select: the states and union territories of India in alphabetical order, then "Outside India".
+ * The server accepts exactly these values (pf_home_state()); the React forms use HOME_STATES (frontend/site/forms/address.ts).
+ */
+function site_states(): array
+{
+    require_once APP_ROOT . '/app/services/phone.php';
+    $states = address_india_states();
+    sort($states);
+    return [...$states, 'Outside India'];
+}
+
+/** "Home state" field for enquiry_form(): the zone and the counsellor of a lead come from it. $o overrides keys, e.g. ['col' => 'half']. */
+function home_state_field(array $o = []): array
+{
+    return $o + ['name' => 'state', 'label' => 'Home state', 'type' => 'select', 'required' => true, 'options' => site_states(), 'placeholder' => 'Select your state', 'autocomplete' => 'address-level1'];
+}
+
 /** Public form key of an endpoint ("…/api/public/event-registration" -> "event"); null for other endpoints. */
 function ef_form_key(string $endpoint): ?string
 {
@@ -1556,7 +1575,7 @@ function enquiry_form(array $props): string
         $html .= '<div class="' . (($f['col'] ?? 'full') === 'half' ? 'col-span-2 sm:col-span-1' : 'col-span-2') . '">';
         if ($type === 'select' || $type === 'country') {
             $options = $type === 'country' ? array_map(fn ($c) => ['value' => $c['name'], 'label' => $c['name']], phone_countries()) : ($f['options'] ?? []);
-            $opts = '<option value="">' . e($f['placeholder'] ?? 'Select ' . strtolower($f['label'])) . '</option>';
+            $opts = '<option value="">' . e(($f['placeholder'] ?? 'Select ' . strtolower($f['label'])) . ($hideLabels && $req ? ' *' : '')) . '</option>';
             $openGroup = null;
             foreach ($options as $o) {
                 $o = is_array($o) ? $o : ['value' => $o, 'label' => $o];

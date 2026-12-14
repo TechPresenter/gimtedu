@@ -239,9 +239,10 @@ function lib_default_valid_until(): string
 function lib_enroll_candidates(array $in): array
 {
     $target = api_str($in['target'] ?? null);
+    $zone = ($z = zone_viewed()) ? ' AND s.zone_id = ' . $z : ''; // Head Office looking at one zone enrols that zone
     switch ($target) {
         case 'section':
-            return db_column("SELECT s.id FROM students s WHERE s.status = 'active' AND s.section_id = ? AND NOT EXISTS (SELECT 1 FROM library_members lm WHERE lm.student_id = s.id) ORDER BY s.first_name, s.last_name", [(int) ($in['section_id'] ?? 0)]);
+            return db_column("SELECT s.id FROM students s WHERE s.status = 'active'$zone AND s.section_id = ? AND NOT EXISTS (SELECT 1 FROM library_members lm WHERE lm.student_id = s.id) ORDER BY s.first_name, s.last_name", [(int) ($in['section_id'] ?? 0)]);
         case 'program':
             $args = [(int) ($in['program_id'] ?? 0)];
             $sem = '';
@@ -249,9 +250,9 @@ function lib_enroll_candidates(array $in): array
                 $sem = ' AND s.current_semester = ?';
                 $args[] = (int) $in['semester'];
             }
-            return db_column("SELECT s.id FROM students s WHERE s.status = 'active' AND s.program_id = ?$sem AND NOT EXISTS (SELECT 1 FROM library_members lm WHERE lm.student_id = s.id) ORDER BY s.first_name", $args);
+            return db_column("SELECT s.id FROM students s WHERE s.status = 'active'$zone AND s.program_id = ?$sem AND NOT EXISTS (SELECT 1 FROM library_members lm WHERE lm.student_id = s.id) ORDER BY s.first_name", $args);
         case 'all_students':
-            return db_column("SELECT s.id FROM students s WHERE s.status = 'active' AND NOT EXISTS (SELECT 1 FROM library_members lm WHERE lm.student_id = s.id) ORDER BY s.id");
+            return db_column("SELECT s.id FROM students s WHERE s.status = 'active'$zone AND NOT EXISTS (SELECT 1 FROM library_members lm WHERE lm.student_id = s.id) ORDER BY s.id");
         case 'faculty':
             return db_column("SELECT f.id FROM faculty f WHERE f.status IN ('active','on_leave') AND NOT EXISTS (SELECT 1 FROM library_members lm WHERE lm.faculty_id = f.id) ORDER BY f.first_name");
         case 'staff':
@@ -262,9 +263,10 @@ function lib_enroll_candidates(array $in): array
 
 function lib_enroll_target_total(array $in): int
 {
+    $zone = ($z = zone_viewed()) ? ' AND zone_id = ' . $z : '';
     switch (api_str($in['target'] ?? null)) {
         case 'section':
-            return (int) db_value("SELECT COUNT(*) FROM students WHERE status = 'active' AND section_id = ?", [(int) ($in['section_id'] ?? 0)]);
+            return (int) db_value("SELECT COUNT(*) FROM students WHERE status = 'active'$zone AND section_id = ?", [(int) ($in['section_id'] ?? 0)]);
         case 'program':
             $args = [(int) ($in['program_id'] ?? 0)];
             $sem = '';
@@ -272,9 +274,9 @@ function lib_enroll_target_total(array $in): int
                 $sem = ' AND current_semester = ?';
                 $args[] = (int) $in['semester'];
             }
-            return (int) db_value("SELECT COUNT(*) FROM students WHERE status = 'active' AND program_id = ?$sem", $args);
+            return (int) db_value("SELECT COUNT(*) FROM students WHERE status = 'active'$zone AND program_id = ?$sem", $args);
         case 'all_students':
-            return (int) db_value("SELECT COUNT(*) FROM students WHERE status = 'active'");
+            return (int) db_value("SELECT COUNT(*) FROM students WHERE status = 'active'$zone");
         case 'faculty':
             return (int) db_value("SELECT COUNT(*) FROM faculty WHERE status IN ('active','on_leave')");
         case 'staff':

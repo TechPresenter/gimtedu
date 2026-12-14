@@ -813,7 +813,7 @@ function ps_gate_pass_request(array $s, array $in): array
     $name = $s['full_name'] ?? trim(($s['first_name'] ?? '') . ' ' . ($s['last_name'] ?? ''));
     log_activity('create', 'hostel', $id, 'Gate pass ' . $no . ' (' . hostel_leave_types()[$d['type']] . ') requested by ' . $name . ' (' . $s['student_uid'] . ') via the student portal');
     notify('perm:hostel', 'hostel', ($d['type'] === 'emergency' ? 'Emergency gate pass' : 'Gate pass') . ' request', $name . ' · ' . $stay['hostel_code'] . ' · Room ' . $stay['room_no'] . ' · ' . hostel_leave_types()[$d['type']] . ', '
-        . format_datetime($d['leave_at']), 'admin/hostel/gate-passes?view=' . $id, 'door-open');
+        . format_datetime($d['leave_at']), 'admin/hostel/gate-passes?view=' . $id, 'door-open', ['hostel_leaves', (int) $id]);
     return ['id' => $id, 'pass_no' => $no];
 }
 
@@ -876,7 +876,7 @@ function ps_hostel_complaint(array $s, array $in): array
     log_activity('create', 'hostel', $id, 'Hostel complaint ' . $no . ' "' . str_limit($subject, 60) . '" raised by ' . $name . ' (' . $s['student_uid'] . ') via the student portal');
     try { require_once APP_ROOT . '/app/whatsapp_hook.php'; gimt_wa_event('GIMT_COMPLAINT_REGISTERED', ['student_id' => $sid, 'complaint_id' => (int) $id, 'complaint_no' => $no, 'ticket_no' => $no, 'ticket_number' => $no, 'complaint_category' => $category, 'subject' => $subject, 'issue_summary' => str_limit($subject, 120), 'room_no' => (string) $stay['room_no']], ['dedupe_key' => 'hc:' . $id, 'source' => 'admission_portal']); } catch (\Throwable $waE) { error_log('[GIMT] WhatsApp hook: ' . $waE->getMessage()); }
     notify('perm:hostel', 'hostel', (in_array($priority, ['high', 'urgent'], true) ? ucfirst($priority) . ' hostel' : 'New hostel') . ' complaint',
-        $no . ' · ' . $stay['hostel_code'] . ' · Room ' . $stay['room_no'] . ' · ' . str_limit($subject, 80), 'admin/hostel/complaints?view=' . $id, 'alert-triangle');
+        $no . ' · ' . $stay['hostel_code'] . ' · Room ' . $stay['room_no'] . ' · ' . str_limit($subject, 80), 'admin/hostel/complaints?view=' . $id, 'alert-triangle', ['hostel_complaints', (int) $id]);
     return ['id' => $id, 'complaint_no' => $no];
 }
 
@@ -1166,7 +1166,7 @@ function ps_placement_apply(array $s, int $driveId): array
     }
     $name = $s['full_name'] ?? '';
     log_activity('create', 'placement', $id, $name . ' (' . $s['student_uid'] . ') applied for ' . $d['company_name'] . ' — ' . $d['title'] . ' via the student portal');
-    notify('perm:placement', 'placement', 'New drive application', $name . ' applied for ' . $d['company_name'] . ' — ' . str_limit($d['title'], 60), 'admin/placement/drives/' . $driveId, 'briefcase');
+    notify('perm:placement', 'placement', 'New drive application', $name . ' applied for ' . $d['company_name'] . ' — ' . str_limit($d['title'], 60), 'admin/placement/drives/' . $driveId, 'briefcase', ['placement_applications', (int) $id]);
     return ['status' => 200, 'message' => 'Application submitted to ' . $d['company_name'] . '. Watch this page for shortlists and interview rounds.', 'id' => $id];
 }
 
@@ -1310,7 +1310,7 @@ function ps_ticket_create(array $s, array $in, ?string $forcedSubject = null): a
         !empty($in['anonymous']) ? 'a student (identity hidden)' : $name, !empty($in['anonymous']) ? 'anonymous' : $s['student_uid']));
     try { if (empty($in['anonymous'])) { require_once APP_ROOT . '/app/whatsapp_hook.php'; gimt_wa_event($type === 'feedback' ? ['GIMT_TICKET_CREATED', 'GIMT_FEEDBACK_RECEIVED'] : 'GIMT_TICKET_CREATED', ['ticket_id' => (int) $id, 'student_id' => (int) $s['id']], ['dedupe_key' => 'fb:' . $id, 'source' => 'admission_portal']); } } catch (\Throwable $waE) { error_log('[GIMT] WhatsApp hook: ' . $waE->getMessage()); }
     notify('perm:feedback', 'feedback', 'New ' . $type . ' ' . $no, (!empty($in['anonymous']) ? 'Anonymous student' : $name) . ': ' . str_limit($subject, 80), 'admin/feedback?id=' . $id,
-        in_array($type, ['complaint', 'grievance'], true) ? 'alert-triangle' : 'message-square');
+        in_array($type, ['complaint', 'grievance'], true) ? 'alert-triangle' : 'message-square', ['feedback', (int) $id]);
     return ['id' => $id, 'ticket_no' => $no];
 }
 

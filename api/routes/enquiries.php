@@ -76,17 +76,12 @@ route('POST', '/enquiries/{id:\d+}/assign', function ($p) {
     api_require('enquiries', 'edit');
     $e = enq_api_find((int) $p['id']);
     $uid = (int) (api_input()['assigned_to'] ?? 0);
-    if ($uid && !db_value("SELECT COUNT(*) FROM users WHERE id = ? AND status = 'active'", [$uid])) {
-        api_error('Select a valid counsellor.', 422, ['assigned_to' => 'Select a valid counsellor.']);
+    try {
+        admission_give('enquiries', [(int) $e['id']], $uid ?: null);
+    } catch (CrudException $x) {
+        api_error($x->getMessage(), 422, ['assigned_to' => $x->getMessage()]);
     }
-    db_update('enquiries', ['assigned_to' => $uid ?: null], 'id = ?', [(int) $e['id']]);
-    $who = $uid ? (string) db_value('SELECT name FROM users WHERE id = ?', [$uid]) : 'nobody';
-    log_activity('update', 'enquiries', $e['id'], sprintf('Assigned enquiry of %s (%s) to %s', $e['name'], $e['phone'], $who));
-    try { if ($uid && $uid !== (int) $e['assigned_to']) { require_once APP_ROOT . '/app/whatsapp_hook.php'; gimt_wa_event(['GIMT_ENQUIRY_ASSIGNED', 'GIMT_LEAD_TRANSFERRED'], ['enquiry_id' => (int) $e['id'], 'counsellor_id' => $uid, 'assigned_by' => (string) db_value('SELECT name FROM users WHERE id = ?', [(int) user_id()])], ['dedupe_key' => 'enq:' . $e['id'] . ':u' . $uid . ':' . date('YmdHi'), 'source' => 'admin']); } } catch (\Throwable $waE) { error_log('[GIMT] WhatsApp hook: ' . $waE->getMessage()); }
-    if ($uid && $uid !== (int) user_id()) {
-        notify($uid, 'enquiry', 'Enquiry assigned to you', $e['name'] . ' (' . $e['phone'] . ')', 'admin/enquiries?q=' . rawurlencode((string) $e['phone']), 'message-circle');
-    }
-    api_ok(null, $uid ? 'Assigned to ' . $who . '.' : 'Counsellor removed.');
+    api_ok(null, $uid ? 'Assigned to ' . db_value('SELECT name FROM users WHERE id = ?', [$uid]) . '.' : 'Counsellor removed.');
 });
 
 route('GET', '/enquiries/{id:\d+}/prefill', function ($p) {
@@ -107,6 +102,7 @@ route('GET', '/enquiries/{id:\d+}/prefill', function ($p) {
         'values' => array_filter([
             'first_name' => $first, 'middle_name' => $middle ?: null, 'last_name' => $last ?: null, 'phone' => $e['phone'], 'whatsapp' => $e['phone'], 'email' => $e['email'],
             'city' => $e['city'], 'program_id' => $e['program_id'] ? (string) $e['program_id'] : null, 'source' => $e['source'],
+            'state' => $e['state'] && $e['state'] !== 'Outside India' ? $e['state'] : null,
             'assigned_to' => $e['assigned_to'] ? (string) $e['assigned_to'] : null, 'counselling_notes' => trim(($e['message'] ? 'Enquiry: ' . $e['message'] . "\n" : '') . ($e['notes'] ?? '')) ?: null,
         ], fn ($v) => $v !== null && $v !== ''),
     ]);

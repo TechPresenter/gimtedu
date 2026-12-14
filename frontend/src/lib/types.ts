@@ -51,6 +51,27 @@ export interface SessionPayload {
   permissions?: Record<string, string[]>;
   sessions?: AcademicSession[];
   current_session_id?: number | null;
+  zone?: ZoneSession;
+}
+
+/** A zone as shown in lists, filters and badges. */
+export interface ZoneRef {
+  id: number;
+  key: string;
+  name: string;
+  color: string;
+}
+
+/**
+ * Whose records this login works with (app/zones.php): all = Head Office, zone = every record of `zones`, own = only the
+ * records given to this person. `zones` = the zones of the login, for Head Office every active zone. `view` = the one zone
+ * Head Office looks at now (null = all).
+ */
+export interface ZoneSession {
+  level: 'all' | 'zone' | 'own';
+  label: string;
+  zones: ZoneRef[];
+  view: number | null;
 }
 
 export interface Paginated<T> {

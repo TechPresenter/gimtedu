@@ -440,6 +440,7 @@ function login_from_remember_cookie(): bool
         return false;
     }
     login_user($user, true, 'remember');
+    zone_guard_on();
     return true;
 }
 
@@ -473,6 +474,7 @@ function session_is_valid(): bool
     if (time() - (int) ($_SESSION['regenerated_at'] ?? 0) > SESSION_ROTATE_EVERY) {
         session_rotate_id(); // grace-period rotation: parallel requests with the previous cookie keep working
     }
+    zone_guard_on();
     return true;
 }
 
@@ -526,7 +528,8 @@ function user_permissions(?int $userId = null): array
         foreach ($rows as $r) {
             $perms[$r['module']][$r['action']] = true;
         }
-        $cache[$userId] = $perms;
+        // a zone login never gets more than zone_module_limits(), whatever its roles say
+        $cache[$userId] = zone_login($userId)['level'] === 'all' ? $perms : zone_limit_permissions($perms);
     }
     return $cache[$userId];
 }

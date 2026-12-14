@@ -87,7 +87,8 @@ export interface UpcomingItem {
   title: string;
   subtitle: string;
   category: UpcomingCategory;
-  url: string;
+  /** null: the user may not open the module of this entry */
+  url: string | null;
 }
 
 export interface ProgramCount {
@@ -98,7 +99,18 @@ export interface ProgramCount {
   value: number;
 }
 
+/** Work of a counsellor (zone login "only own leads"). */
+export interface MyWork {
+  new: number;
+  due_today: number;
+  overdue: number;
+  applications: number | null;
+  /** due follow-ups first, then new leads */
+  leads: { id: number; name: string; phone: string | null; city: string | null; source: string | null; status: string; program: string | null; due: boolean; follow_up_date: string | null; created_at: string }[];
+}
+
 export interface DashboardLists {
+  my_work?: MyWork;
   activities?: ActivityItem[];
   upcoming?: UpcomingItem[];
   top_programs?: { admitted: ProgramCount[]; applications: ProgramCount[] | null };
@@ -120,7 +132,8 @@ export interface HeroData {
   rings: {
     attendance?: { percent: number | null; date: string | null; is_today: boolean; total: number; present: number; late: number; absent: number; leave: number };
     fees?: { percent: number | null; collected: number; billed: number; balance: number; invoices: number };
-    admissions?: { percent: number | null; admitted: number; intake: number; pipeline: number | null };
+    /** one_zone: only one zone is counted, so there is no intake (seats are planned for the whole institute) */
+    admissions?: { percent: number | null; admitted: number; intake: number; pipeline: number | null; one_zone?: boolean };
   };
   today: {
     classes?: { total: number; running: number; done: number; next_at: string | null; next_count: number; holiday: string | null };

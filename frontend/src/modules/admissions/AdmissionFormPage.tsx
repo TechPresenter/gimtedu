@@ -35,6 +35,8 @@ interface Duplicate {
   status: string;
   url: string;
   match: 'phone' | 'email';
+  /** record of another zone: name is only a sentence, there is nothing to open */
+  hidden?: boolean;
 }
 interface ExistingDoc {
   id: number;
@@ -409,9 +411,15 @@ function DuplicateAlert({ items }: { items: Duplicate[] }) {
         {items.map((d) => (
           <li key={`${d.type}-${d.id}`} className="flex flex-wrap items-center gap-x-2 text-xs">
             {d.type === 'enquiry' ? <MessageCircle className="h-3.5 w-3.5" /> : d.type === 'student' ? <GraduationCap className="h-3.5 w-3.5" /> : <FileText className="h-3.5 w-3.5" />}
-            <Link to={d.url} target="_blank" className="font-semibold underline">{d.name}</Link>
-            <span className="font-mono">{d.ref}</span>
-            <span className="opacity-80">· {d.detail} · matched on {d.match}</span>
+            {d.hidden || !d.url ? (
+              <span className="min-w-0 flex-1">{d.name}</span>
+            ) : (
+              <>
+                <Link to={d.url} target="_blank" className="font-semibold underline">{d.name}</Link>
+                <span className="font-mono">{d.ref}</span>
+                <span className="opacity-80">· {d.detail} · matched on {d.match}</span>
+              </>
+            )}
           </li>
         ))}
       </ul>

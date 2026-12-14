@@ -8,12 +8,13 @@
  * blocks (session progress rings, "today at GIMT" live counters). A block is only built when the current user may view
  * the module it comes from. Every block is isolated: a failing query (a module that is empty, still being built or
  * missing a column) is logged and the block is simply omitted, so the dashboard always renders.
- * The result is cached per user + academic session for DASH_CACHE_TTL seconds in storage/cache.
+ * The result is cached per user + zone scope + academic session for DASH_CACHE_TTL seconds in storage/cache.
+ * Zone logins (app/zones.php) get the figures of their own zone; a counsellor gets the own leads (lists.my_work).
  */
 
 const DASH_CACHE_TTL = 60;
 /** Bump when the payload shape changes so cached payloads of the previous shape are not served. */
-const DASH_CACHE_VERSION = 2;
+const DASH_CACHE_VERSION = 3;
 const DASH_OPEN_STAGES = ['application', 'document_verification', 'entrance_interview', 'approval', 'fee_payment'];
 
 /* ------------------------------------------------------------------
@@ -113,7 +114,7 @@ function dash_session(?int $sessionId): array
 function dashboard_payload(int $userId, ?int $sessionId, bool $refresh = false): array
 {
     $ses = dash_session($sessionId);
-    $key = 'dashboard-v' . DASH_CACHE_VERSION . '-u' . $userId . '-s' . ((int) ($ses['id'] ?? 0));
+    $key = 'dashboard-v' . DASH_CACHE_VERSION . '-u' . $userId . '-z' . dash_scope_key() . '-s' . ((int) ($ses['id'] ?? 0));
     if (!$refresh && ($cached = dash_cache_read($key, DASH_CACHE_TTL))) {
         $cached['cached'] = true;
         return $cached;
@@ -123,6 +124,13 @@ function dashboard_payload(int $userId, ?int $sessionId, bool $refresh = false):
     dash_cache_write($key, $data);
     $data['cached'] = false;
     return $data;
+}
+
+/** Zone filter of this request as part of the cache key: 'all', 'zone-5', 'own-3-6' or 'view-5' (Head Office looking at one zone). */
+function dash_scope_key(): string
+{
+    $scope = zone_active_scope();
+    return $scope === null ? 'all' : ($scope['view'] ? 'view' : $scope['level']) . '-' . (implode('-', $scope['zones']) ?: 'none');
 }
 
 function dashboard_build(array $ses): array
@@ -145,16 +153,20 @@ function dashboard_build(array $ses): array
         $add('total_students', dash_try('total_students', fn () => dash_kpi_total_students($ctx)));
         $add('active_students', dash_try('active_students', fn () => dash_kpi_active_students($ctx)));
     }
-    if (can_any(['admissions', 'students'])) {
+    // a zone login gets only blocks of modules it can open
+    $open = fn (string $module, array $else): bool => can($module) || (!zone_restricted() && can_any($else));
+    if ($open('students', ['admissions'])) {
         $add('new_admissions', dash_try('new_admissions', fn () => dash_kpi_new_admissions($ctx)));
     }
     if (can('admissions')) {
         $add('pending_applications', dash_try('pending_applications', fn () => dash_kpi_pending_applications($ctx)));
     }
-    if (can_any(['academics', 'admissions', 'students'])) {
+    if ($open('academics', ['admissions', 'students'])) {
         $add('active_programs', dash_try('active_programs', fn () => dash_kpi_programs($ctx)));
     }
-    if (can('faculty')) {
+    // people and equipment of the institute do not belong to a zone: not shown while Head Office looks at one zone
+    $institute = zone_active_scope() === null;
+    if (can('faculty') && $institute) {
         $add('faculty', dash_try('faculty', fn () => dash_kpi_faculty()));
         $add('staff', dash_try('staff', fn () => dash_kpi_staff()));
     }
@@ -174,13 +186,13 @@ function dashboard_build(array $ses): array
     if (can('placement')) {
         $add('placed_students', dash_try('placed_students', fn () => dash_kpi_placed($ctx)));
     }
-    if (can('alumni')) {
+    if (can('alumni') && $institute) {
         $add('alumni', dash_try('alumni', fn () => dash_kpi_alumni()));
     }
-    if (can('library')) {
+    if (can('library') && $institute) {
         $add('library_books', dash_try('library_books', fn () => dash_kpi_library()));
     }
-    if (can('transport')) {
+    if (can('transport') && $institute) {
         $add('transport_vehicles', dash_try('transport_vehicles', fn () => dash_kpi_transport()));
     }
     // 6-point trend per KPI (sparklines on the KPI cards); a KPI without a meaningful history simply has none.
@@ -221,6 +233,9 @@ function dashboard_build(array $ses): array
     }
     if (can('enquiries')) {
         $lists['recent_enquiries'] = dash_try('recent_enquiries', fn () => dash_list_recent_enquiries());
+    }
+    if (can('enquiries') && (zone_active_scope()['level'] ?? '') === 'own') {
+        $lists['my_work'] = dash_try('my_work', fn () => dash_list_my_work());
     }
     if (can('notices')) {
         $lists['recent_notices'] = dash_try('recent_notices', fn () => dash_list_recent_notices());
@@ -374,13 +389,23 @@ function dash_kpi_pending_dues(array $c): array
     return ['value' => $pending, 'hint' => $hint];
 }
 
+/** Student sheets to count from; with a zone filter only the own students are counted (att_sheets_table()). */
+function dash_sheets(string $from, string $to): string
+{
+    if (zone_active_scope() === null) {
+        return 'attendance';
+    }
+    require_once APP_ROOT . '/app/services/attendance.php';
+    return att_sheets_table($from, $to);
+}
+
 /** Attendance aggregate (student sheets) for a date range. */
 function dash_attendance_between(string $from, string $to): array
 {
     $late = (string) setting('late_counts_as_present', '1') === '1' ? 1 : 0;
     $r = db_row("SELECT COUNT(*) AS sheets, COALESCE(SUM(total_count), 0) AS total, COALESCE(SUM(present_count), 0) AS present, COALESCE(SUM(absent_count), 0) AS absent,
                         COALESCE(SUM(late_count), 0) AS late, COALESCE(SUM(leave_count), 0) AS on_leave, COALESCE(SUM(half_day_count), 0) AS half_day
-                 FROM attendance WHERE type = 'student' AND attendance_date BETWEEN ? AND ?", [$from, $to]);
+                 FROM " . dash_sheets($from, $to) . " a WHERE type = 'student' AND attendance_date BETWEEN ? AND ?", [$from, $to]);
     $total = (int) $r['total'];
     $attended = (int) $r['present'] + $late * (int) $r['late'] + 0.5 * (int) $r['half_day'];
     return [
@@ -393,8 +418,16 @@ function dash_attendance_between(string $from, string $to): array
 /** Latest day with student attendance on or before $date. */
 function dash_last_attendance_day(string $date): ?string
 {
-    $d = db_value("SELECT MAX(attendance_date) FROM attendance WHERE type = 'student' AND attendance_date <= ?", [$date]);
-    return $d ?: null;
+    if (zone_active_scope() === null) {
+        return db_value("SELECT MAX(attendance_date) FROM attendance WHERE type = 'student' AND attendance_date <= ?", [$date]) ?: null;
+    }
+    // one of the last marked days on which a student of the zone had a class
+    foreach (db_column("SELECT DISTINCT attendance_date FROM attendance WHERE type = 'student' AND attendance_date <= ? ORDER BY attendance_date DESC LIMIT 12", [$date]) as $d) {
+        if (db_value("SELECT 1 FROM attendance a JOIN attendance_records r ON r.attendance_id = a.id AND r.person_type = 'student' WHERE a.type = 'student' AND a.attendance_date = ? LIMIT 1", [$d])) {
+            return $d;
+        }
+    }
+    return null;
 }
 
 function dash_kpi_attendance(array $c): ?array
@@ -685,6 +718,23 @@ function dash_list_recent_enquiries(): array
         'priority' => $r['priority'], 'program' => $r['program'], 'created_at' => $r['created_at']], $rows);
 }
 
+/** Work of a counsellor: new leads, follow-ups that are due and open applications, and the leads to call first. */
+function dash_list_my_work(): array
+{
+    $open = "e.status NOT IN ('converted', 'closed', 'not_interested')";
+    $due = "$open AND e.follow_up_date IS NOT NULL AND e.follow_up_date <= CURDATE()";
+    $r = db_row("SELECT COALESCE(SUM(e.status = 'new'), 0) AS fresh, COALESCE(SUM($due AND e.follow_up_date = CURDATE()), 0) AS today, COALESCE(SUM($due AND e.follow_up_date < CURDATE()), 0) AS late FROM enquiries e");
+    $rows = db_all("SELECT e.id, e.name, e.phone, e.city, e.source, e.status, e.follow_up_date, e.created_at, ($due) AS is_due, COALESCE(NULLIF(p.short_name, ''), p.name, e.program_interest) AS program
+                    FROM enquiries e LEFT JOIN programs p ON p.id = e.program_id WHERE e.status = 'new' OR ($due) ORDER BY is_due DESC, e.follow_up_date, e.created_at LIMIT 6");
+    $in = "'" . implode("','", DASH_OPEN_STAGES) . "'";
+    return [
+        'new' => (int) $r['fresh'], 'due_today' => (int) $r['today'], 'overdue' => (int) $r['late'],
+        'applications' => can('admissions') ? (int) db_value("SELECT COUNT(*) FROM admissions a WHERE a.stage IN ($in)") : null,
+        'leads' => array_map(fn ($l) => ['id' => (int) $l['id'], 'name' => $l['name'], 'phone' => $l['phone'], 'city' => $l['city'], 'source' => $l['source'], 'status' => $l['status'],
+            'program' => $l['program'], 'due' => (bool) $l['is_due'], 'follow_up_date' => $l['follow_up_date'], 'created_at' => $l['created_at']], $rows),
+    ];
+}
+
 function dash_list_recent_payments(): array
 {
     $rows = db_all("SELECT p.id, p.receipt_no, p.amount + p.fine_amount AS amount, p.mode, p.payment_date, p.status, p.created_at, p.student_id,
@@ -705,7 +755,37 @@ function dash_list_recent_notices(): array
         'is_pinned' => (bool) $r['is_pinned'], 'date' => $r['publish_date'] ?: $r['created_at']], $rows);
 }
 
-/** Recent meaningful audit-trail entries (no sign-ins / page views), limited to modules the user can see. */
+/**
+ * People whose activity this request may show, null = everybody. The activity log has no zone: a zone login sees the own
+ * entries and those of people who work only in the own zones, a counsellor only the own ones; Head Office with one zone
+ * selected sees the people of that zone.
+ */
+function dash_activity_people(): ?array
+{
+    $scope = zone_active_scope();
+    if ($scope === null) {
+        return null;
+    }
+    $ids = $scope['view'] ? [] : [$scope['user']];
+    if ($scope['level'] === 'zone' && $scope['zones']) {
+        $own = zone_login($scope['user'])['zones'];
+        foreach (db_column('SELECT DISTINCT user_id FROM user_zones WHERE zone_id IN (' . implode(',', array_map('intval', $scope['zones'])) . ')') as $id) {
+            $login = zone_login((int) $id);
+            if ($login['level'] !== 'all' && ($scope['view'] || !array_diff($login['zones'], $own))) {
+                $ids[] = (int) $id;
+            }
+        }
+    }
+    return array_values(array_unique($ids));
+}
+
+/** An entry about a record that has moved to another zone is not shown to the old one. */
+function dash_activity_visible(array $r): bool
+{
+    return zone_log_visible($r['module'], $r['record_id']);
+}
+
+/** Recent meaningful audit-trail entries (no sign-ins / page views), limited to modules and people the user can see. */
 function dash_list_activities(): array
 {
     $where = "a.action NOT IN ('login', 'logout', 'denied', 'view', 'print', 'ping') AND a.status = 'success' AND a.module NOT IN ('messages', 'profile')";
@@ -721,9 +801,16 @@ function dash_list_activities(): array
         $where .= " AND (a.user_id = ? OR a.module IN ($place))";
         $args = array_merge([user_id()], $visible);
     }
+    $people = dash_activity_people();
+    if ($people !== null) {
+        $where .= $people ? ' AND a.user_id IN (' . implode(',', $people) . ')' : ' AND 0 = 1';
+    }
     $labels = function_exists('activity_module_labels') ? activity_module_labels() : [];
     $rows = db_all("SELECT a.id, a.action, a.module, a.record_id, a.description, a.created_at, a.user_id, u.name AS user_name, u.avatar
-                    FROM activity_logs a LEFT JOIN users u ON u.id = a.user_id WHERE $where ORDER BY a.created_at DESC, a.id DESC LIMIT 8", $args);
+                    FROM activity_logs a LEFT JOIN users u ON u.id = a.user_id WHERE $where ORDER BY a.created_at DESC, a.id DESC LIMIT " . ($people === null ? 8 : 30), $args);
+    if ($people !== null) {
+        $rows = array_slice(array_values(array_filter($rows, 'dash_activity_visible')), 0, 8);
+    }
     return array_map(fn ($r) => [
         'id' => (int) $r['id'], 'action' => $r['action'], 'module' => $r['module'], 'module_label' => $labels[$r['module']] ?? label_from_key((string) $r['module']),
         'record_id' => $r['record_id'], 'description' => $r['description'] ?: label_from_key($r['action']) . ' ' . label_from_key($r['module']),
@@ -775,7 +862,7 @@ function dash_list_upcoming(array $c): array
         }
         foreach (db_all("SELECT holiday_date, end_date, title FROM holidays WHERE type = 'exam_break' AND holiday_date BETWEEN ? AND ? ORDER BY holiday_date LIMIT 3", [$today, $until]) as $r) {
             $items[] = ['date' => $r['holiday_date'], 'title' => $r['title'], 'subtitle' => 'Academic calendar' . ($r['end_date'] ? ' · till ' . date('d M', strtotime($r['end_date'])) : ''),
-                'category' => 'exam', 'url' => '/attendance?tab=holidays'];
+                'category' => 'exam', 'url' => can('attendance') ? '/attendance?tab=holidays' : null];
         }
     }
     if (can('results')) {
@@ -829,7 +916,7 @@ function dash_list_upcoming(array $c): array
     }
     if (can('attendance') || can('academics')) {
         foreach (db_all("SELECT holiday_date, title, type FROM holidays WHERE type <> 'exam_break' AND holiday_date BETWEEN ? AND ? ORDER BY holiday_date LIMIT 3", [$today, $until]) as $r) {
-            $items[] = ['date' => $r['holiday_date'], 'title' => $r['title'], 'subtitle' => label_from_key((string) $r['type']) . ' · Campus closed', 'category' => 'holiday', 'url' => '/attendance?tab=holidays'];
+            $items[] = ['date' => $r['holiday_date'], 'title' => $r['title'], 'subtitle' => label_from_key((string) $r['type']) . ' · Campus closed', 'category' => 'holiday', 'url' => can('attendance') ? '/attendance?tab=holidays' : null];
         }
     }
     return dash_pick_upcoming($items, 6);
@@ -1045,7 +1132,7 @@ function dash_spark(string $key, array $c): ?array
             $late = (string) setting('late_counts_as_present', '1') === '1' ? 1 : 0;
             $place = implode(',', array_fill(0, count($days), '?'));
             $rows = db_all("SELECT attendance_date AS d, SUM(total_count) AS total, SUM(present_count) AS present, SUM(late_count) AS late, SUM(half_day_count) AS half
-                            FROM attendance WHERE type = 'student' AND attendance_date IN ($place) GROUP BY attendance_date", $days);
+                            FROM " . dash_sheets($days[0], end($days)) . " a WHERE type = 'student' AND attendance_date IN ($place) GROUP BY attendance_date", $days);
             $by = [];
             foreach ($rows as $r) {
                 $by[$r['d']] = (int) $r['total'] > 0 ? ((int) $r['present'] + $late * (int) $r['late'] + 0.5 * (int) $r['half']) * 100 / (int) $r['total'] : 0;
@@ -1104,13 +1191,15 @@ function dash_hero(array $c, ?int $liveSid): array
     if (can_any(['admissions', 'students'])) {
         $rings['admissions'] = dash_try('hero_admissions', function () use ($sid) {
             $admitted = $sid ? (int) db_value('SELECT COUNT(*) FROM students WHERE academic_session_id = ?', [$sid]) : 0;
-            $intake = (int) db_value("SELECT COALESCE(SUM(intake_capacity), 0) FROM programs WHERE status = 'active'");
+            // seats are planned for the institute, not per zone: no "seats filled" for one zone
+            $oneZone = zone_active_scope() !== null;
+            $intake = $oneZone ? 0 : (int) db_value("SELECT COALESCE(SUM(intake_capacity), 0) FROM programs WHERE status = 'active'");
             $pipeline = can('admissions') && $sid ? (int) db_value("SELECT COUNT(*) FROM admissions WHERE academic_session_id = ? AND stage IN ('" . implode("','", DASH_OPEN_STAGES) . "')", [$sid]) : null;
-            return ['percent' => $intake > 0 ? round($admitted * 100 / $intake, 1) : null, 'admitted' => $admitted, 'intake' => $intake, 'pipeline' => $pipeline];
+            return ['percent' => $intake > 0 ? round($admitted * 100 / $intake, 1) : null, 'admitted' => $admitted, 'intake' => $intake, 'pipeline' => $pipeline, 'one_zone' => $oneZone];
         });
     }
 
-    if (can_any(['timetable', 'academics', 'attendance'])) {
+    if (can('timetable') || (!zone_restricted() && can_any(['academics', 'attendance']))) {
         $day['classes'] = dash_try('hero_classes', function () use ($liveSid, $today, $now) {
             $holiday = db_value("SELECT title FROM holidays WHERE type <> 'exam_break' AND holiday_date <= ? AND COALESCE(end_date, holiday_date) >= ? ORDER BY holiday_date LIMIT 1", [$today, $today]);
             if ($holiday || !$liveSid) {

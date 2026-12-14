@@ -1,16 +1,17 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import clsx from 'clsx';
 import {
-  AlarmClock, ArrowRight, CalendarClock, CheckCheck, FilePlus2, Inbox, MessageCircle, Phone, PhoneCall, Sparkles, TrendingUp, UserPlus, Users,
+  AlarmClock, ArrowRight, ArrowRightLeft, CalendarClock, CheckCheck, FilePlus2, Inbox, MessageCircle, Phone, PhoneCall, Sparkles, TrendingUp, UserPlus,
 } from 'lucide-react';
 import {
-  Alert, Avatar, Badge, Button, Card, CardHeader, DescriptionList, Drawer, EmptyState, Field, Modal, PageHeader, PersonCell, Reveal, Select, Skeleton, Stagger, StatCard, StatusBadge, useToast,
+  Alert, Avatar, Badge, Button, Card, CardHeader, DescriptionList, Drawer, EmptyState, PageHeader, PersonCell, Reveal, Skeleton, Stagger, StatCard, StatusBadge,
 } from '@/components/ui';
 import { BarChart } from '@/components/charts';
 import { CrudTable } from '@/components/crud';
-import { api, ApiError } from '@/lib/api';
-import { useApi, useInvalidate, useLookup } from '@/lib/queries';
+import { ZoneBadge, ZoneHistory, ZoneViewNotice, rowZone, useZoneActions, zoneRenderers } from '@/components/zones';
+import type { ApiError } from '@/lib/api';
+import { useApi } from '@/lib/queries';
 import { useAuth } from '@/lib/auth';
 import { formatDate, formatDateTime, formatNumber, formatPercent, formatPhone, telHref, timeAgo, whatsappHref } from '@/lib/format';
 import type { Row } from '@/lib/types';
@@ -39,9 +40,22 @@ export default function EnquiriesPage() {
   const k = data?.kpis;
   const [drawer, setDrawer] = useState<number | null>(null);
   const [followup, setFollowup] = useState<FollowupTarget | null>(null);
-  const [assign, setAssign] = useState<{ ids: number[]; clear?: () => void; current?: string } | null>(null);
+  const zone = useZoneActions('enquiries');
   const canConvert = can('admissions', 'create');
   const navKey = useExternalNavKey();
+  // ?view=12 opens the enquiry (links from the zone history)
+  const [params, setParams] = useSearchParams();
+  const viewParam = Number(params.get('view')) || null;
+  useEffect(() => {
+    if (viewParam) setDrawer(viewParam);
+  }, [viewParam]);
+  const closeDrawer = () => {
+    setDrawer(null);
+    if (!viewParam) return;
+    const next = new URLSearchParams(params);
+    next.delete('view');
+    setParams(next, { replace: true });
+  };
   const convert = (r: Row) => (r.admission_id ? navigate(`/admissions/${r.admission_id}`) : navigate(`/admissions/new?enquiry=${r.id}`));
 
   return (
@@ -56,6 +70,7 @@ export default function EnquiriesPage() {
           </Button>
         }
       />
+      <ZoneViewNotice />
       <Stagger className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6" step={50}>
         {[
           <StatCard key="total" label="Total Enquiries" icon={MessageCircle} tone="blue" loading={isLoading} value={k?.total ?? 0}
@@ -78,6 +93,7 @@ export default function EnquiriesPage() {
         emptyText="Enquiries from the website form, walk-ins and calls appear here. Add one to start following up."
         onView={(r) => setDrawer(Number(r.id))}
         renderers={{
+          ...zoneRenderers,
           name: (r) => (
             <button type="button" onClick={() => setDrawer(Number(r.id))} className="block min-w-[10rem] whitespace-nowrap rounded-lg text-left transition hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40" aria-label={`Open enquiry from ${String(r.name)}`}>
               <PersonCell name={String(r.name)} sub={<span className="whitespace-nowrap tabular-nums">{formatPhone(r.phone)}</span>} />
@@ -111,13 +127,13 @@ export default function EnquiriesPage() {
         }}
         rowMenu={(r) => [
           can('enquiries', 'edit') && r.status !== 'converted' && { label: 'Log follow-up', icon: PhoneCall, onClick: () => setFollowup({ kind: 'enquiry', id: Number(r.id), name: String(r.name), sub: formatPhone(r.phone) }) },
-          can('enquiries', 'edit') && { label: 'Assign counsellor', icon: UserPlus, onClick: () => setAssign({ ids: [Number(r.id)], current: r.assigned_to ? String(r.assigned_to) : '' }) },
+          ...zone.rowItems(r),
           r.admission_id ? { label: `View application ${r.application_no ?? ''}`, icon: FilePlus2, to: `/admissions/${r.admission_id}` } : canConvert && { label: 'Convert to application', icon: FilePlus2, onClick: () => convert(r) },
-          { divider: true, label: 'd' },
+          { divider: true, label: '' },
           { label: 'Call', icon: Phone, href: telHref(r.phone) },
           { label: 'WhatsApp', icon: MessageCircle, href: whatsappHref(r.phone), target: '_blank' },
         ]}
-        bulkActions={can('enquiries', 'edit') ? [{ label: 'Assign counsellor', icon: Users, onClick: (ids, clear) => setAssign({ ids, clear }) }] : []}
+        bulkActions={zone.bulkActions}
       />
 
       <Reveal className="mt-6">
@@ -136,54 +152,14 @@ export default function EnquiriesPage() {
         </Card>
       </Reveal>
 
-      <EnquiryDrawer id={drawer} onClose={() => setDrawer(null)} onConvert={convert} onAssign={(ids, current) => setAssign({ ids, current })} />
+      <EnquiryDrawer id={drawer} onClose={closeDrawer} onConvert={convert} onGive={zone.canGive ? (r) => zone.give([zone.toTarget(r)]) : undefined} onMove={zone.canMove ? (r) => zone.move([zone.toTarget(r)]) : undefined} />
       <FollowupModal open={!!followup} target={followup} onClose={() => setFollowup(null)} showStatus />
-      <AssignModal target={assign} onClose={() => setAssign(null)} />
+      {zone.dialogs}
     </>
   );
 }
 
-function AssignModal({ target, onClose }: { target: { ids: number[]; clear?: () => void; current?: string } | null; onClose: () => void }) {
-  const toast = useToast();
-  const invalidate = useInvalidate();
-  const { data: users = [] } = useLookup('users');
-  const [value, setValue] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  const current = value ?? target?.current ?? '';
-  const close = () => {
-    setValue(null);
-    setError('');
-    onClose();
-  };
-  const save = async () => {
-    if (!target) return;
-    setSaving(true);
-    setError('');
-    try {
-      const res = target.ids.length === 1 ? await api.post(`enquiries/${target.ids[0]}/assign`, { assigned_to: current || null }) : await api.post('crud/enquiries/bulk', { action: 'assign', ids: target.ids, value: current || 0 });
-      toast.success(res.message);
-      target.clear?.();
-      void invalidate('crud', 'enq-summary', 'enq-detail');
-      close();
-    } catch (e) {
-      setError((e as ApiError).message);
-    } finally {
-      setSaving(false);
-    }
-  };
-  return (
-    <Modal open={!!target} onClose={close} static={saving} size="sm" title="Assign counsellor"
-      description={target ? `${target.ids.length} enquir${target.ids.length === 1 ? 'y' : 'ies'} selected. The counsellor is notified.` : undefined}
-      footer={<><Button variant="secondary" onClick={close} disabled={saving}>Cancel</Button><Button onClick={save} loading={saving}>Assign</Button></>}>
-      <Field label="Counsellor" error={error} htmlFor="assign-user">
-        <Select id="assign-user" value={current} onChange={(e) => setValue(e.target.value)} options={users} placeholder="Unassigned" invalid={!!error} />
-      </Field>
-    </Modal>
-  );
-}
-
-function EnquiryDrawer({ id, onClose, onConvert, onAssign }: { id: number | null; onClose: () => void; onConvert: (r: Row) => void; onAssign: (ids: number[], current: string) => void }) {
+function EnquiryDrawer({ id, onClose, onConvert, onGive, onMove }: { id: number | null; onClose: () => void; onConvert: (r: Row) => void; onGive?: (r: Row) => void; onMove?: (r: Row) => void }) {
   const { can } = useAuth();
   const { data, isLoading, error } = useApi<EnquiryDetail>(['enq-detail', id], `enquiries/${id}/followups`, undefined, { enabled: !!id });
   const e = data?.enquiry;
@@ -192,7 +168,8 @@ function EnquiryDrawer({ id, onClose, onConvert, onAssign }: { id: number | null
     <Drawer open={!!id} onClose={onClose} title={e ? String(e.name) : 'Enquiry'} description={e ? `Enquiry #${e.id} · received ${formatDateTime(e.created_at)}` : undefined}
       footer={e && (
         <>
-          {can('enquiries', 'edit') && <Button variant="secondary" icon={UserPlus} onClick={() => onAssign([Number(e.id)], e.assigned_to ? String(e.assigned_to) : '')}>Assign</Button>}
+          {onMove && <Button variant="ghost" icon={ArrowRightLeft} onClick={() => onMove(e)}>Move</Button>}
+          {onGive && <Button variant="secondary" icon={UserPlus} onClick={() => onGive(e)}>Give to…</Button>}
           {data?.application ? (
             <Button icon={ArrowRight} to={`/admissions/${data.application.id}`}>View application</Button>
           ) : (
@@ -210,6 +187,7 @@ function EnquiryDrawer({ id, onClose, onConvert, onAssign }: { id: number | null
             <StatusBadge status={String(e.status)} label={ENQUIRY_STATUSES[String(e.status)]} colors={STATUS_COLORS} />
             <Badge color={PRIORITY_COLORS[String(e.priority)] ?? 'slate'}>{String(e.priority)} priority</Badge>
             <span className="badge badge-slate">{sourceLabel(String(e.source))}</span>
+            {rowZone(e) !== undefined && <ZoneBadge id={rowZone(e)} />}
             {data?.application && <StageBadge stage={data.application.stage} />}
           </div>
           <DescriptionList
@@ -218,6 +196,7 @@ function EnquiryDrawer({ id, onClose, onConvert, onAssign }: { id: number | null
               { label: 'Email', value: e.email ? <a className="link" href={`mailto:${e.email}`}>{String(e.email)}</a> : null },
               { label: 'Program interest', value: String(e.program_name ?? e.program_interest ?? '') || null },
               { label: 'City', value: (e.city as string) || null },
+              { label: 'Home state', value: (e.state as string) || null },
               { label: 'Assigned to', value: (e.assignee_name as string) || 'Unassigned' },
               { label: 'Next follow-up', value: e.follow_up_date ? <span className="inline-flex items-center gap-2">{formatDate(e.follow_up_date)} {open && <DueChip date={String(e.follow_up_date)} />}</span> : null },
               { label: 'Message', value: (e.message as string) || null, full: true },
@@ -257,6 +236,12 @@ function EnquiryDrawer({ id, onClose, onConvert, onAssign }: { id: number | null
               </ol>
             )}
           </div>
+          {onMove && (
+            <div>
+              <h3 className="mb-3 text-sm font-semibold text-slate-800 dark:text-slate-100">Moves between zones</h3>
+              <ZoneHistory table="enquiries" id={Number(e.id)} />
+            </div>
+          )}
         </div>
       )}
     </Drawer>

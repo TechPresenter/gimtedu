@@ -12,6 +12,9 @@
 >   page is linked there (policies after the Disclaimer only on /policies) — add new pages to one of the menus.
 > - **ProgramExplorer** options added: `bar` (one filter row with a live count), `pageSize` ("Show all" button after n cards)
 >   and the `tools` slot. **EnquiryForm** / `enquiry_form()`: `showLabels` shows field labels in compact forms.
+> - **Home state on every lead form**: PHP `home_state_field(['col','label','placeholder'])` + `site_states()` (`includes/components.php`), islands
+>   `HOME_STATES` / `OUTSIDE_INDIA` (`frontend/site/forms/address.ts`); the state decides the zone and the counsellor (CLAUDE.md, Zones).
+> - **Open offices**: `zones_open_offices()` in `includes/partials/zones.php` (full address, label "Open", Directions link); all others stay "Proposed".
 > - **Zone map** (`zones_map()` in `includes/partials/zones.php`; homepage section `zones` and `/office-network`): state
 >   outlines in `assets/images/india-states.svg`, city points in `india_map.php`, arrow lines from 1280 px. Bright zone
 >   colours (`--zf`), strong ones for pins and lines (`--zc`). `assets/js/zones.js` plays the entrance once, then a light runs

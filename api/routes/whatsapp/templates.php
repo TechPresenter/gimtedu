@@ -246,6 +246,7 @@ route('DELETE', '/whatsapp/templates/{id:\d+}', function (array $p) use ($waTplF
 route('POST', '/whatsapp/templates/{id:\d+}/test', function (array $p) use ($waTplFind) {
     api_require('whatsapp_templates', 'view');
     api_require('whatsapp', 'create');
+    wa_zone_head_office_only('send test messages');
     $t = $waTplFind($p);
     $in = api_validate(['phone' => 'required|max:20'], null, ['phone' => 'WhatsApp number']);
     if (!rate_limit('wa-tpl-test:' . user_id(), 20, 600)) {

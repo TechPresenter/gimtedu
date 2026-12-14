@@ -150,7 +150,7 @@ Print pages use website CSS: run `bash tools/build-css.sh` after adding new clas
 Full reference: `docs/WEBSITE.md`; live examples of every island/effect/helper: `/site-kit.php` (dev only — copy from it).
 - **Design v3.1 is current** — read `docs/UI-UX-GUIDE.md` first (calmer v3: ink bands, Nunito Sans headings, no glass, blobs or
   gradient text; CSS layer `assets/css/src/refine*.css`). Header = blue top bar + main bar + icon bar (CMS menu `header_quick`);
-  footer = teal with six accent colours and a link to every public page, policies only up to the Disclaimer; home hero = colourful slider with the person photo at the far right, edited in CMS › Home Page Sections (owner decisions, 2026-12-13/14). Older v3 notes follow:
+  "Our Zones" is a main menu item before About; footer = teal with six accent colours and a link to every public page, policies only up to the Disclaimer; home hero = colourful slider with the person photo at the far right, edited in CMS › Home Page Sections (owner decisions, 2026-12-13/14). Older v3 notes follow:
 - **Design v3** (`docs/WEBSITE.md` §0, owner of the direction: `docs/DESIGN.md`): navy `#0B2A5B` (`brand-900`, `navy`) +
   orange-red (`accent-500` `#F05A28` decorative/large text, `accent-600` `#D03E16` filled buttons, `flame-text` `#C93C14`
   small text on white) + white + warm greys (`warm` `#F5F2EE` sections, `warm-2` `#EDE8E2` cards), body text `#4A5568`;
@@ -231,6 +231,26 @@ Every button works against the real backend (no fake buttons, no placeholders, n
 search/filter/sort/export/import/print paths exercised via `tools/api.php` and screenshots; validation errors shown
 inline; permissions enforced server-side; activity logged; empty/loading/error states; desktop + mobile + dark mode
 look right; zero console errors; `php -l` clean; type-check clean for your files.
+
+## Zones (staff logins, leads and data by zone)
+Read the header of `app/zones.php` first. Level of a login: `all` (Head Office), `zone` (Zonal Head: every record of the own
+zones), `own` (Counsellor: only records given to this person); `users.zone_access` + `roles.zone_level` + `user_zones`.
+- **Enforced in one place**: `db_query()` rewrites every statement of a signed-in staff request, so lists, records, search,
+  reports, exports, prints and writes are limited without filters of your own; a record of another zone is a 404. Never use
+  raw PDO for leads / applications / students, and give every new table with personal data a line in `zone_table_rule()`.
+- **Whole-institute queries** (duplicate checks, next numbers, capacity): `zone_unscoped(fn () => ...)`; never show what was
+  found, use `zone_hidden_text()`. Cache keys of figures must contain the scope (`zone_active_scope()`).
+- **New lead** = insert, `zone_route('enquiries'|'admissions', $id)` (state -> zone -> next counsellor), then one
+  `notify('perm:enquiries', ..., record: ['enquiries', $id])`. Every `perm:` notification about one record passes `record`.
+  Every public lead form has the Home state field (`home_state_field()` in PHP, `HOME_STATES` in `frontend/site/forms/address.ts`).
+- Give / move: `zone_assign()`, `zone_transfer()` (Head Office only, with history) in `app/services/zones.php`; people:
+  `zone_assignees()` / `zone_assignee_error()`. Zone logins never get more than `zone_module_limits()` (fees: view only).
+- Admin: `useZone()` (`lib/auth.tsx`), shared parts in `components/zones`, page `/zones`.
+- Tests: `GIMT_DB_NAME=gimt_wa php tools/zone-tests.php` (rewriting) and `php tools/zone-sweep.php` (opens every GET address as a
+  zone login and looks for data of other zones; demo logins from `database/seed/99_zones_demo.php`). Run both after changes.
+  `php tools/zone-journey.php` = website lead to counsellor, application, student, fee, move, import, documents, chats; it writes,
+  so only on a throw-away copy of the demo database whose name contains "e2e", with its own server (see the file header).
+- **A POST that picks its own rows** ("all overdue", "whole program") adds `zone_viewed()`: the zone chosen by Head Office limits GET only.
 
 ## Visitor counter (footer)
 `app/services/visitors.php` + `api/routes/visit.php` (`POST /api/visit` beacon from `assets/js/visit.js`, same-origin

@@ -127,7 +127,7 @@ function students_max_suffix(string $column, string $prefix): int
 {
     $col = db_quote_ident($column);
     $len = mb_strlen($prefix) + 1;
-    return (int) db_value("SELECT MAX(CAST(SUBSTRING($col, $len) AS UNSIGNED)) FROM students WHERE $col LIKE ? AND SUBSTRING($col, $len) REGEXP '^[0-9]+$'", [students_like_prefix($prefix)]);
+    return (int) zone_unscoped(fn () => db_value("SELECT MAX(CAST(SUBSTRING($col, $len) AS UNSIGNED)) FROM students WHERE $col LIKE ? AND SUBSTRING($col, $len) REGEXP '^[0-9]+$'", [students_like_prefix($prefix)]));
 }
 
 function students_like_prefix(string $prefix): string
@@ -183,7 +183,7 @@ function students_generate_number(string $column, int $programId, int $year): st
     }
     for ($i = 0; $i < 50; $i++) {
         $candidate = next_number($seq, $prefix . '{n:' . $pad . '}' . $suffix);
-        if (!(int) db_value('SELECT COUNT(*) FROM students WHERE ' . db_quote_ident($column) . ' = ?', [$candidate])) {
+        if (!(int) zone_unscoped(fn () => db_value('SELECT COUNT(*) FROM students WHERE ' . db_quote_ident($column) . ' = ?', [$candidate]))) {
             return $candidate;
         }
     }
@@ -213,11 +213,12 @@ function students_preview_numbers(int $programId, int $year): array
 
 /**
  * Find other students sharing an email / mobile / admission no / aadhaar / student id.
+ * Looks at the whole institute; students of another zone come back as one entry without name, number and id ('hidden').
  * @return array field => list of {id, name, student_uid, status}
  */
 function students_find_duplicates(array $values, ?int $excludeId = null): array
 {
-    $out = [];
+    $out = $hidden = [];
     $name = students_name_sql('s');
     $base = "SELECT s.id, $name AS name, s.student_uid, s.status FROM students s WHERE ";
     $tail = ($excludeId ? ' AND s.id <> ' . (int) $excludeId : '') . ' ORDER BY s.id LIMIT 5';
@@ -241,9 +242,13 @@ function students_find_duplicates(array $values, ?int $excludeId = null): array
         $checks['aadhaar_no'] = ["REPLACE(s.aadhaar_no, ' ', '') = ?", [students_digits($values['aadhaar_no'])]];
     }
     foreach ($checks as $field => [$where, $args]) {
-        $rows = db_all($base . $where . $tail, $args);
-        if ($rows) {
-            $out[$field] = array_map(fn ($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'student_uid' => $r['student_uid'], 'status' => $r['status']], $rows);
+        foreach (zone_unscoped(fn () => db_all($base . $where . $tail, $args)) as $r) {
+            if (zone_can_see('students', (int) $r['id'])) {
+                $out[$field][] = ['id' => (int) $r['id'], 'name' => $r['name'], 'student_uid' => $r['student_uid'], 'status' => $r['status']];
+            } elseif (empty($hidden[$field])) {
+                $hidden[$field] = true;
+                $out[$field][] = ['id' => 0, 'name' => zone_hidden_text('student record'), 'student_uid' => '', 'status' => '', 'hidden' => true];
+            }
         }
     }
     return $out;
@@ -383,7 +388,8 @@ function students_profile_row(int $id): ?array
     $row = db_row(
         "SELECT s.*, $name AS full_name, p.name AS program_full_name, p.short_name AS program_name, p.code AS program_code, p.total_semesters, p.level AS program_level,
                 d.name AS department_name, c.name AS course_name, b.name AS batch_name, b.start_year AS batch_start, b.end_year AS batch_end,
-                sc.name AS section_name, ses.name AS session_name, u.name AS created_by_name
+                sc.name AS section_name, ses.name AS session_name, u.name AS created_by_name,
+                COALESCE(z.name, 'Head Office') AS zone_name, z.color AS zone_color, cu.name AS counsellor_name
          FROM students s
          JOIN programs p ON p.id = s.program_id
          LEFT JOIN departments d ON d.id = s.department_id
@@ -392,6 +398,8 @@ function students_profile_row(int $id): ?array
          LEFT JOIN sections sc ON sc.id = s.section_id
          LEFT JOIN academic_sessions ses ON ses.id = s.academic_session_id
          LEFT JOIN users u ON u.id = s.created_by
+         LEFT JOIN zones z ON z.id = s.zone_id
+         LEFT JOIN users cu ON cu.id = s.counsellor_id
          WHERE s.id = ?",
         [$id]
     );
@@ -617,8 +625,8 @@ function students_promotion_preview(int $programId, int $semester, ?int $section
             $swhere .= ' AND sc.academic_session_id = ?';
             $sargs[] = $target['to_session_id'];
         }
-        $targetSections = db_all("SELECT sc.id, sc.name, sc.capacity, sc.academic_session_id, (SELECT COUNT(*) FROM students s WHERE s.section_id = sc.id AND s.status = 'active') AS strength
-                                  FROM sections sc WHERE $swhere ORDER BY sc.name", $sargs);
+        $targetSections = zone_unscoped(fn () => db_all("SELECT sc.id, sc.name, sc.capacity, sc.academic_session_id, (SELECT COUNT(*) FROM students s WHERE s.section_id = sc.id AND s.status = 'active') AS strength
+                                  FROM sections sc WHERE $swhere ORDER BY sc.name", $sargs));
     }
     return [
         'program' => ['id' => (int) $program['id'], 'name' => $program['name'], 'short_name' => $program['short_name'], 'total_semesters' => (int) $program['total_semesters']],

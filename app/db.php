@@ -51,6 +51,9 @@ function db(): PDO
 
 function db_query(string $sql, array $params = []): PDOStatement
 {
+    if (!empty($GLOBALS['__zone_on'])) {
+        $sql = zone_scope_sql($sql); // signed-in staff: only the rows of the own zones (app/zones.php)
+    }
     $stmt = db()->prepare($sql);
     foreach ($params as $key => $value) {
         $param = is_int($key) ? $key + 1 : (str_starts_with((string) $key, ':') ? $key : ':' . $key);
@@ -116,6 +119,9 @@ function db_quote_ident(string $name): string
 
 function db_insert(string $table, array $data): int
 {
+    if (array_key_exists($table, ZONE_ROOTS)) {
+        $data = zone_stamp($table, $data); // zone of a new lead / application / student
+    }
     $cols = array_keys($data);
     $sql = 'INSERT INTO ' . db_quote_ident($table) . ' (' . implode(', ', array_map('db_quote_ident', $cols)) . ') VALUES (' . implode(', ', array_map(fn ($c) => ':' . $c, $cols)) . ')';
     db_query($sql, $data);

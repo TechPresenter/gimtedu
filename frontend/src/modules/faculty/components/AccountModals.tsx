@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check, Copy, KeyRound, MailCheck, MailWarning, UserPlus } from 'lucide-react';
 import { Alert, Button, Field, Input, Modal, Select, useToast } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
-import { useLookup } from '@/lib/queries';
+import { useApi } from '@/lib/queries';
 import type { EmployeeType, NewAccount } from '../hr';
 
 function CopyField({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
@@ -58,6 +58,7 @@ export function CredentialsModal({ account, name, onClose }: { account: NewAccou
           )}
           <CopyField label="Username" value={account.username} />
           <CopyField label="Temporary password" value={account.password} mono />
+          {account.works_for && <p className="text-sm text-slate-600 dark:text-slate-300">Works for: <strong className="font-semibold text-slate-900 dark:text-white">{account.works_for}</strong></p>}
           <p className="text-xs text-slate-500 dark:text-slate-400">The password is shown only once. The employee must set a new password at the first sign-in.</p>
         </div>
       )}
@@ -65,14 +66,22 @@ export function CredentialsModal({ account, name, onClose }: { account: NewAccou
   );
 }
 
-/** Create a login for an existing employee (profile action). */
-export function CreateAccountModal({ open, onClose, type, id, name, email, onCreated }: {
+interface LoginRole {
+  id: number;
+  name: string;
+  zone_level: 'zone' | 'own' | null;
+  is_default: boolean;
+}
+
+/** Create a login for an existing employee (profile action). `zone` = posting zone of a staff member, null = Head Office. */
+export function CreateAccountModal({ open, onClose, type, id, name, email, zone = null, onCreated }: {
   open: boolean;
   onClose: () => void;
   type: EmployeeType;
   id: number;
   name: string;
   email: string | null;
+  zone?: string | null;
   onCreated: (a: NewAccount) => void;
 }) {
   const toast = useToast();
@@ -81,7 +90,7 @@ export function CreateAccountModal({ open, onClose, type, id, name, email, onCre
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const { data: roles = [] } = useLookup('roles', {}, open && type === 'staff');
+  const { data: roles = [] } = useApi<LoginRole[]>(['staff-login-roles'], 'staff/login-roles', undefined, { enabled: open && type === 'staff', staleTime: 60_000 });
   useEffect(() => {
     if (open) {
       setUsername(email ? email.split('@')[0].toLowerCase().replace(/[^a-z0-9.]/g, '') : '');
@@ -109,7 +118,11 @@ export function CreateAccountModal({ open, onClose, type, id, name, email, onCre
       setSaving(false);
     }
   };
-  const roleOptions = roles.filter((r) => !/super/i.test(r.label)).map((r) => ({ value: String(r.value), label: r.label }));
+  const roleOptions = roles.filter((r) => !r.is_default).map((r) => ({ value: String(r.id), label: r.name }));
+  const role = roles.find((r) => String(r.id) === roleId);
+  // the same rule as hr_login_zone() on the server
+  const worksFor = !zone ? 'Head Office (all zones)' : `${role?.zone_level === 'zone' ? 'Whole zone' : 'Only own leads'}: ${zone}`;
+  const needsZone = !!role?.zone_level && !zone;
   return (
     <Modal
       open={open}
@@ -123,7 +136,7 @@ export function CreateAccountModal({ open, onClose, type, id, name, email, onCre
           <Button variant="secondary" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
-          <Button icon={UserPlus} loading={saving} onClick={submit} disabled={!email}>
+          <Button icon={UserPlus} loading={saving} onClick={submit} disabled={!email || needsZone}>
             Create account
           </Button>
         </>
@@ -131,14 +144,35 @@ export function CreateAccountModal({ open, onClose, type, id, name, email, onCre
     >
       <div className="space-y-4">
         {!email && <Alert variant="warning">Add an email address to this profile before creating a login.</Alert>}
-        {formError && <Alert variant="error">{errors.email ?? formError}</Alert>}
+        {formError && !errors.role_id && <Alert variant="error">{errors.email ?? formError}</Alert>}
         <Field label="Username" htmlFor="acc-username" error={errors.username} hint="Letters, numbers, dots, dashes and underscores. Leave blank to auto-generate.">
           <Input id="acc-username" value={username} onChange={(e) => setUsername(e.target.value)} invalid={!!errors.username} autoComplete="off" />
         </Field>
         {type === 'staff' ? (
-          <Field label="Role" htmlFor="acc-role" error={errors.role_id} hint="Defaults to the Staff role.">
-            <Select id="acc-role" value={roleId} onChange={(e) => setRoleId(e.target.value)} options={roleOptions} placeholder="Staff (default)" invalid={!!errors.role_id} />
-          </Field>
+          <>
+            <Field label="Role" htmlFor="acc-role" error={errors.role_id} hint="You can give only roles whose permissions you hold yourself.">
+              <Select
+                id="acc-role"
+                value={roleId}
+                onChange={(e) => {
+                  setRoleId(e.target.value);
+                  setErrors((s) => ({ ...s, role_id: '' }));
+                  setFormError(null);
+                }}
+                options={roleOptions}
+                placeholder="Staff (default)"
+                invalid={!!errors.role_id}
+              />
+            </Field>
+            {needsZone ? (
+              <Alert variant="warning">The role {role?.name} works in a zone only. Set the posting zone in the profile first.</Alert>
+            ) : (
+              <p className="text-sm text-slate-600 dark:text-slate-300">
+                Works for: <strong className="font-semibold text-slate-900 dark:text-white">{worksFor}</strong>
+                <span className="block text-xs text-slate-500 dark:text-slate-400">Comes from the posting zone and the role. It can be changed later in System › Users.</span>
+              </p>
+            )}
+          </>
         ) : (
           <p className="text-sm text-slate-600 dark:text-slate-300">
             Role: <span className="badge badge-navy">Faculty</span>

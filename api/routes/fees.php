@@ -234,7 +234,9 @@ route('POST', '/fees/invoices/late-fee', function () {
     $in = api_input();
     if (!empty($in['all_overdue'])) {
         fees_sync_overdue();
-        $ids = db_column('SELECT t.id FROM student_fees t WHERE ' . fees_overdue_sql('t') . ' AND (t.academic_session_id = ? OR ? IS NULL)', [current_session_id(), current_session_id()]);
+        $zone = fees_zone_view();
+        $ids = db_column('SELECT t.id FROM student_fees t WHERE ' . fees_overdue_sql('t') . ' AND (t.academic_session_id = ? OR ? IS NULL)'
+            . ($zone ? ' AND t.student_id IN (SELECT s.id FROM students s WHERE s.zone_id = ?)' : ''), array_merge([current_session_id(), current_session_id()], $zone ? [$zone] : []));
     } else {
         $ids = fees_api_int_list($in['ids'] ?? []);
     }

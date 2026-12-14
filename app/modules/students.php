@@ -8,6 +8,7 @@
  *   allow_duplicate_mobile: 1   accept a mobile number already used by another student (siblings)
  */
 require_once APP_ROOT . '/app/services/students.php';
+require_once APP_ROOT . '/app/services/zones.php';
 
 $GLOBALS['__students_parents'] = null;
 $GLOBALS['__students_deleted_docs'] = [];
@@ -22,13 +23,14 @@ return [
     'select' => "t.*, TRIM(CONCAT_WS(' ', t.first_name, t.middle_name, t.last_name)) AS full_name, p.short_name AS program_name, p.name AS program_full_name, p.total_semesters,
                  d.name AS department_name, sc.name AS section_name, b.name AS batch_name, ses.name AS session_name, c.name AS course_name,
                  CONCAT('Sem ', t.current_semester) AS semester_label, CONCAT(b.start_year, '–', RIGHT(b.end_year, 2)) AS batch_label,
-                 SUBSTRING_INDEX(c.name, ' - ', -1) AS course_short",
+                 SUBSTRING_INDEX(c.name, ' - ', -1) AS course_short, cu.name AS counsellor_name, " . zone_crud_select(),
     'joins' => 'JOIN programs p ON p.id = t.program_id
                 LEFT JOIN departments d ON d.id = t.department_id
                 LEFT JOIN sections sc ON sc.id = t.section_id
                 LEFT JOIN batches b ON b.id = t.batch_id
                 LEFT JOIN courses c ON c.id = t.course_id
-                LEFT JOIN academic_sessions ses ON ses.id = t.academic_session_id',
+                LEFT JOIN academic_sessions ses ON ses.id = t.academic_session_id
+                LEFT JOIN users cu ON cu.id = t.counsellor_id ' . zone_crud_join(),
     'search' => ['t.first_name', 't.last_name', 't.student_uid', 't.admission_no', 't.roll_no', 't.enrollment_no', 't.mobile', 't.email', "CONCAT(t.first_name, ' ', COALESCE(t.last_name, ''))"],
     'search_placeholder' => 'Search name, student ID, admission / roll no, mobile, email…',
     'order' => 't.created_at DESC, t.id DESC',
@@ -40,6 +42,7 @@ return [
         ['key' => 'semester_label', 'label' => 'Semester', 'format' => 'text', 'sortable' => 't.current_semester', 'align' => 'center'],
         ['key' => 'section_name', 'label' => 'Section', 'format' => 'text', 'sortable' => 'sc.name', 'align' => 'center'],
         ['key' => 'batch_label', 'label' => 'Batch', 'format' => 'text', 'sortable' => 'b.start_year'],
+        zone_crud_column(),
         ['key' => 'mobile', 'label' => 'Mobile', 'format' => 'phone'],
         ['key' => 'email', 'label' => 'Email', 'format' => 'email', 'hidden' => true],
         ['key' => 'gender', 'label' => 'Gender', 'format' => 'badge', 'hidden' => true, 'sortable' => true, 'colors' => ['male' => 'blue', 'female' => 'purple', 'other' => 'slate']],
@@ -48,6 +51,8 @@ return [
         ['key' => 'session_name', 'label' => 'Admission Session', 'format' => 'text', 'hidden' => true, 'sortable' => 'ses.name'],
         ['key' => 'admission_date', 'label' => 'Admitted On', 'format' => 'date', 'hidden' => true, 'sortable' => true],
         ['key' => 'father_name', 'label' => 'Father', 'format' => 'text', 'hidden' => true],
+        ['key' => 'state', 'label' => 'State', 'format' => 'text', 'hidden' => true, 'sortable' => true],
+        ['key' => 'counsellor_name', 'label' => 'Counsellor', 'format' => 'text', 'hidden' => true, 'sortable' => 'cu.name'],
         ['key' => 'status', 'label' => 'Status', 'format' => 'badge', 'sortable' => true, 'colors' => ['graduated' => 'blue', 'alumni' => 'navy']],
     ],
     'export_columns' => [
@@ -57,6 +62,7 @@ return [
         ['key' => 'mobile', 'label' => 'Mobile'], ['key' => 'email', 'label' => 'Email'], ['key' => 'whatsapp', 'label' => 'WhatsApp'],
         ['key' => 'father_name', 'label' => 'Father Name'], ['key' => 'mother_name', 'label' => 'Mother Name'], ['key' => 'guardian_phone', 'label' => 'Guardian Phone'],
         ['key' => 'address', 'label' => 'Address'], ['key' => 'city', 'label' => 'City'], ['key' => 'state', 'label' => 'State'], ['key' => 'pincode', 'label' => 'Pincode'],
+        ['key' => 'zone_name', 'label' => 'Zone'], ['key' => 'counsellor_name', 'label' => 'Counsellor'],
         ['key' => 'department_name', 'label' => 'Department'], ['key' => 'program_name', 'label' => 'Program'], ['key' => 'course_name', 'label' => 'Specialization'],
         ['key' => 'batch_name', 'label' => 'Batch'], ['key' => 'current_semester', 'label' => 'Semester', 'format' => 'number'], ['key' => 'section_name', 'label' => 'Section'],
         ['key' => 'session_name', 'label' => 'Admission Session'], ['key' => 'admission_date', 'label' => 'Admission Date', 'format' => 'date'], ['key' => 'status', 'label' => 'Status', 'format' => 'badge'],
@@ -68,6 +74,7 @@ return [
         ['key' => 'section_id', 'label' => 'Section', 'source' => 'sections', 'depends' => ['program_id' => 'program_id', 'semester_no' => 'semester']],
         ['key' => 'batch_id', 'label' => 'Batch', 'source' => 'batches', 'depends' => ['program_id' => 'program_id']],
         ['key' => 'status', 'label' => 'Status', 'options' => students_status_options()],
+        ...zone_crud_filters(),
         ['key' => 'gender', 'label' => 'Gender', 'options' => students_gender_options()],
         ['key' => 'category', 'label' => 'Category', 'options' => students_category_options()],
         ['key' => 'academic_session_id', 'label' => 'Admission session', 'source' => 'sessions'],
@@ -232,14 +239,14 @@ return [
                 if (strlen($digits) !== 12 || $digits[0] === '0' || $digits[0] === '1') {
                     $errors['aadhaar_no'] = 'Enter a valid 12-digit Aadhaar number.';
                 } elseif ($dup = students_find_duplicates(['aadhaar_no' => $digits], $id)['aadhaar_no'] ?? null) {
-                    $errors['aadhaar_no'] = 'This Aadhaar number is already registered to ' . $dup[0]['name'] . ' (' . $dup[0]['student_uid'] . ').';
+                    $errors['aadhaar_no'] = !empty($dup[0]['hidden']) ? $dup[0]['name'] : 'This Aadhaar number is already registered to ' . $dup[0]['name'] . ' (' . $dup[0]['student_uid'] . ').';
                 }
             }
             if (!empty($data['mobile']) && strlen(students_mobile_key($data['mobile'])) < 10) {
                 $errors['mobile'] = 'Enter a valid 10-digit mobile number.';
             } elseif (!empty($data['mobile']) && empty($input['allow_duplicate_mobile']) && (!$old || students_mobile_key($old['mobile']) !== students_mobile_key($data['mobile']))) {
                 if ($dup = students_find_duplicates(['mobile' => $data['mobile']], $id)['mobile'] ?? null) {
-                    $errors['mobile'] = 'This mobile number is already used by ' . $dup[0]['name'] . ' (' . $dup[0]['student_uid'] . '). Confirm it is shared (e.g. siblings) to continue.';
+                    $errors['mobile'] = !empty($dup[0]['hidden']) ? $dup[0]['name'] : 'This mobile number is already used by ' . $dup[0]['name'] . ' (' . $dup[0]['student_uid'] . '). Confirm it is shared (e.g. siblings) to continue.';
                 }
             }
             if (!empty($data['whatsapp']) && strlen(students_mobile_key($data['whatsapp'])) < 10) {
@@ -365,7 +372,7 @@ return [
             }
             if ($old === null) {
                 $s = db_row("SELECT s.first_name, s.last_name, s.student_uid, p.short_name FROM students s JOIN programs p ON p.id = s.program_id WHERE s.id = ?", [$id]);
-                notify('perm:fees', 'admission', 'New student enrolled', trim($s['first_name'] . ' ' . $s['last_name']) . ' (' . $s['student_uid'] . ') joined ' . $s['short_name'] . '. Assign the fee structure.', 'students/' . $id, 'user-plus');
+                notify('perm:fees', 'admission', 'New student enrolled', trim($s['first_name'] . ' ' . $s['last_name']) . ' (' . $s['student_uid'] . ') joined ' . $s['short_name'] . '. Assign the fee structure.', 'students/' . $id, 'user-plus', ['students', $id]);
             } elseif (isset($data['status']) && $old['status'] !== $data['status']) {
                 log_activity('status', 'students', $id, 'Changed status of ' . trim($old['first_name'] . ' ' . $old['last_name']) . ' (' . $old['student_uid'] . ') from ' . $old['status'] . ' to ' . $data['status']
                     . (!empty($data['status_reason']) ? ' — ' . $data['status_reason'] : ''));

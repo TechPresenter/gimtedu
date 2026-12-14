@@ -33,7 +33,7 @@ export function TeamDrawer({ open, onClose, isManager }: { open: boolean; onClos
                   <Avatar name={a.name} src={a.avatar} size="sm" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">{a.name}{a.is_me && <span className="ml-1 text-xs font-normal text-slate-400">(you)</span>}</p>
-                    <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">{a.designation || a.email}</p>
+                    <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">{a.designation || a.email}{a.level && a.level !== 'all' && a.zone_names ? ` · ${a.zone_names}` : ''}</p>
                   </div>
                 </div>
                 <dl className="mt-3 grid grid-cols-3 gap-2 text-center">

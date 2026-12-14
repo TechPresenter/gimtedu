@@ -6,7 +6,8 @@
  * Loaded by app/services/whatsapp.php (core). Only function definitions here: no queries at include time.
  *
  * RBAC (module `whatsapp`):
- *   view   — open the inbox; counsellors see conversations assigned to them + unassigned ones, managers see all
+ *   view   — open the inbox; counsellors see conversations assigned to them + unassigned ones, managers see all.
+ *            Zone logins: every chat of the contacts they may see (app/zones.php limits the SQL), nobody else's
  *   create — send messages / templates, retry failed sends, add notes, claim an unassigned conversation
  *   edit   — assign / unassign, change status, tags, bot hand-over
  *   delete — delete other people's notes
@@ -26,7 +27,7 @@ function wa_inbox_is_manager(): bool
 /** Visibility clause for wa_conversations aliased $a. */
 function wa_inbox_scope(string $a = 'c'): array
 {
-    if (wa_inbox_is_manager()) {
+    if (wa_inbox_is_manager() || zone_restricted()) {
         return ['1=1', []];
     }
     return ["($a.assigned_to = ? OR $a.assigned_to IS NULL)", [(int) user_id()]];
@@ -36,6 +37,9 @@ function wa_inbox_visible(array $conv): bool
 {
     if (wa_inbox_is_manager()) {
         return true;
+    }
+    if (zone_restricted()) {
+        return zone_can_see('wa_contacts', (int) $conv['contact_id']);
     }
     return empty($conv['assigned_to']) || (int) $conv['assigned_to'] === (int) user_id();
 }
@@ -120,7 +124,7 @@ function wa_inbox_list(array $opts): array
         "SELECT c.id, c.contact_id, c.status, c.assigned_to, c.unread_count, c.last_message_at, c.last_message_preview,
                 c.last_message_direction, c.bot_active, c.created_at, $sortExpr AS sort_at, ($inbound) AS window_from,
                 k.name, k.phone, k.country_code, k.national_number, k.contact_type, k.opt_in, k.status AS contact_status,
-                k.program_name, u.name AS assigned_name, u.avatar AS assigned_avatar,
+                k.program_name, k.zone_id, u.name AS assigned_name, u.avatar AS assigned_avatar,
                 (SELECT m.status FROM wa_messages m WHERE m.conversation_id = c.id ORDER BY m.id DESC LIMIT 1) AS last_status,
                 (SELECT m.type FROM wa_messages m WHERE m.conversation_id = c.id ORDER BY m.id DESC LIMIT 1) AS last_type
            FROM wa_conversations c
@@ -166,6 +170,7 @@ function wa_inbox_row(array $r, array $tags = []): array
         'phone_masked'           => $masked,
         'contact_type'           => $r['contact_type'],
         'program_name'           => $r['program_name'] ?? null,
+        'zone'                   => wa_zone_ref($r['zone_id'] ?? null),
         'opt_in'                 => (bool) $r['opt_in'],
         'blocked'                => ($r['contact_status'] ?? 'active') === 'blocked',
         'status'                 => $r['status'],
@@ -269,7 +274,7 @@ function wa_inbox_summary(int $id): ?array
     $inbound = wa_inbox_inbound_sql();
     $r = db_row(
         "SELECT c.*, ($inbound) AS window_from, k.name, k.phone, k.country_code, k.national_number, k.contact_type,
-                k.opt_in, k.status AS contact_status, k.program_name, u.name AS assigned_name, u.avatar AS assigned_avatar,
+                k.opt_in, k.status AS contact_status, k.program_name, k.zone_id, u.name AS assigned_name, u.avatar AS assigned_avatar,
                 (SELECT m.status FROM wa_messages m WHERE m.conversation_id = c.id ORDER BY m.id DESC LIMIT 1) AS last_status,
                 (SELECT m.type FROM wa_messages m WHERE m.conversation_id = c.id ORDER BY m.id DESC LIMIT 1) AS last_type,
                 rb.name AS resolved_by_name
@@ -404,6 +409,7 @@ function wa_inbox_profile(int $contactId): array
         'counsellor_name'  => $k['counsellor_name'],
         'city'             => $k['city'],
         'state'            => $k['state'],
+        'zone'             => wa_zone_ref($k['zone_id'] ?? null),
         'language'         => $k['language'],
         'opt_in'           => (bool) $k['opt_in'],
         'opt_in_at'        => $k['opt_in_at'],
@@ -445,6 +451,8 @@ function wa_inbox_permissions(?array $conv = null): array
         'delete'  => can('whatsapp', 'delete'),
         'manage'  => wa_inbox_is_manager(),
         'claim'   => can('whatsapp', 'create') && $conv !== null && empty($conv['assigned_to']),
+        // a counsellor of a zone answers his own chats; the zonal head and the Head Office give chats to people
+        'assign'  => can('whatsapp', 'edit') && zone_login((int) user_id())['level'] !== 'own',
         'templates' => can('whatsapp', 'create'),
         // "Create admission enquiry" in the contact panel (POST whatsapp/contacts/{id}/enquiry)
         'create_enquiry' => can('whatsapp_contacts', 'edit') && can('enquiries', 'create'),
@@ -952,10 +960,10 @@ function wa_inbox_agent_ids(): array
     ));
 }
 
-/** Agents with workload stats. */
+/** Agents with workload stats. Zone logins get only the people of their zones. */
 function wa_inbox_agents(bool $withStats = true): array
 {
-    $ids = wa_inbox_agent_ids();
+    $ids = wa_zone_staff(wa_inbox_agent_ids());
     if (!$ids) {
         return [];
     }
@@ -1010,6 +1018,7 @@ function wa_inbox_agents(bool $withStats = true): array
             'designation'             => $u['designation'],
             'avatar'                  => $u['avatar'] ?: null,
             'is_me'                   => (int) $u['id'] === (int) user_id(),
+        ] + wa_zone_person_info((int) $u['id']) + [
             'open_assigned'           => $s['open_assigned'] ?? 0,
             'pending'                 => $s['pending'] ?? 0,
             'unread'                  => $s['unread'] ?? 0,
@@ -1024,7 +1033,8 @@ function wa_inbox_agents(bool $withStats = true): array
 
 /**
  * Assign (or unassign with null). Returns the updated summary, or null when $claimOnly and someone else claimed the
- * conversation first (the update is guarded on assigned_to IS NULL).
+ * conversation first (the update is guarded on assigned_to IS NULL). A lead without a person goes to the counsellor who
+ * gets the chat, and a contact of the Head Office list into his zone (else he could not see the chat). Rights: wa_chat_error().
  */
 function wa_inbox_assign(array $conv, ?int $userId, bool $claimOnly = false): ?array
 {
@@ -1041,6 +1051,10 @@ function wa_inbox_assign(array $conv, ?int $userId, bool $claimOnly = false): ?a
     } else {
         db_update('wa_conversations', ['assigned_to' => $userId], 'id = ?', [$convId]);
     }
+    if ($userId && wa_zone_user($userId) && ($c = wa_contact($contactId))
+        && (empty($c['zone_id']) || (empty($c['counsellor_id']) && zone_login($userId)['level'] === 'own' && !(wa_zone_record($c)['person'] ?? null)))) {
+        wa_lead_give($contactId, $userId);
+    }
     $who = $conv['name'] ?: wa_inbox_phone_display($conv['phone'] ?? '');
     if ($userId) {
         $agentName = db_value('SELECT name FROM users WHERE id = ?', [$userId]) ?: 'agent';
@@ -1055,7 +1069,7 @@ function wa_inbox_assign(array $conv, ?int $userId, bool $claimOnly = false): ?a
         wa_agent_log('unassign', $convId, $contactId, 'Unassigned');
         log_activity('unassign', 'whatsapp', $convId, "Unassigned WhatsApp conversation with $who");
     }
-    return wa_inbox_summary($convId);
+    return wa_inbox_summary($convId) ?? ['id' => $convId, 'assigned_name' => null];
 }
 
 function wa_inbox_set_status(array $conv, string $status): array
@@ -1228,12 +1242,12 @@ function wa_inbox_activity(array $conv, int $limit = 60): array
     return array_slice($items, 0, $limit);
 }
 
-/** Team-wide (managers) or own agent activity feed. $opts: user_id, action, limit, before_id. */
+/** Team-wide (managers; zonal head: contacts of the own zones) or own agent activity feed. $opts: user_id, action, limit, before_id. */
 function wa_inbox_activity_feed(array $opts = []): array
 {
     $where = ['1=1'];
     $args = [];
-    if (!wa_inbox_is_manager()) {
+    if (!wa_inbox_is_manager() && zone_login((int) user_id())['level'] !== 'zone') {
         $where[] = 'a.user_id = ?';
         $args[] = (int) user_id();
     } elseif (!empty($opts['user_id'])) {

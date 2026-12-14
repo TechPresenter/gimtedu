@@ -2122,6 +2122,7 @@ function wa_wf_ensure_contact(?array $contact, array $ctx, array $extra = []): ?
         'program_name' => $p['program_name'] ?? $p['course_name'] ?? null,
         'application_no' => $p['application_no'] ?? $p['application_number'] ?? null,
         'city' => $p['city'] ?? null,
+        'state' => $p['state'] ?? null,
         'source' => 'automation',
     ] + $extra, fn ($v) => $v !== null && $v !== '' && $v !== 0);
     try {
@@ -2462,11 +2463,19 @@ function wa_wf_exec_node(array $node, array &$ctx, array $run, array $wf, ?array
     return $base + ['status' => 'skipped', 'output' => ['summary' => 'Unknown step type — skipped']];
 }
 
-/** Assign a counsellor: specific user or round-robin over a pool (pointer kept in settings). */
+/**
+ * Assign a counsellor: specific user or round-robin over a pool (pointer kept in settings). A contact of a zone goes only to
+ * people of that zone: the next counsellor of the zone in round-robin mode, or when the chosen user does not work there. The
+ * pools hold Head Office staff and are for contacts without a zone.
+ */
 function wa_wf_exec_assign(array $node, array $contact, array $wf, bool $applyCrm): array
 {
     $d = $node['data'] ?? [];
     $mode = (string) ($d['mode'] ?? 'round_robin');
+    wa_sync_zone((int) ($contact['id'] ?? 0));
+    $fresh = fn (array $c) => array_merge($c, array_intersect_key(wa_contact((int) ($c['id'] ?? 0)) ?: [], array_flip(['zone_id', 'counsellor_id'])));
+    $contact = $fresh($contact);
+    $zone = !empty($contact['zone_id']) ? (int) $contact['zone_id'] : null;
     if (!empty($d['keep_existing']) && !empty($contact['counsellor_id'])) {
         $name = db_value('SELECT name FROM users WHERE id = ?', [(int) $contact['counsellor_id']]);
         return ['status' => 'ok', 'output' => ['summary' => 'Already assigned to ' . ($name ?: 'a counsellor') . ' — kept', 'user_id' => (int) $contact['counsellor_id']]];
@@ -2478,10 +2487,20 @@ function wa_wf_exec_assign(array $node, array $contact, array $wf, bool $applyCr
         if (!$userName) {
             return ['status' => 'failed', 'error' => 'The counsellor chosen in this step is not an active user any more.'];
         }
-    } else {
-        $pool = array_values(array_filter(array_map('intval', (array) ($d['pool'] ?? [])), fn ($id) => isset($eligible[$id])));
+        if (wa_zone_user($uid) && ($zone !== null ? !zone_covers($uid, $zone) : count(zone_login($uid)['zones']) !== 1)) {
+            $mode = 'round_robin'; // not a person of this zone (or of several zones, and the home state is not known)
+        }
+    }
+    if ($mode !== 'specific' && $zone !== null) {
+        $uid = (int) ($applyCrm ? (zone_next_counsellor($zone) ?? $contact['counsellor_id']) : wa_bot_pick_counsellor(['counsellor_id' => null] + $contact, false));
+        if (!$uid) {
+            return ['status' => 'ok', 'output' => ['summary' => 'No counsellor in the ' . zone_name($zone) . ' yet: the zonal head and the Head Office see the lead without a person', 'user_id' => null]];
+        }
+        $userName = (string) db_value('SELECT name FROM users WHERE id = ?', [$uid]) . ' (' . zone_name($zone) . ')';
+    } elseif ($mode !== 'specific') {
+        $pool = array_values(array_filter(array_map('intval', (array) ($d['pool'] ?? [])), fn ($id) => isset($eligible[$id]) && !wa_zone_user($id)));
         if (!$pool) {
-            $pool = array_map('intval', array_column(wa_wf_counsellors(true), 'id'));
+            $pool = array_values(array_filter(array_map('intval', array_column(wa_wf_counsellors(true), 'id')), fn ($id) => !wa_zone_user($id)));
         }
         if (!$pool) {
             return ['status' => 'failed', 'error' => 'No active counsellor is available for round-robin assignment.'];
@@ -2515,7 +2534,11 @@ function wa_wf_exec_assign(array $node, array $contact, array $wf, bool $applyCr
     if (!$applyCrm) {
         return ['status' => 'skipped', 'output' => ['summary' => 'Would assign ' . $userName . ($mode === 'round_robin' ? ' (round-robin)' : '') . ' (CRM actions are off in this test)', 'user_id' => $uid]];
     }
-    db_update('wa_contacts', ['counsellor_id' => $uid], 'id = ?', [(int) $contact['id']]);
+    if (wa_zone_user($uid) || wa_zone_user($contact['counsellor_id'] ?? 0)) {
+        wa_lead_give((int) $contact['id'], $uid);
+    } else {
+        db_update('wa_contacts', ['counsellor_id' => $uid], 'id = ?', [(int) $contact['id']]);
+    }
     $conv = function_exists('wa_conversation_for') ? wa_conversation_for((int) $contact['id']) : null;
     if ($conv && empty($conv['assigned_to'])) {
         db_update('wa_conversations', ['assigned_to' => $uid], 'id = ?', [(int) $conv['id']]);
@@ -2537,7 +2560,7 @@ function wa_wf_exec_assign(array $node, array $contact, array $wf, bool $applyCr
     if (function_exists('wa_agent_log')) {
         wa_agent_log('assign', $conv ? (int) $conv['id'] : null, (int) $contact['id'], 'Assigned to ' . $userName . ' by workflow "' . $wf['name'] . '"');
     }
-    return ['status' => 'ok', 'contact' => array_merge($contact, ['counsellor_id' => $uid]), 'output' => ['summary' => 'Assigned to ' . $userName . ($mode === 'round_robin' ? ' (round-robin)' : ''), 'user_id' => $uid]];
+    return ['status' => 'ok', 'contact' => $fresh($contact), 'output' => ['summary' => 'Assigned to ' . $userName . ($mode === 'round_robin' ? ' (round-robin)' : ''), 'user_id' => $uid]];
 }
 
 /** API request / webhook step. */

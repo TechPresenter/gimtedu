@@ -146,8 +146,10 @@ function pf_submit_hostel_interest(array $in): array
                 $before[] = $labels[$old[$f]] ?? $old[$f];
             }
         }
+        // the home state is told only now: the registration gets its zone (a zone that is set is changed by the Head Office only)
+        $zone = !$old['state'] && empty($old['zone_id']) && array_key_exists('zone_id', $old) ? ['zone_id' => zone_by_state($data['state'])] : [];
         $note = '[' . date('d M Y H:i') . '] Registered again on the website' . ($before ? '. Before: ' . implode(', ', $before) : '') . ($data['message'] && $data['message'] !== $old['message'] ? '. Message: ' . $data['message'] : '');
-        db_update('hostel_interests', $prefs + ['email' => $old['email'] ?: $data['email'], 'city' => $old['city'] ?: $data['city'], 'state' => $old['state'] ?: $data['state'], 'program_id' => $old['program_id'] ?: $data['program_id'],
+        db_update('hostel_interests', $prefs + $zone + ['email' => $old['email'] ?: $data['email'], 'city' => $old['city'] ?: $data['city'], 'state' => $old['state'] ?: $data['state'], 'program_id' => $old['program_id'] ?: $data['program_id'],
             'message' => $old['message'] ?: $data['message'], 'notes' => mb_substr(trim(($old['notes'] ? $old['notes'] . "\n" : '') . $note), 0, 6000)], 'id = ?', [(int) $old['id']]);
         log_activity('update', 'hostel', (int) $old['id'], 'Hostel registration ' . $old['reference_no'] . ' updated on the website');
         return ['id' => (int) $old['id'], 'message' => 'Thank you, ' . $first . '! You are already registered, and we have saved your latest choices. This is not a booking. We will contact you when there is confirmed news.'];
@@ -157,7 +159,7 @@ function pf_submit_hostel_interest(array $in): array
     $no = hostel_next_interest_no();
     $id = db_insert('hostel_interests', $prefs + ['reference_no' => $no, 'name' => $data['name'], 'phone' => $data['phone'], 'email' => $data['email'], 'program_id' => $data['program_id'], 'city' => $data['city'],
         'state' => $data['state'], 'message' => $data['message'], 'status' => 'new', 'source' => pf_source_label($in['source'] ?? null) ?? 'website', 'consent_at' => date('Y-m-d H:i:s'), 'ip_address' => client_ip()]);
-    notify('perm:hostel', 'hostel', 'New hostel registration', $data['name'] . ' · ' . $wish . ($data['city'] ? ' · ' . $data['city'] : ''), 'admin/hostel/interests?view=' . $id, 'bed-double');
+    notify('perm:hostel', 'hostel', 'New hostel registration', $data['name'] . ' · ' . $wish . ($data['city'] ? ' · ' . $data['city'] : ''), 'admin/hostel/interests?view=' . $id, 'bed-double', ['hostel_interests', $id]);
     log_activity('create', 'hostel', $id, 'Hostel registration ' . $no . ' from ' . $data['name'] . ' (' . $wish . ') via the website');
     pf_send_ack('hostel_interest_received', $data['email'], ['name' => $data['name'], 'reference' => $no, 'link' => absolute_url('hostel'),
         'status_text' => $open ? 'The hostel office will call you about the rooms that are free.' : 'The hostel is proposed and not open yet. Confirmed details are published on the hostel page.'], ['related_type' => 'hostel_interest', 'related_id' => $id]);

@@ -8,6 +8,7 @@ import {
   MessageCircle, Newspaper, Receipt, Search, UserCog, UserPlus, UserRound, Users, UsersRound, X, type LucideIcon,
 } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
+import { useAuth, useZone } from '@/lib/auth';
 import { useDebounce } from '@/lib/hooks';
 import { Avatar, Spinner } from '@/components/ui';
 
@@ -53,6 +54,13 @@ const GROUP_TINTS: Record<string, string> = {
 };
 const tint = (group: string) => GROUP_TINTS[group] ?? 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300';
 
+/** What the search covers, in the order of the help text: [module, word in the help text, word in the search box]. */
+const AREAS: [string, string, string | null][] = [
+  ['students', 'students', 'students'], ['faculty', 'faculty', 'faculty'], ['admissions', 'admissions', 'applications'], ['enquiries', 'enquiries', 'enquiries'], ['fees', 'fees', 'receipts'],
+  ['results', 'results', null], ['notices', 'notices', 'notices'], ['cms', 'website pages', 'pages'], ['alumni', 'alumni', null], ['placement', 'companies', null],
+];
+const sentence = (words: string[]) => (words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}` : words[0] ?? 'your records');
+
 /** Ctrl/Cmd+K command palette backed by GET /api/search?q= (grouped results). */
 export function GlobalSearch({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [q, setQ] = useState('');
@@ -60,6 +68,11 @@ export function GlobalSearch({ open, onClose }: { open: boolean; onClose: () => 
   const debounced = useDebounce(q.trim(), 250);
   const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement>(null);
+  const { can } = useAuth();
+  const { headOffice } = useZone();
+  // only areas this login may open are offered
+  const areas = AREAS.filter(([module]) => can(module) && (module !== 'enquiries' || !headOffice));
+  const boxWords = areas.map((a) => a[2]).filter(Boolean);
   const { data, isFetching, error } = useQuery({
     queryKey: ['global-search', debounced],
     queryFn: ({ signal }) => api.get<{ groups: SearchGroup[] }>('search', { q: debounced }, { signal }),
@@ -101,7 +114,7 @@ export function GlobalSearch({ open, onClose }: { open: boolean; onClose: () => 
                   go(flat[active].url);
                 }
               }}
-              placeholder="Search students, faculty, applications, receipts, notices, pages…"
+              placeholder={`Search ${boxWords.length ? boxWords.join(', ') : 'your records'}…`}
               className="h-14 flex-1 border-0 bg-transparent text-[15px] text-slate-900 placeholder:text-slate-400 focus:ring-0 dark:text-white"
               aria-label="Global search"
             />
@@ -112,7 +125,7 @@ export function GlobalSearch({ open, onClose }: { open: boolean; onClose: () => 
           </div>
           <div className="max-h-[60vh] overflow-y-auto p-2">
             {debounced.length < 2 ? (
-              <p className="px-3 py-8 text-center text-sm text-slate-500">Type at least 2 characters to search across students, faculty, admissions, fees, results, notices, website pages, alumni and companies.</p>
+              <p className="px-3 py-8 text-center text-sm text-slate-500">Type at least 2 characters to search across {sentence(areas.map((a) => a[1]))}.</p>
             ) : error ? (
               <p className="px-3 py-8 text-center text-sm text-red-600">{(error as ApiError).message}</p>
             ) : data && flat.length === 0 && !isFetching ? (

@@ -11,11 +11,14 @@ import {
   type DropdownItem, type TabDef,
 } from '@/components/ui';
 import { CrudFormModal } from '@/components/crud';
+import { ZoneBadge } from '@/components/zones';
 import { api, type ApiError } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 import { useApi, useCrudMeta } from '@/lib/queries';
 import { printUrl } from '@/lib/config';
 import { formatDate, formatNumber, formatPhone, labelize, telHref } from '@/lib/format';
 import { EMPLOYEE_LABEL, EMPLOYEE_STATUSES, STAFF_CATEGORIES, employeeRef, scrollActiveTabIntoView, type EmployeeType, type NewAccount, type ProfilePayload } from '../hr';
+import { StrandedLeadsModal } from '../../system/users/StrandedLeadsModal';
 import { CreateAccountModal, CredentialsModal } from './AccountModals';
 import { LeaveFormModal } from './LeaveFormModal';
 import { OverviewTab, ProfessionalTab } from './profile/OverviewTabs';
@@ -46,6 +49,8 @@ export function EmployeeProfile({ type }: { type: EmployeeType }) {
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
   const [account, setAccount] = useState<NewAccount | null>(null);
+  const [leadsOf, setLeadsOf] = useState<{ id: number; name: string } | null>(null);
+  const { can: allowed } = useAuth();
   const tabsRef = useRef<HTMLDivElement>(null);
 
   const refresh = () =>
@@ -108,8 +113,9 @@ export function EmployeeProfile({ type }: { type: EmployeeType }) {
     });
     if (!ok) return;
     try {
-      const res = await api.post(`${type}/${p.id}/status`, { status });
+      const res = await api.post<{ stranded?: { id: number; name: string } | null }>(`${type}/${p.id}/status`, { status });
       toast.success(res.message);
+      if (res.data.stranded && allowed('users') && allowed('enquiries', 'edit')) setLeadsOf(res.data.stranded);
       await refresh();
     } catch (e) {
       toast.error((e as ApiError).message);
@@ -209,6 +215,7 @@ export function EmployeeProfile({ type }: { type: EmployeeType }) {
                   {type === 'staff' && p.section ? <> · {p.section}</> : null}
                 </p>
                 <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-slate-500 dark:text-slate-400">
+                  {type === 'staff' && <ZoneBadge plain id={p.zone?.id ?? null} name={p.zone?.name} color={p.zone?.color} className="!text-xs !text-slate-500 dark:!text-slate-400" />}
                   <span className="inline-flex items-center gap-1.5"><IdCard className="h-3.5 w-3.5" /> {p.employee_id}</span>
                   {p.email && <a href={`mailto:${p.email}`} className="inline-flex items-center gap-1.5 hover:text-brand-700 dark:hover:text-white"><Mail className="h-3.5 w-3.5" /> {p.email}</a>}
                   {p.phone && <a href={telHref(p.phone)} className="inline-flex items-center gap-1.5 hover:text-brand-700 dark:hover:text-white"><Phone className="h-3.5 w-3.5" /> {formatPhone(p.phone)}</a>}
@@ -260,7 +267,7 @@ export function EmployeeProfile({ type }: { type: EmployeeType }) {
         </Suspense>
       </div>
 
-      <CrudFormModal open={editOpen} onClose={() => setEditOpen(false)} meta={meta} module={type} id={p.id} title={`Edit ${p.full_name}`} onSaved={() => void refresh()} />
+      <CrudFormModal open={editOpen} onClose={() => setEditOpen(false)} meta={meta} module={type} id={p.id} title={`Edit ${p.full_name}`} onSaved={(row) => { if (row?.zone_notice) toast.info(String(row.zone_notice)); void refresh(); }} />
       <LeaveFormModal
         open={leaveOpen}
         onClose={() => setLeaveOpen(false)}
@@ -274,12 +281,14 @@ export function EmployeeProfile({ type }: { type: EmployeeType }) {
         id={p.id}
         name={p.full_name}
         email={p.email}
+        zone={p.zone?.name ?? null}
         onCreated={(a) => {
           setAccount(a);
           void refresh();
         }}
       />
       <CredentialsModal account={account} name={p.full_name} onClose={() => setAccount(null)} />
+      <StrandedLeadsModal user={leadsOf} onClose={() => setLeadsOf(null)} />
     </>
   );
 }

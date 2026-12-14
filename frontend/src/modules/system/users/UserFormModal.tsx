@@ -5,8 +5,10 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Field, FileUpload, Input, Modal, PageLoader, Select, Skeleton, Toggle, useToast } from '@/components/ui';
 import { api, ApiError, toFormData } from '@/lib/api';
 import { useApi } from '@/lib/queries';
-import type { Option } from '@/lib/types';
+import type { Option, ZoneRef } from '@/lib/types';
 import { PasswordInput, passwordChecks, roleDotClass, usePasswordPolicy } from '../components';
+import type { StrandedLeads, UserRow, ZoneLevel } from '../types';
+import { ZoneAccessFields, narrower } from './ZoneAccess';
 
 interface RoleOption {
   id: number;
@@ -14,6 +16,7 @@ interface RoleOption {
   description: string | null;
   color: string | null;
   is_super: boolean;
+  zone_level: 'zone' | 'own' | null;
   users_count: number;
   assignable: boolean;
 }
@@ -21,6 +24,7 @@ interface RoleOption {
 interface FormOptions {
   roles: RoleOption[];
   departments: Option[];
+  zones: (ZoneRef & { active: boolean })[];
 }
 
 interface Values {
@@ -31,12 +35,14 @@ interface Values {
   designation: string;
   department_id: string;
   roles: number[];
+  zone_access: ZoneLevel;
+  zones: number[];
   status: string;
   must_change_password: boolean;
   password: string;
 }
 
-const empty: Values = { name: '', username: '', email: '', phone: '', designation: '', department_id: '', roles: [], status: 'active', must_change_password: true, password: '' };
+const empty: Values = { name: '', username: '', email: '', phone: '', designation: '', department_id: '', roles: [], zone_access: 'all', zones: [], status: 'active', must_change_password: true, password: '' };
 
 const suggestUsername = (name: string) =>
   name
@@ -51,10 +57,18 @@ interface Props {
   open: boolean;
   onClose: () => void;
   id: number | null;
-  onSaved: (id: number) => void;
+  /** stranded = open leads that the person can no longer work on after this change */
+  onSaved: (id: number, stranded?: StrandedLeads | null) => void;
 }
 
-/** Create / edit a user: details, photo, roles (with descriptions), status and password policy meter. */
+/** The narrowest zone limit of the chosen roles. */
+const roleLimit = (ids: number[], roles: RoleOption[]): { level: ZoneLevel; role: string } | null =>
+  roles.reduce<{ level: ZoneLevel; role: string } | null>((found, r) => {
+    if (!ids.includes(r.id) || !r.zone_level) return found;
+    return !found || narrower(found.level, r.zone_level) !== found.level ? { level: r.zone_level, role: r.name } : found;
+  }, null);
+
+/** Create / edit a user: details, photo, roles (with descriptions), zone access, status and password policy meter. */
 export function UserFormModal({ open, onClose, id, onSaved }: Props) {
   const toast = useToast();
   const qc = useQueryClient();
@@ -69,6 +83,8 @@ export function UserFormModal({ open, onClose, id, onSaved }: Props) {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [usernameTouched, setUsernameTouched] = useState(false);
+  const [levelTouched, setLevelTouched] = useState(false);
+  const [isSelf, setIsSelf] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -77,6 +93,8 @@ export function UserFormModal({ open, onClose, id, onSaved }: Props) {
     setAvatar(null);
     setRemoveAvatar(false);
     setUsernameTouched(!!id);
+    setLevelTouched(!!id);
+    setIsSelf(false);
     if (!id) {
       setValues(empty);
       setCurrentAvatar(null);
@@ -85,7 +103,8 @@ export function UserFormModal({ open, onClose, id, onSaved }: Props) {
     setLoading(true);
     api
       .get<{ values: Record<string, unknown>; row: Record<string, unknown> }>(`crud/users/${id}`)
-      .then(({ values: v }) => {
+      .then(({ values: v, row }) => {
+        setIsSelf(!!row.is_self);
         setValues({
           name: String(v.name ?? ''),
           username: String(v.username ?? ''),
@@ -94,6 +113,8 @@ export function UserFormModal({ open, onClose, id, onSaved }: Props) {
           designation: String(v.designation ?? ''),
           department_id: v.department_id ? String(v.department_id) : '',
           roles: Array.isArray(v.roles) ? (v.roles as (string | number)[]).map(Number) : [],
+          zone_access: ((row.zone_level ?? v.zone_access) as ZoneLevel) || 'all',
+          zones: Array.isArray(v.zones) ? (v.zones as (string | number)[]).map(Number) : [],
           status: String(v.status ?? 'active'),
           must_change_password: !!v.must_change_password,
           password: '',
@@ -115,8 +136,16 @@ export function UserFormModal({ open, onClose, id, onSaved }: Props) {
 
   const toggleRole = (r: RoleOption) => {
     if (!r.assignable && !values.roles.includes(r.id)) return;
-    set('roles', values.roles.includes(r.id) ? values.roles.filter((x) => x !== r.id) : [...values.roles, r.id]);
+    const next = values.roles.includes(r.id) ? values.roles.filter((x) => x !== r.id) : [...values.roles, r.id];
+    set('roles', next);
+    // a role with a zone limit sets the matching level; without one a new login goes back to Head Office unless chosen by hand
+    const limit = roleLimit(next, opts?.roles ?? []);
+    if (limit) set('zone_access', narrower(values.zone_access, limit.level));
+    else if (!levelTouched) set('zone_access', 'all');
   };
+  const limit = roleLimit(values.roles, opts?.roles ?? []);
+  const isSuper = !!opts?.roles.some((r) => r.is_super && values.roles.includes(r.id));
+  const level: ZoneLevel = isSuper ? 'all' : narrower(values.zone_access, limit?.level);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -127,6 +156,7 @@ export function UserFormModal({ open, onClose, id, onSaved }: Props) {
     if (!values.email.trim()) errs.email = 'Email is required.';
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) errs.email = 'Enter a valid email address.';
     if (!values.roles.length) errs.roles = 'Assign at least one role.';
+    if (level !== 'all' && !values.zones.length) errs.zones = 'Select at least one zone.';
     if (!id && !values.password) errs.password = 'Set an initial password (use the wand to generate one).';
     if (values.password && passwordChecks(values.password, policy).some((c) => !c.ok)) errs.password = 'The password does not meet the policy below.';
     if (Object.keys(errs).length) {
@@ -139,16 +169,16 @@ export function UserFormModal({ open, onClose, id, onSaved }: Props) {
     try {
       const payload: Record<string, unknown> = {
         name: values.name, username: values.username, email: values.email, phone: values.phone, designation: values.designation,
-        department_id: values.department_id, roles: values.roles, status: values.status, must_change_password: values.must_change_password,
+        department_id: values.department_id, roles: values.roles, zone_access: level, zones: level === 'all' ? [] : values.zones, status: values.status, must_change_password: values.must_change_password,
       };
       if (values.password) payload.password = values.password;
       if (avatar) payload.avatar = avatar;
       if (removeAvatar && !avatar) payload.avatar__remove = 1;
       const body = avatar ? toFormData(payload) : payload;
-      const res = await api.post<{ id: number }>(id ? `crud/users/${id}` : 'crud/users', body);
+      const res = await api.post<{ id: number; row: UserRow | null }>(id ? `crud/users/${id}` : 'crud/users', body);
       toast.success(res.message || (id ? 'User updated successfully.' : 'User added successfully.'));
       await Promise.all([qc.invalidateQueries({ queryKey: ['crud', 'users'] }), qc.invalidateQueries({ queryKey: ['users-stats'] }), qc.invalidateQueries({ queryKey: ['user-detail'] })]);
-      onSaved(res.data.id);
+      onSaved(res.data.id, res.data.row?.stranded);
       onClose();
     } catch (err) {
       const ex = err as ApiError;
@@ -184,7 +214,7 @@ export function UserFormModal({ open, onClose, id, onSaved }: Props) {
       ) : (
         <form id="user-form" onSubmit={submit} noValidate className="space-y-5">
           {formError && <Alert variant="error">{formError}</Alert>}
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_1.05fr]">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
             {/* Left: identity */}
             <div className="space-y-4">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-brand-700 dark:text-brand-300">Account details</h3>
@@ -293,6 +323,21 @@ export function UserFormModal({ open, onClose, id, onSaved }: Props) {
               </Field>
             </div>
           </div>
+          <ZoneAccessFields
+            level={values.zone_access}
+            zones={values.zones}
+            options={opts?.zones ?? []}
+            onLevel={(l) => {
+              setLevelTouched(true);
+              set('zone_access', l);
+              if (errors.zones) setErrors((e) => ({ ...e, zones: '' }));
+            }}
+            onZones={(z) => set('zones', z)}
+            limit={limit}
+            isSuper={isSuper}
+            isSelf={isSelf}
+            errors={errors}
+          />
         </form>
       )}
     </Modal>

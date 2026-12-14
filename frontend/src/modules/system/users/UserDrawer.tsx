@@ -8,19 +8,22 @@ import { useAuth } from '@/lib/auth';
 import { useApi } from '@/lib/queries';
 import { formatDateTime, formatPhone, telHref, timeAgo } from '@/lib/format';
 import { actionMeta, InfoRow, RoleBadges } from '../components';
-import type { UserDetail, UserRow } from '../types';
+import { openLeads, type StrandedLeads, type UserDetail, type UserRow } from '../types';
+import { ZoneList } from './ZoneAccess';
 
 interface Props {
   id: number | null;
   onClose: () => void;
   onEdit: (id: number) => void;
   onResetPassword: (u: UserRow) => void;
+  /** Show the open leads that this person cannot work on */
+  onLeads: (u: StrandedLeads) => void;
 }
 
 const isMobileUa = (b: string) => /android|ios|ipados/i.test(b);
 
 /** Slide-over with a user's profile, sign-in history, recent activity and remembered devices. */
-export function UserDrawer({ id, onClose, onEdit, onResetPassword }: Props) {
+export function UserDrawer({ id, onClose, onEdit, onResetPassword, onLeads }: Props) {
   const { can } = useAuth();
   const toast = useToast();
   const confirm = useConfirm();
@@ -127,6 +130,16 @@ export function UserDrawer({ id, onClose, onEdit, onResetPassword }: Props) {
             </Alert>
           )}
 
+          {data.stranded && (
+            <Alert
+              variant="warning"
+              title={`${openLeads(data.stranded.enquiries + data.stranded.admissions)} still with this person`}
+              action={<Button size="xs" variant="secondary" onClick={() => onLeads(data.stranded as StrandedLeads)}>Give to others</Button>}
+            >
+              {u.status === 'active' ? 'The login does not work in the zone of these leads.' : 'The login is inactive.'}
+            </Alert>
+          )}
+
           {/* Stats */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {[
@@ -159,6 +172,10 @@ export function UserDrawer({ id, onClose, onEdit, onResetPassword }: Props) {
                 <InfoRow label="Username">@{u.username}</InfoRow>
                 <InfoRow label="Phone">{u.phone ? <a className="hover:text-brand-700 dark:hover:text-brand-300" href={telHref(u.phone)}>{formatPhone(u.phone)}</a> : null}</InfoRow>
                 <InfoRow label="Department">{u.department_name}</InfoRow>
+                <InfoRow label="Works for">
+                  <ZoneList level={u.zone_level} zones={u.zone_list} className="justify-end" />
+                  {u.zone_level !== 'all' && <span className="block text-xs font-normal text-slate-500 dark:text-slate-400">{u.zone_level_label}</span>}
+                </InfoRow>
                 <InfoRow label="Last sign-in">{u.last_login_at ? `${formatDateTime(u.last_login_at)} · ${u.last_login_ip ?? ''}` : 'Never signed in'}</InfoRow>
                 <InfoRow label="Password last changed">{u.password_changed_at ? formatDateTime(u.password_changed_at) : null}</InfoRow>
                 <InfoRow label="Failed attempts (current)">{u.failed_attempts}</InfoRow>

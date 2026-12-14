@@ -86,7 +86,17 @@
 .nav-panel-inner { border-radius: var(--r-card); border-top: 1px solid var(--c-border); }
 .nav-sublink-icon { background: var(--logo-tint); color: var(--logo-blue); }
 .nav-sublink:hover .nav-sublink-icon { background: var(--logo-blue); color: #fff; }
-@media (min-width: 1440px) { .nav-link { padding: 0 .9rem; } .nav-item > .nav-toggle { width: 27px; } }
+/* 8 items (Home … Our Zones) have to fit beside the logo and the buttons */
+@media (min-width: 1280px) {
+  .nav-link { padding: 0 .58rem; font-size: 14.25px; }
+  .nav-item > .nav-toggle { width: 20px; padding-left: 2px; }
+}
+@media (min-width: 1280px) and (max-width: 1439.98px) {
+  .nav-link { padding: 0 .45rem; font-size: 13.75px; }
+  .site-header-bar, .site-header.is-scrolled .site-header-bar { gap: .6rem; }
+  .header-tools { gap: .45rem; }
+  .header-cta { padding-left: 1rem; padding-right: 1rem; }
+}
 
 /* 3. second bar: quick links with icons */
 .quickbar { position: relative; z-index: 30; display: none; border-top: 1px solid var(--logo-line); border-bottom: 1px solid var(--logo-line); background: #F2F6FE; background-image: linear-gradient(90deg, #E6EDFD 0%, #F8FAFF 50%, #E6EDFD 100%); }

@@ -11,7 +11,7 @@ import {
 import { BarChart, DoughnutChart } from '@/components/charts';
 import { api, ApiError } from '@/lib/api';
 import { useApi } from '@/lib/queries';
-import { useAcademicSession, useAuth } from '@/lib/auth';
+import { useAcademicSession, useAuth, useZone } from '@/lib/auth';
 import { formatDate, formatDateTime, formatMoney, formatMoneyShort, formatNumber, formatPercent, timeAgo, toNumber } from '@/lib/format';
 import { InvoiceDrawer, MODE_HEX, ModeBadge, PaymentDrawer, useFeesRefresh } from './shared';
 import type { Gateway, Num } from './types';
@@ -23,7 +23,9 @@ interface Dashboard {
   kpis: {
     session_collection: number; billed: number; collected: number; pending: number; overdue: number; overdue_count: number; students_due: number; invoices: number;
     today: number; today_count: number; this_month: number; last_month: number; month_change: number | null; concessions: number; fines: number; collection_rate: number;
-    refunds_pending: number; refunds_pending_amount: number; expenses_month: number; scholarship_students: number;
+    refunds_pending: number; refunds_pending_amount: number;
+    /** null: expenses are institute money, not shown for one zone */
+    expenses_month: number | null; scholarship_students: number;
   };
   monthly: { month: string; label: string; collected: number; target: number }[];
   modes: { mode: string; label: string; n: number; amount: number }[];
@@ -36,6 +38,7 @@ interface Dashboard {
 export default function FeesDashboardPage() {
   const { id: sessionId } = useAcademicSession();
   const { can } = useAuth();
+  const { headOffice } = useZone();
   const { data, isLoading, error, refetch } = useApi<Dashboard>(['fees-dashboard', sessionId], 'fees/dashboard', { session_id: sessionId ?? undefined });
   const [invoiceId, setInvoiceId] = useState<number | null>(null);
   const [paymentId, setPaymentId] = useState<number | null>(null);
@@ -50,7 +53,7 @@ export default function FeesDashboardPage() {
         description={
           <span className="inline-flex flex-wrap items-center gap-2">
             {data?.session && <span className="badge badge-navy">Session {data.session.name}</span>}
-            Collections, dues and receipts across every program.
+            {headOffice ? 'Collections, dues and receipts across every program.' : 'Collections and dues of your zone. Fees are collected by the Head Office.'}
           </span>
         }
         actions={
@@ -140,7 +143,7 @@ export default function FeesDashboardPage() {
               </Card>
             </Reveal>
             <Reveal className="lg:col-span-5" delay={80}>
-              <CollectionHealth data={data} loading={isLoading} />
+              <CollectionHealth data={data} loading={isLoading} headOffice={headOffice} />
             </Reveal>
           </div>
 
@@ -214,14 +217,14 @@ function ProgramDues({ programs }: { programs: Dashboard['programs'] }) {
   );
 }
 
-function CollectionHealth({ data, loading }: { data?: Dashboard; loading: boolean }) {
+function CollectionHealth({ data, loading, headOffice }: { data?: Dashboard; loading: boolean; headOffice: boolean }) {
   const k = data?.kpis;
   const rows = k
     ? [
         { icon: BadgePercent, label: 'Scholarships & discounts', value: formatMoney(k.concessions), sub: `${formatNumber(k.scholarship_students)} scholarship holders`, to: '/fees/scholarships' },
         { icon: AlarmClock, label: 'Late fees charged', value: formatMoney(k.fines), sub: 'This session', to: '/fees/reports?tab=headwise' },
         { icon: Undo2, label: 'Refunds awaiting action', value: formatMoney(k.refunds_pending_amount), sub: `${formatNumber(k.refunds_pending)} request(s)`, to: '/fees/refunds' },
-        { icon: Wallet, label: 'Expenses this month', value: formatMoney(k.expenses_month), sub: 'Approved & paid', to: '/expenses' },
+        ...(k.expenses_month === null ? [] : [{ icon: Wallet, label: 'Expenses this month', value: formatMoney(k.expenses_month), sub: 'Approved & paid', to: '/expenses' }]),
       ]
     : [];
   return (
@@ -252,7 +255,7 @@ function CollectionHealth({ data, loading }: { data?: Dashboard; loading: boolea
                 </li>
               ))}
             </ul>
-            {data?.gateway && (
+            {headOffice && data?.gateway && (
               <p className="mt-4 flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
                 <CreditCard className="h-4 w-4 shrink-0" />
                 Online gateway: <strong>{data.gateway.label ?? 'Not set'}</strong>
@@ -295,7 +298,7 @@ function OverdueList({ data, loading, onOpen, canRemind }: { data?: Dashboard; l
     <Card className="h-full">
       <CardHeader
         title="Overdue invoices"
-        subtitle="Largest overdue balances — send a reminder by app notification, email and SMS"
+        subtitle={canRemind ? 'Largest overdue balances — send a reminder by app notification, email and SMS' : 'Largest overdue balances'}
         icon={AlarmClock}
         actions={
           <>

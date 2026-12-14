@@ -423,6 +423,36 @@ Callers:
   excludes them, and the "Duplicates blocked" KPI counts them. Rows logged before this change (only `send_status`) get
   the label and link through `message_id`.
 
+### 5.3 Zones (`app/services/whatsapp_zones.php`)
+Who SEES a contact, chat, message, follow-up or lead is decided centrally in `app/zones.php` (all SQL of a signed-in zone
+login is filtered; never add own zone filters for security). This module only keeps zone and person right and says who may
+get a contact.
+
+- **Columns**: `wa_contacts.zone_id` (NULL = Head Office list) next to `counsellor_id` (schema 59 and 60).
+- **Who sees what**: Head Office everything; zonal head every contact of the own zone(s); counsellor only contacts given to
+  him/her (or chats assigned to him/her). Worker, webhooks and events have no staff session and work for every zone.
+- **New contact**: `wa_zone_from_state($contactId)` puts contact and enquiry in the zone of the home state and the enquiry
+  service gives it to the next counsellor of the zone (`zone_route()`). A zone without a counsellor: unassigned, only the
+  zonal head sees it. Unknown state or abroad: Head Office list, the hand-over people of the Head Office as before.
+- **Bot**: the question with the key `state` ("Which state are you from?") is always in the list of questions (after city) and
+  can be switched off or reworded in AI Chatbot › Settings. It is asked only when the state is unknown. Free text, state
+  names in Hindi, short forms (UP, J&K) and "Patna, Bihar" work. An answer that is no Indian state after the repeat goes to the Head
+  Office list and the conversation goes on.
+- **In step**: a linked contact always has the zone and the person of its student, else application, else enquiry.
+  `wa_sync_zones()` repairs this before every WhatsApp request of a zone login and in each worker run, so a lead that was
+  given away or moved is gone from the old person's inbox too. `wa_lead_give()` writes contact, enquiry or application and chat.
+- **Giving leads and chats**: `wa_lead_error()` / `wa_chat_error()` refuse people of another zone. A counsellor cannot give
+  anything away. Only the Head Office moves contacts between zones (Contacts › row menu › Move to another zone).
+- **Workflows**: the step "assign counsellor" takes the next counsellor of the contact's zone; a fixed person of another zone
+  is replaced by one. Contacts without a zone use the Head Office people.
+- **Head Office only**: campaigns, workflows, events, bot, settings, integrations, API logs, template editing and test sends,
+  segments of the team, tag rename, merging duplicates. The dashboard of a zone login has no connection, campaign and
+  automation parts (`connection` and `automation` are null).
+- **Filters**: `zone_id[]` in contacts and leads (Head Office and people with several zones), `zones` in campaign audiences
+  (zone ids and `none`). When the Head Office looks at one zone (switch in the top bar), "all matching contacts" uses that zone too
+  (`wa_zone_view_filters()`).
+- **Notifications** carry the record (`['wa_contacts', $id]`, `['enquiries', $id]`), so only people who may open it get them.
+
 ## 6. Background worker
 
 `GET|POST /api/whatsapp/cron?token=…` (token = `wa_cron_token()`), **every minute** from hPanel:

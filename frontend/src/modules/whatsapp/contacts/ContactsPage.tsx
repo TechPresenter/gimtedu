@@ -4,16 +4,17 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import {
   BookmarkPlus, Columns3, ContactRound, Download, FileSpreadsheet, Filter, Layers, MessageCircleMore, MoreHorizontal, Pencil, RefreshCw, Send, ShieldCheck,
-  ShieldOff, Tag, Tags, Trash2, Upload, UserCheck, UserPlus, Users, UsersRound, X, Eye, GitMerge, ArrowRightLeft, Clock3,
+  ShieldOff, Tag, Tags, Trash2, Upload, UserCheck, UserPlus, Users, UsersRound, X, Eye, GitMerge, ArrowRightLeft, Clock3, MapPinned,
 } from 'lucide-react';
 import {
   Alert, Avatar, Badge, Button, Card, Combobox, DataTable, Drawer, Dropdown, EmptyState, Field, IconButton, Input, PageHeader, Pagination, SearchInput,
   Select, Stagger, StatCard, Tabs, useConfirm, useToast, type Column, type SortState,
 } from '@/components/ui';
 import { api, downloadFile, type Query } from '@/lib/api';
-import { useAuth } from '@/lib/auth';
+import { useAuth, useZone } from '@/lib/auth';
 import { formatDateTime, formatNumber, timeAgo } from '@/lib/format';
 import { useDebounce, useLocalStorage } from '@/lib/hooks';
+import { ZoneBadge, useZoneActions } from '@/components/zones';
 import { crmKeys, joinList, showPhone, splitList, useCrmRefresh, useFacets, TYPE_LABELS, type ContactsSummary, type Paged, type Segment, type WaContact } from './crm';
 import {
   AssignDialog, ContactFormModal, DialogShell, LastMessage, OptDialog, OptInBadge, PaymentBadge, SendTemplateModal, StageBadge, StageDialog, TagChips, TagsDialog, TypeBadge,
@@ -26,13 +27,14 @@ import { DuplicatesPanel } from './DuplicatesPanel';
 const CRUMBS = [{ label: 'Dashboard', to: '/' }, { label: 'WhatsApp', to: '/whatsapp' }, { label: 'Student Contacts' }];
 
 /** URL filter keys (comma lists for multi-value filters). */
-const FILTER_KEYS = ['scope', 'type', 'stage', 'program_id', 'counsellor_id', 'tag', 'tag_mode', 'opt_in', 'window', 'payment_status', 'admission_status', 'city', 'state', 'batch', 'lead_source', 'source', 'last_from', 'last_to', 'created_from', 'created_to', 'status', 'has_followup', 'segment'] as const;
-const MULTI = new Set(['type', 'stage', 'program_id', 'counsellor_id', 'tag', 'payment_status', 'admission_status', 'city', 'state', 'batch', 'lead_source', 'source', 'status']);
+const FILTER_KEYS = ['scope', 'type', 'stage', 'program_id', 'zone_id', 'counsellor_id', 'tag', 'tag_mode', 'opt_in', 'window', 'payment_status', 'admission_status', 'city', 'state', 'batch', 'lead_source', 'source', 'last_from', 'last_to', 'created_from', 'created_to', 'status', 'has_followup', 'segment'] as const;
+const MULTI = new Set(['type', 'stage', 'program_id', 'zone_id', 'counsellor_id', 'tag', 'payment_status', 'admission_status', 'city', 'state', 'batch', 'lead_source', 'source', 'status']);
 
 const COLUMNS: { key: string; label: string; default: boolean }[] = [
   { key: 'contact_type', label: 'Type', default: false },
   { key: 'stage', label: 'Stage', default: true },
   { key: 'program_name', label: 'Programme', default: true },
+  { key: 'zone_name', label: 'Zone', default: true },
   { key: 'counsellor_name', label: 'Counsellor', default: true },
   { key: 'tags', label: 'Tags', default: true },
   { key: 'opt_in', label: 'Opt-in', default: false },
@@ -52,6 +54,7 @@ type BulkAction = 'tag' | 'untag' | 'assign' | 'stage' | 'opt_in' | 'opt_out' | 
 
 export default function ContactsPage() {
   const { can } = useAuth();
+  const { headOffice } = useZone();
   const navigate = useNavigate();
   const toast = useToast();
   const confirm = useConfirm();
@@ -124,7 +127,7 @@ export default function ContactsPage() {
             <StatCard key="w" label="24 h window open" icon={MessageCircleMore} tone="cyan" loading={summary.isLoading} value={s?.window_open ?? 0} hint="Free-form replies OK" />,
             <StatCard key="l" label="Leads & applicants" icon={UsersRound} tone="orange" loading={summary.isLoading} value={s?.leads ?? 0} to="/whatsapp/leads" />,
             <StatCard key="u" label="Unassigned leads" icon={UserCheck} tone="amber" loading={summary.isLoading} value={s?.unassigned_leads ?? 0} hint="No counsellor yet" to="/whatsapp/contacts?type=lead,applicant&counsellor_id=none" />,
-            <StatCard key="n" label="New this week" icon={UserPlus} tone="purple" loading={summary.isLoading} value={s?.new_7d ?? 0} hint={s?.last_sync_at ? `Last sync ${timeAgo(s.last_sync_at)}` : 'Not synced yet'} />,
+            <StatCard key="n" label="New this week" icon={UserPlus} tone="purple" loading={summary.isLoading} value={s?.new_7d ?? 0} hint={!headOffice ? undefined : s?.last_sync_at ? `Last sync ${timeAgo(s.last_sync_at)}` : 'Not synced yet'} />,
           ]}
         </Stagger>
       )}
@@ -136,7 +139,7 @@ export default function ContactsPage() {
         tabs={[
           { key: 'contacts', label: 'Contacts', icon: Users, count: s ? formatNumber(s.total) : undefined },
           { key: 'segments', label: 'Segments', icon: Layers },
-          { key: 'duplicates', label: 'Duplicates', icon: GitMerge },
+          ...(headOffice ? [{ key: 'duplicates', label: 'Duplicates', icon: GitMerge }] : []),
         ]}
       />
       {tab === 'segments' ? (
@@ -150,7 +153,7 @@ export default function ContactsPage() {
             setParams(next);
           }}
         />
-      ) : tab === 'duplicates' ? (
+      ) : tab === 'duplicates' && headOffice ? (
         <DuplicatesPanel />
       ) : (
         <ContactsTable />
@@ -165,6 +168,8 @@ export default function ContactsPage() {
 
 function ContactsTable() {
   const { can } = useAuth();
+  const { headOffice, own } = useZone();
+  const zoneActions = useZoneActions('wa_contacts');
   const navigate = useNavigate();
   const toast = useToast();
   const confirm = useConfirm();
@@ -176,6 +181,15 @@ function ContactsTable() {
   const [q, setQ] = useState(params.get('q') ?? '');
   const debouncedQ = useDebounce(q, 350);
   const [cols, setCols] = useLocalStorage<string[]>('wa-contacts-columns', COLUMNS.filter((c) => c.default).map((c) => c.key));
+  // the zone column came later: shown once to people who saved their own choice of columns before
+  const [zoneColumn, setZoneColumn] = useLocalStorage<boolean>('wa-contacts-zone-column', false);
+  useEffect(() => {
+    if (zoneColumn) return;
+    setZoneColumn(true);
+    if (!cols.includes('zone_name')) setCols([...cols, 'zone_name']);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [zoneColumn]);
+  const hasZones = !!facets?.zones?.length;
   const [selected, setSelected] = useState<Set<string | number>>(new Set());
   const [allMatching, setAllMatching] = useState(false);
   const [bulk, setBulk] = useState<BulkAction>(null);
@@ -226,6 +240,13 @@ function ContactsTable() {
   const activeFilterCount = FILTER_KEYS.filter((k) => k !== 'tag_mode' && params.get(k)).length;
   const selectedCount = allMatching ? total : selected.size;
   const pageAllSelected = rows.length > 0 && rows.every((r) => selected.has(r.id));
+
+  /** the one zone of all selected contacts, undefined when they differ or are not all on this page */
+  const selectedZone = (() => {
+    const picked = rows.filter((r) => selected.has(r.id)).map((r) => r.zone_id);
+    return !allMatching && picked.length === selected.size && new Set(picked).size === 1 ? picked[0] : undefined;
+  })();
+  const target = (r: Partial<WaContact> & { id: number }) => ({ id: r.id, name: r.name || undefined, zone_id: r.zone_id, person_id: r.counsellor_id });
 
   const bulkPayload = () => (allMatching ? { all: 1, filters: Object.fromEntries(Object.entries(filters).map(([k, v]) => [k, MULTI.has(k) ? splitList(v) : v])) } : { ids: [...selected] });
   const runBulk = async (action: string, extra: Record<string, unknown> = {}) => {
@@ -289,6 +310,7 @@ function ContactsTable() {
       hidden: !visible.has('program_name'),
       render: (r) => (r.program_name ? <span className="block max-w-[6.5rem] truncate text-sm" title={r.program_name}>{r.program_code || r.program_name}{r.batch && <span className="block truncate text-xs text-slate-500">{r.batch}</span>}</span> : <span className="text-slate-400">—</span>),
     },
+    { key: 'zone_name', header: 'Zone', sortable: true, hidden: !hasZones || !visible.has('zone_name'), render: (r) => <ZoneBadge plain id={r.zone_id} name={r.zone?.name} color={r.zone?.color} /> },
     { key: 'counsellor_name', header: 'Counsellor', sortable: true, hidden: !visible.has('counsellor_name'), render: (r) => (r.counsellor_name ? <span className="block max-w-[8rem] truncate text-sm" title={r.counsellor_name}>{r.counsellor_name}</span> : <span className="text-xs text-slate-400">Unassigned</span>) },
     { key: 'tags', header: 'Tags', hidden: !visible.has('tags'), render: (r) => <TagChips tags={r.tags} max={2} className="max-w-[9rem]" /> },
     { key: 'opt_in', header: 'Opt-in', sortable: true, hidden: !visible.has('opt_in'), render: (r) => <OptInBadge contact={r} compact /> },
@@ -324,6 +346,7 @@ function ContactsTable() {
         case 'stage': return lookup(facets?.stages, x);
         case 'program_id': return lookup(facets?.programs, x);
         case 'counsellor_id': return x === 'none' ? 'Unassigned' : x === 'me' ? 'Me' : lookup(facets?.counsellors, x);
+        case 'zone_id': return lookup(facets?.zones, x);
         case 'tag': return lookup(facets?.tags, x);
         case 'opt_in': return x === '1' ? 'Opted in' : 'Not opted in';
         case 'window': return x === 'open' ? 'Window open' : 'Window closed';
@@ -333,7 +356,7 @@ function ContactsTable() {
         default: return x.replace(/_/g, ' ');
       }
     });
-    const label = { scope: 'Scope', last_from: 'Last message from', last_to: 'Last message to', created_from: 'Added from', created_to: 'Added to', payment_status: 'Payment', admission_status: 'Admission', lead_source: 'Source', counsellor_id: 'Counsellor', program_id: 'Programme', has_followup: 'Follow-up', opt_in: 'Opt-in', type: 'Type', stage: 'Stage', tag: 'Tags', city: 'City', state: 'State', batch: 'Batch', window: 'Window', status: 'Status', segment: 'Segment', source: 'Added via' }[k] ?? k;
+    const label = { scope: 'Scope', last_from: 'Last message from', last_to: 'Last message to', created_from: 'Added from', created_to: 'Added to', payment_status: 'Payment', admission_status: 'Admission', lead_source: 'Source', zone_id: 'Zone', counsellor_id: 'Counsellor', program_id: 'Programme', has_followup: 'Follow-up', opt_in: 'Opt-in', type: 'Type', stage: 'Stage', tag: 'Tags', city: 'City', state: 'State', batch: 'Batch', window: 'Window', status: 'Status', segment: 'Segment', source: 'Added via' }[k] ?? k;
     chips.push({ key: k, label: `${label}: ${names.join(', ')}` });
   });
 
@@ -345,14 +368,17 @@ function ContactsTable() {
           <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
             <Select inputSize="sm" aria-label="Contact type" className="sm:!w-40" value={splitList(params.get('type')).length === 1 ? params.get('type')! : ''} onChange={(e) => update({ type: e.target.value || null })} options={TYPE_LABELS} placeholder="All types" />
             <Select inputSize="sm" aria-label="Stage" className="sm:!w-48" value={splitList(params.get('stage')).length === 1 ? params.get('stage')! : ''} onChange={(e) => update({ stage: e.target.value || null })} options={optList(facets?.stages)} placeholder="All stages" />
+            {hasZones && (
+              <Select inputSize="sm" aria-label="Zone" className="sm:!w-40" value={splitList(params.get('zone_id')).length === 1 ? params.get('zone_id')! : ''} onChange={(e) => update({ zone_id: e.target.value || null })} options={optList(facets?.zones)} placeholder="All zones" />
+            )}
             <Select inputSize="sm" aria-label="Opt-in" className="sm:!w-36" value={params.get('opt_in') ?? ''} onChange={(e) => update({ opt_in: e.target.value || null })} options={{ '1': 'Opted in', '0': 'Not opted in' }} placeholder="Any opt-in" />
             <Button size="sm" variant={activeFilterCount ? 'soft' : 'secondary'} icon={Filter} onClick={() => setShowFilters(true)}>
               Filters{activeFilterCount ? ` (${activeFilterCount})` : ''}
             </Button>
           </div>
           <div className="flex items-center gap-2 lg:ml-auto">
-            <ColumnChooser cols={cols} setCols={setCols} />
-            {activeFilterCount > 0 && can('whatsapp_contacts', 'edit') && (
+            <ColumnChooser cols={cols} setCols={setCols} hide={hasZones ? [] : ['zone_name']} />
+            {headOffice && activeFilterCount > 0 && can('whatsapp_contacts', 'edit') && (
               <Button size="sm" variant="ghost" icon={BookmarkPlus} onClick={() => setShowSegment(true)}>
                 Save segment
               </Button>
@@ -402,7 +428,8 @@ function ContactsTable() {
                 <>
                   <Button size="xs" variant="secondary" icon={Tag} onClick={() => setBulk('tag')}>Tag</Button>
                   <Button size="xs" variant="secondary" icon={Tags} onClick={() => setBulk('untag')}>Untag</Button>
-                  <Button size="xs" variant="secondary" icon={UserCheck} onClick={() => setBulk('assign')}>Assign</Button>
+                  {!own && <Button size="xs" variant="secondary" icon={UserCheck} onClick={() => setBulk('assign')}>Assign</Button>}
+                  {zoneActions.canMove && !allMatching && <Button size="xs" variant="secondary" icon={MapPinned} onClick={() => zoneActions.move([...selected].map((id) => target(rows.find((r) => r.id === Number(id)) ?? { id: Number(id) })), () => setSelected(new Set()))}>Move to zone</Button>}
                   <Button size="xs" variant="secondary" icon={ArrowRightLeft} onClick={() => setBulk('stage')}>Stage</Button>
                   <Button size="xs" variant="secondary" icon={ShieldCheck} onClick={() => setBulk('opt_in')}>Opt in</Button>
                   <Button size="xs" variant="secondary" icon={ShieldOff} onClick={() => setBulk('opt_out')}>Opt out</Button>
@@ -442,7 +469,7 @@ function ContactsTable() {
               <EmptyState
                 icon={ContactRound}
                 title={activeFilterCount || params.get('q') ? 'No contacts match these filters' : 'No WhatsApp contacts yet'}
-                description={activeFilterCount || params.get('q') ? 'Try removing a filter or searching by phone number.' : 'Sync leads, applicants, students and parents from the admission portal, import a file or add a contact.'}
+                description={activeFilterCount || params.get('q') ? 'Try removing a filter or searching by phone number.' : !headOffice ? 'Contacts of your zone appear here as soon as they write or apply.' : 'Sync leads, applicants, students and parents from the admission portal, import a file or add a contact.'}
                 action={activeFilterCount || params.get('q') ? <Button variant="secondary" onClick={() => { setQ(''); setParams(new URLSearchParams(), { replace: true }); }}>Clear filters</Button> : undefined}
               />
             }
@@ -456,7 +483,8 @@ function ContactsTable() {
                   can('whatsapp', 'create') && { label: 'Send template', icon: Send, onClick: () => setTemplateFor(r) },
                   can('whatsapp_contacts', 'edit') && { label: 'Edit', icon: Pencil, onClick: () => setEditing(r), divider: true },
                   can('whatsapp_contacts', 'edit') && { label: 'Change stage', icon: ArrowRightLeft, onClick: () => setRowAction({ type: 'stage', contact: r }) },
-                  can('whatsapp_contacts', 'edit') && { label: 'Assign counsellor', icon: UserCheck, onClick: () => setRowAction({ type: 'assign', contact: r }) },
+                  !own && can('whatsapp_contacts', 'edit') && { label: 'Assign counsellor', icon: UserCheck, onClick: () => setRowAction({ type: 'assign', contact: r }) },
+                  zoneActions.canMove && { label: 'Move to another zone', icon: MapPinned, onClick: () => zoneActions.move([target(r)]) },
                   can('whatsapp_contacts', 'edit') && (r.opt_in ? { label: 'Opt out', icon: ShieldOff, onClick: () => setRowAction({ type: 'opt_out', contact: r }) } : { label: 'Record opt-in', icon: ShieldCheck, onClick: () => setRowAction({ type: 'opt_in', contact: r }) }),
                   can('whatsapp_contacts', 'delete') && { label: 'Delete', icon: Trash2, danger: true, divider: true, onClick: () => removeContact(r) },
                 ]}
@@ -488,7 +516,8 @@ function ContactsTable() {
         toast.success(r.message);
         refresh();
       }} />
-      <AssignDialog open={rowAction?.type === 'assign'} onClose={() => setRowAction(null)} onSubmit={async (id) => {
+      {zoneActions.dialogs}
+      <AssignDialog open={rowAction?.type === 'assign'} zone={rowAction?.contact.zone_id} onClose={() => setRowAction(null)} onSubmit={async (id) => {
         const r = await api.post(`whatsapp/contacts/${rowAction!.contact.id}/assign`, { counsellor_id: id });
         toast.success(r.message);
         refresh();
@@ -502,7 +531,7 @@ function ContactsTable() {
       {/* bulk */}
       <TagsDialog open={bulk === 'tag'} onClose={() => setBulk(null)} title="Add tags" submitLabel="Add tags" count={selectedCount} onSubmit={(tags) => runBulk('tag', { tags })} />
       <TagsDialog open={bulk === 'untag'} onClose={() => setBulk(null)} title="Remove tags" submitLabel="Remove tags" count={selectedCount} allowNew={false} onSubmit={(tags) => runBulk('untag', { tags })} />
-      <AssignDialog open={bulk === 'assign'} onClose={() => setBulk(null)} count={selectedCount} onSubmit={(id) => runBulk('assign', { counsellor_id: id })} />
+      <AssignDialog open={bulk === 'assign'} zone={selectedZone} onClose={() => setBulk(null)} count={selectedCount} onSubmit={(id) => runBulk('assign', { counsellor_id: id })} />
       <StageDialog open={bulk === 'stage'} onClose={() => setBulk(null)} count={selectedCount} onSubmit={(stage) => runBulk('stage', { stage })} />
       <OptDialog open={bulk === 'opt_in' || bulk === 'opt_out'} optIn={bulk === 'opt_in'} onClose={() => setBulk(null)} count={selectedCount} onSubmit={(source) => runBulk(bulk!, { source })} />
       <BulkDeleteDialog open={bulk === 'delete'} onClose={() => setBulk(null)} count={selectedCount} onSubmit={() => runBulk('delete')} />
@@ -542,7 +571,7 @@ function BulkDeleteDialog({ open, onClose, count, onSubmit }: { open: boolean; o
 
 /* ================================================================================================ column chooser */
 
-function ColumnChooser({ cols, setCols }: { cols: string[]; setCols: (v: string[]) => void }) {
+function ColumnChooser({ cols, setCols, hide }: { cols: string[]; setCols: (v: string[]) => void; hide: string[] }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -563,7 +592,7 @@ function ColumnChooser({ cols, setCols }: { cols: string[]; setCols: (v: string[
         <div className="menu-panel absolute right-0 z-30 mt-2 w-60 p-2" role="dialog" aria-label="Visible columns">
           <p className="px-2 pb-1 pt-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Columns</p>
           <div className="max-h-80 overflow-y-auto">
-            {COLUMNS.map((c) => (
+            {COLUMNS.filter((c) => !hide.includes(c.key)).map((c) => (
               <label key={c.key} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800">
                 <input type="checkbox" className="form-checkbox" checked={cols.includes(c.key)} onChange={() => setCols(cols.includes(c.key) ? cols.filter((k) => k !== c.key) : [...cols, c.key])} />
                 {c.label}
@@ -631,6 +660,11 @@ function FiltersDrawer({ open, onClose, params, onApply }: { open: boolean; onCl
         <Field label="Programme">
           <Combobox multiple options={opts(facets?.programs)} value={multi('program_id')} onChange={(x) => setMulti('program_id', x)} placeholder="Any programme" />
         </Field>
+        {!!facets?.zones?.length && (
+          <Field label="Zone">
+            <Combobox multiple options={opts(facets.zones)} value={multi('zone_id')} onChange={(x) => setMulti('zone_id', x)} placeholder="Any zone" />
+          </Field>
+        )}
         <Field label="Counsellor">
           <Combobox multiple options={[{ value: 'none', label: 'Unassigned' }, { value: 'me', label: 'Assigned to me' }, ...opts(facets?.counsellors)]} value={multi('counsellor_id')} onChange={(x) => setMulti('counsellor_id', x)} placeholder="Anyone" />
         </Field>

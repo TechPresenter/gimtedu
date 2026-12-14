@@ -441,8 +441,11 @@ export default function EnquiryForm({
                       {f.required && <span className="form-required"> *</span>}
                     </label>
                     {f.type === 'select' ? (
-                      <select {...common}>
-                        <option value="">{f.placeholder || `Select ${f.label.toLowerCase()}`}</option>
+                      <select {...common} autoComplete={f.autocomplete}>
+                        <option value="">
+                          {f.placeholder || `Select ${f.label.toLowerCase()}`}
+                          {hideLabels && f.required ? ' *' : ''}
+                        </option>
                         {groupOptions(f.options || []).map((g, gi) =>
                           g.group ? (
                             <optgroup key={`g${gi}`} label={g.group}>

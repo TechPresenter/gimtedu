@@ -1,7 +1,7 @@
 import {
   Activity, AlarmClock, ArrowLeftRight, Award, BadgeCheck, BedDouble, BookCopy, BookOpenCheck, Briefcase, Building, Building2, Bus, CalendarCheck, CalendarDays,
   CalendarRange, ChartColumn, ChartPie, ClipboardList, Clock, Contact, FileBadge, Files, FileText, Gauge, Globe, GraduationCap, HandHeart, IdCard, KeyRound, Layers,
-  Library, List, Mail, MapPin, Megaphone, MessageSquareText, Newspaper, Presentation, Receipt, Route, Share2, Target, UserCheck, UserPlus, Users, Wallet,
+  Library, List, Mail, MapPin, MapPinned, Megaphone, MessageSquareText, Newspaper, PhoneCall, Presentation, Receipt, Route, Share2, Target, UserCheck, UserPlus, Users, Wallet,
   type LucideIcon,
 } from 'lucide-react';
 import type { Tone } from '@/components/ui';
@@ -119,7 +119,7 @@ const ICONS: Record<string, LucideIcon> = {
   presentation: Presentation, library: Library, building: Building, bus: Bus, briefcase: Briefcase, users: Users, globe: Globe,
   list: List, layers: Layers, 'file-text': FileText, share: Share2, gauge: Gauge, 'user-check': UserCheck, 'calendar-days': CalendarDays, receipt: Receipt,
   'alarm-clock': AlarmClock, 'calendar-range': CalendarRange, 'book-open-check': BookOpenCheck, 'file-badge': FileBadge, 'chart-column': ChartColumn, 'id-card': IdCard,
-  clock: Clock, 'arrow-left-right': ArrowLeftRight, 'book-copy': BookCopy, 'bed-double': BedDouble, 'key-round': KeyRound, route: Route, 'map-pin': MapPin,
+  clock: Clock, 'arrow-left-right': ArrowLeftRight, 'book-copy': BookCopy, 'bed-double': BedDouble, 'key-round': KeyRound, route: Route, 'map-pin': MapPin, 'map-pinned': MapPinned, 'phone-call': PhoneCall,
   target: Target, 'building-2': Building2, 'badge-check': BadgeCheck, contact: Contact, 'hand-heart': HandHeart, 'message-square-text': MessageSquareText,
   megaphone: Megaphone, mail: Mail, newspaper: Newspaper, files: Files, activity: Activity,
 };
@@ -130,6 +130,7 @@ export const reportIcon = (name: string | undefined): LucideIcon => (name && ICO
 export const AREA_TONES: Record<string, string> = {
   students: 'bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300',
   admissions: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
+  zones: 'bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300',
   attendance: 'bg-cyan-50 text-cyan-700 dark:bg-cyan-500/15 dark:text-cyan-300',
   fees: 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
   exams: 'bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300',

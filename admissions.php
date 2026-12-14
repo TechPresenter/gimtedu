@@ -221,7 +221,7 @@ page_hero(
               ['name' => 'phone', 'label' => 'Phone Number', 'type' => 'tel', 'required' => true, 'col' => 'half', 'autocomplete' => 'tel', 'country' => 'IN'],
               ['name' => 'email', 'label' => 'Email Address', 'type' => 'email', 'autocomplete' => 'email', 'maxLength' => 190],
               ['name' => 'city', 'label' => 'City', 'col' => 'half', 'maxLength' => 80, 'autocomplete' => 'address-level2'],
-              ['name' => 'state', 'label' => 'State', 'type' => 'state', 'col' => 'half', 'placeholder' => 'Select your state'],
+              home_state_field(['col' => 'half']),
               ['name' => 'program_id', 'label' => 'Program of Interest', 'type' => 'select', 'options' => sf_program_select_options($programs), 'placeholder' => 'Select a program (optional)'],
               ['name' => 'message', 'label' => 'Your Question', 'type' => 'textarea', 'rows' => 3, 'maxLength' => 2000, 'placeholder' => 'e.g. I scored 82% in Class 12. Am I eligible for a scholarship?'],
           ],

@@ -147,12 +147,20 @@ function wa_bot_default_questions(): array
             'question' => ['en' => 'Which program are you interested in?', 'hi' => 'आप किस कोर्स में रुचि रखते हैं?', 'hing' => 'Aap kis course mein interested hain?']],
         ['key' => 'city', 'type' => 'text', 'enabled' => true, 'label' => 'City', 'options' => [],
             'question' => ['en' => 'Which city are you from?', 'hi' => 'आप किस शहर से हैं?', 'hing' => 'Aap kis city se hain?']],
+        wa_bot_state_question(),
         ['key' => 'qualification', 'type' => 'choice', 'enabled' => true, 'label' => 'Current qualification',
             'options' => ['10th pass', '12th appearing', '12th pass', 'Diploma', 'Graduate', 'Postgraduate', 'Working professional'],
             'question' => ['en' => 'What is your current qualification?', 'hi' => 'आपकी वर्तमान योग्यता क्या है?', 'hing' => 'Aapki current qualification kya hai?']],
         ['key' => 'intake', 'type' => 'choice', 'enabled' => true, 'label' => 'Preferred intake', 'options' => [],
             'question' => ['en' => 'When would you like to join?', 'hi' => 'आप कब से पढ़ाई शुरू करना चाहेंगे?', 'hing' => 'Aap kab join karna chahenge?']],
     ];
+}
+
+/** "Which state are you from?": the home state decides the zone (and so the counsellor) of a new lead. */
+function wa_bot_state_question(): array
+{
+    return ['key' => 'state', 'type' => 'text', 'enabled' => true, 'label' => 'State', 'options' => [],
+        'question' => ['en' => 'Which state are you from?', 'hi' => 'आप किस राज्य से हैं?', 'hing' => 'Aap kis state se hain?']];
 }
 
 /** Every bot setting with its default (seeded with INSERT IGNORE by database/seed/09_wa_5_bot.php). */
@@ -224,12 +232,17 @@ function wa_bot_int_list(string $key): array
     return is_array($v) ? array_values(array_unique(array_filter(array_map('intval', $v)))) : [];
 }
 
-/** Lead-qualification questions (sanitised; defaults when the setting is broken). */
+/** Lead-qualification questions (sanitised; defaults when the setting is broken). Lists saved before the zones get the state question after the city. */
 function wa_bot_qualify_questions(bool $onlyEnabled = false): array
 {
     $list = json_decode((string) wa_bot_cfg('qualify_questions'), true);
     if (!is_array($list) || !$list) {
         $list = wa_bot_default_questions();
+    }
+    $keys = array_map(fn ($q) => is_array($q) ? ($q['key'] ?? '') : '', array_values($list));
+    if (!in_array('state', $keys, true)) {
+        $city = array_search('city', $keys, true);
+        array_splice($list, $city === false ? count($list) : $city + 1, 0, [wa_bot_state_question()]);
     }
     $out = [];
     foreach ($list as $q) {
@@ -302,6 +315,8 @@ function wa_bot_t(string $key, string $lang, array $vars = []): string
         'invalid_name' => ['Please type just your name (for example: Rahul Sharma), or type *skip*.', 'कृपया केवल अपना नाम लिखें (जैसे: राहुल शर्मा), या *skip* लिखें।', 'Please sirf apna naam likhiye (jaise: Rahul Sharma), ya *skip* likhiye.'],
         'invalid_city' => ['Please type just the name of your city (for example: Lucknow), or type *skip*.', 'कृपया केवल अपने शहर का नाम लिखें (जैसे: लखनऊ), या *skip* लिखें।',
             'Please sirf apne city ka naam likhiye (jaise: Lucknow), ya *skip* likhiye.'],
+        'invalid_state' => ['Please type just the name of your state (for example: Bihar), or type *skip*.', 'कृपया केवल अपने राज्य का नाम लिखें (जैसे: बिहार), या *skip* लिखें।',
+            'Please sirf apne state ka naam likhiye (jaise: Bihar), ya *skip* likhiye.'],
         'invalid_program' => ['Please pick a program from the list or type its name (for example: BBA), or type *skip*.', 'कृपया सूची से कोर्स चुनें या उसका नाम लिखें (जैसे: BBA), या *skip* लिखें।',
             'Please list se course chuniye ya uska naam likhiye (jaise: BBA), ya *skip* likhiye.'],
         'invalid_choice' => ['Please choose one of the options, or type *skip*.', 'कृपया कोई एक विकल्प चुनें, या *skip* लिखें।', 'Please koi ek option chuniye, ya *skip* likhiye.'],
@@ -1398,24 +1413,28 @@ function wa_bot_set_handover(int $contactId, bool $handedOver, string $reason = 
  * Counsellor assignment
  * ================================================================================================================= */
 
-/** Users who receive bot hand-overs: the configured list, else the admission team, else inbox agents. Active only. */
+/**
+ * Users who receive bot hand-overs of contacts WITHOUT a zone: the configured list, else the admission team, else inbox
+ * agents. Active Head Office staff only: the contacts of a zone go to the counsellors of that zone (wa_zone_owner()).
+ */
 function wa_bot_counsellor_pool(): array
 {
+    $office = fn (array $ids) => array_values(array_filter($ids, fn ($id) => !wa_zone_user($id)));
     $ids = wa_bot_int_list('handover_users');
     if ($ids) {
         $in = implode(',', array_fill(0, count($ids), '?'));
-        $rows = array_map('intval', db_column("SELECT id FROM users WHERE status = 'active' AND id IN ($in) ORDER BY id", $ids));
+        $rows = $office(array_map('intval', db_column("SELECT id FROM users WHERE status = 'active' AND id IN ($in) ORDER BY id", $ids)));
         if ($rows) {
             return $rows;
         }
     }
-    $rows = array_map('intval', db_column("SELECT DISTINCT u.id FROM users u JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id
-                                           WHERE u.status = 'active' AND r.slug IN ('admission-counsellor', 'admission-officer', 'admission-manager') ORDER BY u.id"));
+    $rows = $office(array_map('intval', db_column("SELECT DISTINCT u.id FROM users u JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id
+                                           WHERE u.status = 'active' AND r.slug IN ('admission-counsellor', 'admission-officer', 'admission-manager') ORDER BY u.id")));
     if ($rows) {
         return $rows;
     }
     if (function_exists('wa_inbox_agent_ids')) {
-        $rows = wa_inbox_agent_ids();
+        $rows = $office(wa_inbox_agent_ids());
         sort($rows);
         if ($rows) {
             return $rows;
@@ -1425,9 +1444,20 @@ function wa_bot_counsellor_pool(): array
                                           WHERE u.status = 'active' AND r.is_super = 1 ORDER BY u.id"));
 }
 
-/** Counsellor for a contact: its lead owner when active, else the next one in the round-robin. */
+/**
+ * Counsellor for a contact: its lead owner when active, else the next one in the round-robin. A contact of a zone: the next
+ * counsellor of that zone, null when it has none (the zonal head sees the lead). $advance false = only show who it would be.
+ */
 function wa_bot_pick_counsellor(array $contact, bool $advance = true): ?int
 {
+    if (!empty($contact['zone_id'])) {
+        if ($advance) {
+            return wa_zone_owner((int) $contact['id']);
+        }
+        $pool = zone_people((int) $contact['zone_id'], 'own');
+        $last = (int) db_value('SELECT last_assigned_user_id FROM zones WHERE id = ?', [(int) $contact['zone_id']]);
+        return current(array_filter($pool, fn ($id) => $id > $last)) ?: ($pool[0] ?? null);
+    }
     $owner = (int) ($contact['counsellor_id'] ?? 0);
     if ($owner && db_value("SELECT id FROM users WHERE id = ? AND status = 'active'", [$owner])) {
         return $owner;
@@ -1509,7 +1539,7 @@ function wa_bot_next_question(array $contact, array $meta): ?array
         if ($k === 'program' && (!empty($contact['program_id']) || trim((string) ($contact['program_name'] ?? '')) !== '')) {
             continue;
         }
-        if ($k === 'city' && trim((string) ($contact['city'] ?? '')) !== '') {
+        if (($k === 'city' || $k === 'state') && trim((string) ($contact[$k] ?? '')) !== '') {
             continue;
         }
         return $q;
@@ -1547,6 +1577,34 @@ function wa_bot_question_message(array $q, string $lang): array
             'sections' => [['title' => mb_substr($q['label'], 0, 24), 'rows' => array_map(fn ($o, $i) => ['id' => 'bot:opt:' . $q['key'] . ':' . $i, 'title' => mb_substr($o, 0, 24)], $opts, array_keys($opts))]]]];
     }
     return ['type' => 'text', 'body' => $text];
+}
+
+/** Official name of the Indian state in a free answer ("Bihar", "UP", "Patna, Bihar", "main Bihar se hoon", "बिहार"), null when there is none. */
+function wa_bot_state_name(string $text): ?string
+{
+    static $hindi = ['आंध्र प्रदेश' => 'Andhra Pradesh', 'अरुणाचल' => 'Arunachal Pradesh', 'असम' => 'Assam', 'बिहार' => 'Bihar', 'छत्तीसगढ़' => 'Chhattisgarh', 'गोवा' => 'Goa', 'गुजरात' => 'Gujarat',
+        'हरियाणा' => 'Haryana', 'हिमाचल' => 'Himachal Pradesh', 'झारखंड' => 'Jharkhand', 'कर्नाटक' => 'Karnataka', 'केरल' => 'Kerala', 'मध्य प्रदेश' => 'Madhya Pradesh', 'महाराष्ट्र' => 'Maharashtra',
+        'मणिपुर' => 'Manipur', 'मेघालय' => 'Meghalaya', 'मिज़ोरम' => 'Mizoram', 'मिजोरम' => 'Mizoram', 'नागालैंड' => 'Nagaland', 'ओडिशा' => 'Odisha', 'उड़ीसा' => 'Odisha', 'पंजाब' => 'Punjab',
+        'राजस्थान' => 'Rajasthan', 'सिक्किम' => 'Sikkim', 'तमिलनाडु' => 'Tamil Nadu', 'तेलंगाना' => 'Telangana', 'त्रिपुरा' => 'Tripura', 'उत्तर प्रदेश' => 'Uttar Pradesh', 'यूपी' => 'Uttar Pradesh',
+        'उत्तराखंड' => 'Uttarakhand', 'पश्चिम बंगाल' => 'West Bengal', 'बंगाल' => 'West Bengal', 'दिल्ली' => 'Delhi', 'जम्मू' => 'Jammu & Kashmir', 'कश्मीर' => 'Jammu & Kashmir', 'लद्दाख' => 'Ladakh', 'चंडीगढ़' => 'Chandigarh'];
+    foreach ($hindi as $hi => $name) {
+        if (str_contains($text, $hi)) {
+            return address_state_normalize($name);
+        }
+    }
+    $text = (string) preg_replace('/\bj\s*(&|and|n)\s*k\b/i', 'Jammu and Kashmir', $text);
+    foreach (array_merge([$text], array_reverse(preg_split('/\s*[,;\/|]\s*|\s+-\s+/u', $text) ?: [])) as $part) {
+        if ($s = address_state_normalize($part)) {
+            return $s;
+        }
+    }
+    $n = ' ' . trim((string) preg_replace('/[^a-z]+/', ' ', strtolower(str_replace('&', ' and ', $text)))) . ' ';
+    foreach (address_india_states() as $s) {
+        if (str_contains($n, ' ' . trim((string) preg_replace('/[^a-z]+/', ' ', strtolower(str_replace('&', ' and ', $s)))) . ' ')) {
+            return $s;
+        }
+    }
+    return null;
 }
 
 /** Does the text read like a question rather than an answer? */
@@ -1636,6 +1694,17 @@ function wa_bot_accept_answer(array $q, string $text, ?string $payload, string $
         }
         $v = preg_match('/^[a-z .\']+$/i', $v) ? ucwords(mb_strtolower($v)) : $v;
         return ['status' => 'ok', 'value' => $v];
+    }
+    if ($q['key'] === 'state') {
+        $v = trim((string) preg_replace('/^(i\s+am\s+from|i\'m\s+from|im\s+from|from|main|mai|my\s+state\s+is|state)\s+/iu', '', $text));
+        $v = trim((string) preg_replace('/\s+(se\s+(hoon|hu|hun|hai|h))\s*$|\s+से(\s+(हूँ|हूं))?$/iu', '', $v), " .!,:\t");
+        if ($s = wa_bot_state_name($v)) {
+            return ['status' => 'ok', 'value' => $s];
+        }
+        if ($v === '' || mb_strlen($v) > 60 || preg_match('/\d/', $v) || count(preg_split('/\s+/u', $v) ?: []) > 5 || in_array(wa_bot_norm($v), ['ok', 'okay', 'yes', 'haan', 'ha', 'ji', 'hmm'], true)) {
+            return ['status' => 'invalid'];
+        }
+        return ['status' => 'ok', 'value' => preg_match('/^[a-z .\']+$/i', $v) ? ucwords(mb_strtolower($v)) : $v]; // not an Indian state: Head Office list, the chat goes on
     }
     if ($q['key'] === 'city') {
         $v = trim((string) preg_replace('/^(i\s+am\s+from|i\'m\s+from|from|main|mai)\s+/iu', '', $text));
@@ -1815,7 +1884,7 @@ function wa_bot_decide(array $contact, array $meta, array $msg, array $opts = []
                     $flow['pending'] = null;
                     $flow['retries'] = 0;
                 } else {
-                    $hint = $q['type'] === 'program' ? 'invalid_program' : ($q['type'] === 'choice' ? 'invalid_choice' : ($q['key'] === 'name' ? 'invalid_name' : ($q['key'] === 'city' ? 'invalid_city' : 'invalid_choice')));
+                    $hint = $q['type'] === 'program' ? 'invalid_program' : ($q['type'] === 'choice' ? 'invalid_choice' : ($q['key'] === 'name' ? 'invalid_name' : (in_array($q['key'], ['city', 'state'], true) ? 'invalid_' . $q['key'] : 'invalid_choice')));
                     $out['messages'][] = ['type' => 'text', 'body' => wa_bot_t($hint, $lang)];
                     $out['messages'][] = wa_bot_question_message($q, $lang);
                     return $finish($out);
@@ -1831,8 +1900,14 @@ function wa_bot_decide(array $contact, array $meta, array $msg, array $opts = []
                 if ($q['key'] === 'name') {
                     $out['contact']['name'] = $acc['value'];
                     $firstName = trim((string) explode(' ', (string) $acc['value'])[0]);
+                } elseif ($q['key'] === 'state') {
+                    $out['contact']['state'] = $acc['value'];
                 } elseif ($q['key'] === 'city') {
                     $out['contact']['city'] = $acc['value'];
+                    if (trim((string) ($contact['state'] ?? '')) === '' && ($state = wa_bot_state_name((string) $acc['value']))) {
+                        $out['contact']['state'] = $meta['answers']['state'] = $state; // "Patna, Bihar" or "Delhi": do not ask again
+                        $out['contact']['city'] = $meta['answers']['city'] = trim((string) (preg_split('/\s*[,;\/|]\s*/u', (string) $acc['value'])[0] ?? '')) ?: $acc['value'];
+                    }
                 } elseif ($q['key'] === 'program') {
                     $flow['program_id'] = $acc['program_id'] ?? null;
                     if (!empty($acc['program_id'])) {
@@ -2114,13 +2189,17 @@ function wa_bot_process(array $contact, array $conv, array $msg, ?string $button
     }
     // ---- contact updates
     if ($d['contact']) {
-        $set = array_intersect_key($d['contact'], array_flip(['name', 'city', 'program_id', 'program_name', 'language']));
+        $set = array_intersect_key($d['contact'], array_flip(['name', 'city', 'state', 'program_id', 'program_name', 'language']));
         if (isset($set['language'])) {
             $set['language'] = $set['language'] === 'hi' ? 'hi' : 'en';
         }
         if ($set) {
             $set['interakt_synced_at'] = null;
             db_update('wa_contacts', $set, 'id = ?', [$cid]);
+            if (isset($set['state'])) {
+                wa_zone_from_state($cid, true);
+                wa_zone_owner($cid); // a counsellor sees only the own chats: do not wait until every question is answered
+            }
             $contact = wa_contact($cid) ?: $contact;
         }
     } elseif ($lang === 'hi' && ($contact['language'] ?? 'en') !== 'hi') {
@@ -2262,7 +2341,7 @@ function wa_bot_handover(array $contact, array $conv, string $reason, string $la
         $set += ['status' => 'open', 'resolved_at' => null, 'resolved_by' => null];
     }
     db_update('wa_conversations', $set, 'id = ?', [(int) $conv['id']]);
-    if ($uid && empty($contact['counsellor_id'])) {
+    if ($uid && empty($contact['counsellor_id']) && empty($contact['zone_id'])) { // a contact of a zone got its person above
         db_update('wa_contacts', ['counsellor_id' => $uid], 'id = ?', [$cid]);
     }
     $s = wa_bot_session($cid, true);
@@ -2288,7 +2367,7 @@ function wa_bot_handover(array $contact, array $conv, string $reason, string $la
             if ($uid) {
                 notify($uid, 'whatsapp', 'WhatsApp chat handed over to you', $who . ' — ' . $label . '.' . ($first !== '' ? ' ' . mb_substr($first, 0, 300) : ''), $url, 'message-circle');
             } else {
-                notify('perm:whatsapp', 'whatsapp', 'WhatsApp chat needs a counsellor', $who . ' — ' . $label . '.', $url, 'message-circle');
+                notify('perm:whatsapp', 'whatsapp', 'WhatsApp chat needs a counsellor', $who . ' — ' . $label . '.', $url, 'message-circle', ['wa_contacts', $cid]);
             }
         } catch (Throwable $e) {
             error_log('[GIMT] WhatsApp bot hand-over notification failed: ' . $e->getMessage());
@@ -2304,12 +2383,13 @@ function wa_bot_handover(array $contact, array $conv, string $reason, string $la
  * The enquiry (setting wa_bot_create_enquiry, default on) goes through the WhatsApp CRM (wa_crm_create_enquiry): a new
  * Admissions › Enquiries record (source whatsapp, assigned to the lead owner) or a link to the number's open enquiry, so
  * leads that start on WhatsApp reach the admission portal. Its number is quoted in the owner's notification, the inbox
- * trail and the activity log. Returns the CRM result, or null when switched off / the CRM helper is not loaded.
+ * trail and the activity log. A contact of a zone is not given to anybody before: the new enquiry goes to the next counsellor
+ * of the zone and the contact follows it. Returns the CRM result, or null when switched off / the CRM helper is not loaded.
  */
 function wa_bot_on_qualified(array $contact, array $meta): ?array
 {
     $cid = (int) $contact['id'];
-    $owner = (int) ($contact['counsellor_id'] ?? 0) ?: wa_bot_pick_counsellor($contact);
+    $owner = (int) ($contact['counsellor_id'] ?? 0) ?: (empty($contact['zone_id']) ? wa_bot_pick_counsellor($contact) : null);
     if ($owner && empty($contact['counsellor_id'])) {
         db_update('wa_contacts', ['counsellor_id' => $owner], 'id = ?', [$cid]);
     }
@@ -2319,7 +2399,7 @@ function wa_bot_on_qualified(array $contact, array $meta): ?array
     }
     $a = $meta['answers'] ?? [];
     $who = ($a['name'] ?? '') ?: wa_bot_contact_label($contact);
-    $bits = array_filter([$a['program'] ?? null, $a['city'] ?? null, $a['qualification'] ?? null, isset($a['intake']) ? 'intake ' . $a['intake'] : null]);
+    $bits = array_unique(array_filter([$a['program'] ?? null, $a['city'] ?? null, $a['state'] ?? null, $a['qualification'] ?? null, isset($a['intake']) ? 'intake ' . $a['intake'] : null]));
     $conv = wa_conversation_for($cid);
 
     // ---- ERP admission enquiry (created, or linked to the open enquiry of the same mobile number)
@@ -2327,7 +2407,7 @@ function wa_bot_on_qualified(array $contact, array $meta): ?array
     if (wa_bot_flag('create_enquiry') && function_exists('wa_crm_create_enquiry')) {
         $details = [];
         foreach ($a as $k => $v) {
-            if (!in_array($k, ['name', 'city', 'program'], true) && trim((string) $v) !== '') {
+            if (!in_array($k, ['name', 'city', 'state', 'program'], true) && trim((string) $v) !== '') {
                 $details[] = ($k === 'intake' ? 'Preferred intake' : label_from_key($k)) . ': ' . $v;
             }
         }
@@ -2345,6 +2425,9 @@ function wa_bot_on_qualified(array $contact, array $meta): ?array
         } catch (Throwable $e) {
             $enq = ['ok' => false, 'created' => false, 'enquiry_id' => null, 'enquiry_no' => null, 'error' => $e->getMessage()];
         }
+    }
+    if (!empty(wa_contact($cid)['zone_id'])) {
+        $owner = wa_zone_owner($cid); // the person of the enquiry; the next counsellor of the zone when no enquiry was created
     }
     $enqNo = !empty($enq['ok']) ? (string) ($enq['enquiry_no'] ?? '') : '';
     $enqText = $enq === null ? '' : ($enqNo !== '' ? (!empty($enq['created']) ? 'admission enquiry ' . $enqNo . ' created' : 'linked to admission enquiry ' . $enqNo)
@@ -2367,7 +2450,7 @@ function wa_bot_on_qualified(array $contact, array $meta): ?array
     if (!empty($enq['created']) && $enqNo !== '' && !(function_exists('wa_crm_quiet') && wa_crm_quiet())) {
         try {
             notify('perm:enquiries', 'enquiry', 'New WhatsApp enquiry', $who . ' — qualified by the WhatsApp AI bot' . ($bits ? ': ' . implode(', ', $bits) : '') . ' (' . $enqNo . ').',
-                'admin/enquiries?q=' . rawurlencode(substr((string) preg_replace('/\D/', '', (string) ($contact['phone'] ?? '')), -10)), 'message-circle');
+                'admin/enquiries?q=' . rawurlencode(substr((string) preg_replace('/\D/', '', (string) ($contact['phone'] ?? '')), -10)), 'message-circle', ['enquiries', (int) $enq['enquiry_id']]);
         } catch (Throwable $e) {
             error_log('[GIMT] WhatsApp bot enquiry notification failed: ' . $e->getMessage());
         }
@@ -2394,10 +2477,10 @@ function wa_bot_extractive_summary(int $contactId): string
     $a = $meta['answers'];
     $lines = [];
     $who = ($a['name'] ?? '') ?: ($c['name'] ?: 'Contact ' . wa_bot_phone_label($c['phone'] ?? ''));
-    $parts = array_filter([($a['city'] ?? '') ?: $c['city'], ($a['program'] ?? '') ? 'interested in ' . $a['program'] : ($c['program_name'] ? 'interested in ' . $c['program_name'] : null)]);
+    $parts = array_unique(array_filter([($a['city'] ?? '') ?: $c['city'], ($a['state'] ?? '') ?: $c['state'], ($a['program'] ?? '') ? 'interested in ' . $a['program'] : ($c['program_name'] ? 'interested in ' . $c['program_name'] : null)]));
     $lines[] = $who . ($parts ? ' — ' . implode(', ', $parts) : '') . '.';
     $q = array_filter(['Qualification' => $a['qualification'] ?? null, 'Intake' => $a['intake'] ?? null]);
-    foreach (array_diff_key($a, array_flip(['name', 'city', 'program', 'qualification', 'intake'])) as $k => $v) {
+    foreach (array_diff_key($a, array_flip(['name', 'city', 'state', 'program', 'qualification', 'intake'])) as $k => $v) {
         $q[label_from_key($k)] = $v;
     }
     if ($q) {
@@ -2495,7 +2578,7 @@ function wa_bot_refresh_summary(int $contactId, bool $useAi = false): string
 function wa_bot_test(string $text, array $state, array $history, array $contactIn = [], ?string $payload = null): array
 {
     $contact = ['id' => 0, 'name' => mb_substr(trim((string) ($contactIn['name'] ?? '')), 0, 60) ?: null, 'contact_type' => in_array($contactIn['contact_type'] ?? 'lead', ['lead', 'student', 'applicant', 'guardian'], true) ? ($contactIn['contact_type'] ?? 'lead') : 'lead',
-        'program_id' => null, 'program_name' => null, 'city' => null, 'language' => 'en', 'status' => 'active', 'stage' => 'new_enquiry'];
+        'program_id' => null, 'program_name' => null, 'city' => null, 'state' => null, 'zone_id' => null, 'language' => 'en', 'status' => 'active', 'stage' => 'new_enquiry'];
     $meta = wa_bot_meta_decode(['_flow' => is_array($state['flow'] ?? null) ? $state['flow'] : []] + (is_array($state['answers'] ?? null) ? $state['answers'] : []));
     $meta['lang'] = in_array($state['lang'] ?? '', WA_BOT_LANGS, true) ? $state['lang'] : null;
     if (!empty($meta['flow']['handed_over'])) {
@@ -2505,11 +2588,12 @@ function wa_bot_test(string $text, array $state, array $history, array $contactI
                 'errors' => [], 'latency_ms' => 0, 'handover' => null, 'handover_to' => null, 'pool_size' => 0, 'lang' => $meta['lang'] ?? 'en', 'state' => 'handed_over', 'qualified' => false,
                 'contact_updates' => [], 'stage' => null, 'note' => 'The bot is silent after a hand-over — a counsellor answers this chat now. In the inbox, "Hand back to bot" turns it on again.']];
     }
-    foreach (['name', 'city'] as $k) {
+    foreach (['name', 'city', 'state'] as $k) {
         if (isset($meta['answers'][$k])) {
             $contact[$k] = $meta['answers'][$k];
         }
     }
+    $contact['zone_id'] = zone_by_state($contact['state']);
     if (!empty($meta['flow']['program_id'])) {
         $contact['program_id'] = (int) $meta['flow']['program_id'];
     }
@@ -2520,7 +2604,7 @@ function wa_bot_test(string $text, array $state, array $history, array $contactI
         }
     }
     $d = wa_bot_decide($contact, $meta, ['type' => 'text', 'text' => $text, 'payload' => $payload], ['history' => $hist, 'test' => true]);
-    $pool = $d['handover'] ? wa_bot_counsellor_pool() : [];
+    $pool = $d['handover'] ? ($contact['zone_id'] ? zone_people($contact['zone_id'], 'own') : wa_bot_counsellor_pool()) : [];
     $next = $d['handover'] ? wa_bot_pick_counsellor($contact, false) : null;
     $name = $next ? (string) db_value('SELECT name FROM users WHERE id = ?', [$next]) : null;
     $messages = array_map(function ($m) use ($d, $name) {
@@ -2545,13 +2629,13 @@ function wa_bot_test(string $text, array $state, array $history, array $contactI
  * Admin: settings, analytics, sessions, courses, FAQs
  * ================================================================================================================= */
 
-/** Users who can be picked for hand-overs (WhatsApp inbox access). */
+/** Users who can be picked for hand-overs of contacts without a zone (Head Office staff with WhatsApp inbox access). */
 function wa_bot_user_options(): array
 {
     $rows = db_all("SELECT DISTINCT u.id, u.name, u.designation FROM users u JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id
                     LEFT JOIN role_permissions rp ON rp.role_id = r.id LEFT JOIN permissions p ON p.id = rp.permission_id
                     WHERE u.status = 'active' AND (r.is_super = 1 OR (p.module = 'whatsapp' AND p.action = 'view')) ORDER BY u.name");
-    return array_map(fn ($r) => ['value' => (int) $r['id'], 'label' => $r['name'], 'sub' => $r['designation']], $rows);
+    return array_values(array_map(fn ($r) => ['value' => (int) $r['id'], 'label' => $r['name'], 'sub' => $r['designation']], array_filter($rows, fn ($r) => !wa_zone_user($r['id']))));
 }
 
 /** Settings payload for Chatbot › Settings (no secrets). */
@@ -2683,7 +2767,8 @@ function wa_bot_save_settings(array $in): array
             $keys[$clean['key']] = true;
             $qs[] = $clean;
         }
-        if (count($qs) > 8) {
+        // the state question is always there (zones), it does not count
+        if (count(array_filter($qs, static fn (array $q): bool => $q['key'] !== 'state')) > 8) {
             $errors['qualify_questions'] = 'Use at most 8 qualification questions.';
         }
         $save['wa_bot_qualify_questions'] = wa_bot_json($qs);

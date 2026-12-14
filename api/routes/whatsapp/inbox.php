@@ -125,6 +125,9 @@ route('POST', '/whatsapp/inbox/conversations/{id:\d+}/assign', function ($p) {
     if ($userId !== null && !in_array($userId, wa_inbox_agent_ids(), true)) {
         api_error('Choose a team member who has access to the WhatsApp inbox.', 422, ['user_id' => 'This user cannot work the WhatsApp inbox.']);
     }
+    if ($e = wa_chat_error(wa_contact((int) $conv['contact_id']) ?? [], (int) $conv['assigned_to'] ?: null, $userId)) {
+        api_error($e, zone_restricted() && zone_login((int) user_id())['level'] === 'own' ? 403 : 422, ['user_id' => $e]);
+    }
     // an agent without "edit" may only claim; that update is guarded so two agents cannot claim the same chat
     $summary = wa_inbox_assign($conv, $userId, $canClaim && !can('whatsapp', 'edit'));
     if ($summary === null) {

@@ -38,6 +38,10 @@ return [
     'export' => true,
     'hooks' => [
         'validate' => function (array $data, ?int $id, ?array $old, array $input): array {
+            $adm = (int) ($data['admission_id'] ?? ($old['admission_id'] ?? 0));
+            if ($adm && !db_value('SELECT COUNT(*) FROM admissions WHERE id = ?', [$adm])) {
+                api_error('Application not found. It may have been deleted.', 404); // also a record of another zone
+            }
             $status = $data['status'] ?? ($old['status'] ?? 'pending');
             if ($status === 'rejected' && trim((string) ($data['remarks'] ?? ($old['remarks'] ?? ''))) === '') {
                 return ['remarks' => 'Enter the reason the document was rejected.'];

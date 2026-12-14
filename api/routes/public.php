@@ -6,9 +6,12 @@
  *   GET  /api/public/csrf                {token} — fresh CSRF token for a page that has been open a long time
  *   GET  /api/public/form-token          {token, csrf, captcha: {provider, siteKey} | null, minSeconds} — one-time form
  *                                        token "_ft" (+ captcha config) for islands that did not get one from the page
- *   POST /api/public/contact             name, email, phone, enquiry_type, message, consent [, subject]   -> contact_messages
- *   POST /api/public/enquiry             name, phone [, email, program_id | program, city, state, country, message, source,
+ *   POST /api/public/contact             name, email, phone, state, enquiry_type, message, consent [, subject] -> contact_messages
+ *   POST /api/public/enquiry             name, phone, state [, email, program_id | program, city, country, message, source,
  *                                        form, utm_*] -> enquiries (form=faq-question requires the message)
+ *                                        state = home state: a name of site_states() or "Outside India"; it decides the zone and
+ *                                        the counsellor (pf_home_state(), app/services/zones.php). Required when the field is sent;
+ *                                        a post without the field (page from an old cache) goes to the Head Office list.
  *   POST /api/public/newsletter          email [, name, source]                                           -> newsletter_subscribers
  *   POST /api/public/apply               multipart online application (fields + doc_<type> files)         -> admissions (+ documents)
  *   POST /api/public/event-registration  event_id, name, email [, phone, organization]                    -> event_registrations

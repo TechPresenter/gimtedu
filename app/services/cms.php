@@ -318,7 +318,7 @@ function cms_link_fd(string $name, string $label, array $o = []): array
 function cms_stat_item_fields(): array
 {
     return [
-        cms_fd('text', 'value', 'Value', ['required' => true, 'max' => 20, 'col' => 4, 'placeholder' => '1000']),
+        cms_fd('text', 'value', 'Value', ['required' => true, 'max' => 20, 'col' => 4, 'placeholder' => '1000', 'when' => ['source' => '']]),
         cms_fd('text', 'prefix', 'Prefix', ['max' => 5, 'col' => 4, 'placeholder' => '₹']),
         cms_fd('text', 'suffix', 'Suffix', ['max' => 10, 'col' => 4, 'placeholder' => '+']),
         cms_fd('text', 'label', 'Label', ['required' => true, 'max' => 60, 'col' => 12]),
@@ -474,7 +474,7 @@ function cms_section_types(): array
                     cms_fd('url', 'url', 'Link', ['col' => 6]), cms_fd('text', 'link_label', 'Link label', ['max' => 40, 'col' => 6])]]),
                 cms_fd('toggle', 'show_map', 'Show the campus map', ['col' => 6, 'default' => false, 'help' => 'The interactive "Take a walk around the campus" map below the photo slider.']),
             ]],
-        'zones' => ['label' => 'Our Zones (map of India)', 'icon' => 'map', 'description' => 'Proposed zone-wise offices on the map of India, with a panel per zone (the same map as on the Our Zones page).',
+        'zones' => ['label' => 'Our Zones (map of India)', 'icon' => 'map', 'description' => 'Zone-wise offices (open and proposed) on the map of India, with a panel per zone (the same map as on the Our Zones page).',
             'title_label' => 'Heading', 'subtitle_label' => 'Intro', 'title_required' => true, 'fields' => [
                 $eyebrow, $anchor, cms_link_fd('view_all', 'Button'),
             ]],
@@ -1377,10 +1377,10 @@ function cms_menu_fallback(string $location): array
                 $l('Events', '/events', ['icon' => 'calendar-check', 'description' => 'Seminars, fests and workshops']),
                 $l('Notice Board', '/notices', ['icon' => 'megaphone', 'description' => 'Circulars, exam and holiday notices']),
             ]]),
+            $l('Our Zones', '/office-network', ['icon' => 'map']),
             $l('About', '/about', ['children' => [
                 $l('About GIMT', '/about', ['icon' => 'landmark', 'description' => 'Our story, campus and values']),
                 $l('Vision & Mission', '/vision-mission', ['icon' => 'target', 'description' => 'What drives us every day']),
-                $l('Our Zones', '/office-network', ['icon' => 'network', 'description' => 'Six proposed zones across India']),
                 $l('Approvals & Affiliations', '/about#approvals', ['icon' => 'badge-check', 'description' => 'Recognitions of our programs']),
                 $l('Mandatory Disclosure', '/mandatory-disclosure', ['icon' => 'file-text', 'description' => 'Statutory information about GIMT']),
                 $l('Policies', '/policies', ['icon' => 'shield-check', 'description' => 'Anti-ragging, grievance & POSH']),
@@ -1395,7 +1395,7 @@ function cms_menu_fallback(string $location): array
             $l('Hostel (Proposed)', '/hostel'), $l('Photo Gallery', '/gallery'), $l('Our Zones', '/office-network'), $l('Contact Us', '/contact')],
         'header_quick' => [$l('Certificate Courses', '/certifications', ['icon' => 'award']), $l('Fees & Scholarships', '/admissions#fees', ['icon' => 'wallet']),
             $l('Admission Process', '/admissions#process', ['icon' => 'clipboard-check']), $l('Placements', '/placement', ['icon' => 'briefcase-business']),
-            $l('Notices', '/notices', ['icon' => 'megaphone']), $l('Events', '/events', ['icon' => 'calendar-days']), $l('Our Zones', '/office-network', ['icon' => 'map']),
+            $l('Notices', '/notices', ['icon' => 'megaphone']), $l('Events', '/events', ['icon' => 'calendar-days']),
             $l('Contact Us', '/contact', ['icon' => 'map-pin'])],
         'footer_academics' => [$l('All Programs', '/programs'), $l('Undergraduate', '/programs?category=ug'), $l('Postgraduate', '/programs?category=pg'), $l('Diploma', '/programs?category=diploma'),
             $l('Certificate Courses', '/certifications'), $l('Management', '/programs/management-studies'), $l('Computer Science', '/programs/computer-science-engineering'), $l('Computer Applications', '/programs/computer-applications'),
@@ -1530,7 +1530,7 @@ function cms_public_routes(): array
     return [
         '/' => $d('Home', 'index.php', 'Global Institute of Management & Technology (GIMT), Noida — industry-focused UG, PG, diploma and certificate programs.', 1.0, 'daily'),
         '/about' => $d('About GIMT', 'about.php', 'Our story, vision and mission, programs and campus.', 0.8, 'monthly'),
-        '/office-network' => $d('Our Zones', 'office-network.php', 'Proposed All India zone-wise office network of GIMT Group of Institutes: head office, six zonal offices and state offices on a map of India.', 0.6, 'monthly'),
+        '/office-network' => $d('Our Zones', 'office-network.php', 'All India zone-wise office network of GIMT Group of Institutes: open offices in Noida and Kolkata, proposed zonal and state offices on a map of India.', 0.6, 'monthly'),
         '/programs' => $d('Programs', 'programs.php', 'Explore undergraduate, postgraduate, diploma and certificate programs at GIMT.', 0.9, 'weekly'),
         '/certifications' => $d('Certificate Courses', 'certifications.php', 'Short certificate courses in management, computers, communication, AI and career skills at GIMT Noida.', 0.8, 'weekly'),
         '/admissions' => $d('Admissions', 'admissions.php', 'Admission process, eligibility, fees, scholarships and important dates.', 0.9, 'weekly'),

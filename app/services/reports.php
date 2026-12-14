@@ -15,6 +15,7 @@
  *   select    SELECT list for rows                           columns  [{key,label,format,sub,sub_label,labels,suffix}]
  *   sorts     {columnKey: sql expr}  default_sort [key,dir]  tiebreak extra ORDER BY expression (plain reports)
  *   search[]  columns matched by ?q=                         kpis/chart  fn (array $ctx) => [...]
+ *   zone      zone_id column → zone filter for Head Office   data     fn ($f) => rows, instead of one SELECT (sorted/paginated in PHP)
  *   filters   {name: cfg}   name date → ?from&to, session → ?session_id ('all' = every session, absent = current),
  *             department → ?department_id, program → ?program_id, semester → ?semester, others → ?{name}.
  *             cfg: col | sql (one ? param) | sql_map {value: sql} | having_map {value: [sql, args]} | apply=false (handled in prepare),
@@ -36,6 +37,7 @@ function reports_areas(): array
     return [
         'students' => ['label' => 'Students', 'icon' => 'graduation-cap', 'description' => 'Enrolment register, strength and demographics'],
         'admissions' => ['label' => 'Admissions', 'icon' => 'user-plus', 'description' => 'Applications, conversion, sources and seat fill'],
+        'zones' => ['label' => 'Zones', 'icon' => 'map-pinned', 'description' => 'Leads, admissions and fees per zone and per counsellor'],
         'attendance' => ['label' => 'Attendance', 'icon' => 'calendar-check', 'description' => 'Student, subject and department attendance with daily trends'],
         'fees' => ['label' => 'Fees', 'icon' => 'wallet', 'description' => 'Collections and outstanding dues'],
         'exams' => ['label' => 'Examinations', 'icon' => 'clipboard-list', 'description' => 'Exam schedule status and subject performance'],
@@ -63,6 +65,10 @@ function reports_catalog(): array
             'description' => 'Applications, confirmations and conversion rate for each lead source.'],
         'admission_programs' => ['area' => 'admissions', 'module' => 'admissions', 'icon' => 'gauge', 'title' => 'Seat fill by program',
             'description' => 'Confirmed admissions against intake capacity, waitlist and entrance scores.'],
+        'zone_performance' => ['area' => 'zones', 'module' => 'zones', 'icon' => 'map-pinned', 'title' => 'Zone performance',
+            'description' => 'Leads, applications, students, fees collected and fees due for every zone.'],
+        'counsellor_performance' => ['area' => 'zones', 'module' => 'zones', 'icon' => 'phone-call', 'title' => 'Counsellor performance',
+            'description' => 'Leads given, called and converted, late follow-ups and applications per person.'],
         'attendance_students' => ['area' => 'attendance', 'module' => 'attendance', 'icon' => 'user-check', 'title' => 'Student attendance %',
             'description' => 'Attendance % per student with classes held and attended — find defaulters.'],
         'attendance_daily' => ['area' => 'attendance', 'module' => 'attendance', 'icon' => 'calendar-days', 'title' => 'Daily attendance trend',
@@ -139,6 +145,13 @@ function reports_def(string $key): ?array
     }
     $def = ('reports_def_' . $key)() + $cat + ['key' => $key, 'where' => [], 'search' => [], 'filters' => [], 'group' => null];
     $def['area_label'] = reports_areas()[$cat['area']]['label'] ?? label_from_key($cat['area']);
+    if (isset($def['zone']) && ($zones = reports_zone_options())) {
+        // after the date and the session, before the other filters
+        $at = count(array_intersect(array_slice(array_keys($def['filters']), 0, 2), ['date', 'session']));
+        $map = $def['zone'] ? array_map(fn ($z) => $z === 'ho' ? $def['zone'] . ' IS NULL' : $def['zone'] . ' = ' . (int) $z, array_combine(array_keys($zones), array_map('strval', array_keys($zones)))) : null;
+        $def['filters'] = array_slice($def['filters'], 0, $at, true) + ['zone' => ['label' => 'Zone', 'all_label' => 'All zones', 'options' => $zones] + ($map ? ['sql_map' => $map] : ['apply' => false])]
+            + array_slice($def['filters'], $at, null, true);
+    }
     foreach ($def['filters'] as $name => &$cfg) {
         $cfg += ['label' => reports_filter_default_label($name)];
         if (isset($cfg['options_sql'])) {
@@ -193,6 +206,28 @@ function reports_semester_options(): array
         $out[(string) $i] = "Semester $i";
     }
     return $out;
+}
+
+/** Zones to choose from: every zone for the Head Office, the own ones of a login with several zones, none when only one is shown. */
+function reports_zone_options(): array
+{
+    $scope = zone_active_scope();
+    if (!zones_all() || ($scope !== null && count($scope['zones']) < 2)) {
+        return [];
+    }
+    $zones = array_filter(zones_all(), fn ($z) => $scope === null ? $z['status'] === 'active' : in_array($z['id'], $scope['zones'], true));
+    return array_map(fn ($z) => $z['name'], $zones) + ($scope === null ? ['ho' => 'Head Office list'] : []);
+}
+
+/** 'Zone: East' when the report about people shows only a part of the institute, else null. */
+function reports_zone_text(array $def): ?string
+{
+    $scope = zone_active_scope();
+    $people = ['students', 'admissions', 'attendance', 'fees', 'results', 'hostel', 'placement', 'enquiries', 'contact_messages', 'zones'];
+    if ($scope === null || !in_array($def['module'], $people, true)) {
+        return null;
+    }
+    return 'Zone: ' . (implode(', ', array_map('zone_name', $scope['zones'])) ?: 'none') . ($scope['level'] === 'own' ? ' (own records)' : '');
 }
 
 /** Options in the shape the SPA expects. */
@@ -317,7 +352,7 @@ function reports_filters(array $def, array $q): array
 /** Human-readable list of the active filters (print header, export log, UI chips). */
 function reports_applied(array $def, array $f): array
 {
-    $out = [];
+    $out = empty($f['zone']) ? array_values(array_filter([reports_zone_text($def)])) : [];
     foreach ($def['filters'] as $name => $cfg) {
         $param = reports_param($name);
         switch ($name) {
@@ -573,14 +608,14 @@ function reports_run(array $def, array $f, ?int $page = 1, int $perPage = 25, ?s
     if (isset($def['adapt'])) {
         $def = ($def['adapt'])($def, $f);
     }
-    $c = reports_context($def, $f);
+    $c = isset($def['data']) ? ['f' => $f] : reports_context($def, $f);
     $sortKey = $sort !== null && isset($def['sorts'][$sort]) ? $sort : $def['default_sort'][0];
     $dir = in_array(strtolower((string) $dir), ['asc', 'desc'], true) ? strtolower((string) $dir) : ($sortKey === $def['default_sort'][0] ? $def['default_sort'][1] : 'asc');
     $truncated = false;
 
-    if ($def['group']) {
+    if ($def['group'] || isset($def['data'])) {
         // Grouped reports are small (one row per program / source / student…): one query, sort + page in PHP.
-        $all = db_all($c['sql'], $c['sql_args']);
+        $all = isset($def['data']) ? ($def['data'])($f) : db_all($c['sql'], $c['sql_args']);
         if (isset($def['transform'])) {
             $all = array_map($def['transform'], $all);
         }
@@ -729,9 +764,10 @@ function reports_download(array $def, array $f, string $format): void
 function reports_activity(): array
 {
     $since = date('Y-m-d H:i:s', strtotime('-30 days'));
+    $own = zone_restricted(); // a zone login sees only the own exports
     $mine = db_row("SELECT description, created_at FROM activity_logs WHERE module = 'reports' AND action IN ('export', 'print') AND user_id = ? ORDER BY id DESC LIMIT 1", [user_id()]);
     return [
-        'exports_30d' => (int) db_value("SELECT COUNT(*) FROM activity_logs WHERE module = 'reports' AND action IN ('export', 'print') AND created_at >= ?", [$since]),
+        'exports_30d' => (int) db_value("SELECT COUNT(*) FROM activity_logs WHERE module = 'reports' AND action IN ('export', 'print') AND created_at >= ?" . ($own ? ' AND user_id = ?' : ''), $own ? [$since, user_id()] : [$since]),
         'my_last_export' => $mine ? ['description' => $mine['description'], 'at' => $mine['created_at']] : null,
     ];
 }
@@ -757,6 +793,7 @@ function reports_def_student_register(): array
     require_once APP_ROOT . '/app/services/students.php';
     return [
         'from' => 'students s LEFT JOIN programs p ON p.id = s.program_id LEFT JOIN departments d ON d.id = s.department_id',
+        'zone' => 's.zone_id',
         'select' => 's.id, ' . reports_sn() . ' AS student, s.student_uid, s.roll_no, p.short_name AS program, d.name AS department, s.current_semester AS semester, s.gender, s.category, s.mobile, s.admission_date, s.is_hosteller, s.uses_transport, s.status',
         'filters' => [
             'date' => ['col' => 's.admission_date', 'label' => 'Admission date'],
@@ -808,6 +845,7 @@ function reports_def_student_strength(): array
     require_once APP_ROOT . '/app/services/students.php';
     return [
         'from' => 'students s LEFT JOIN programs p ON p.id = s.program_id LEFT JOIN departments d ON d.id = p.department_id',
+        'zone' => 's.zone_id',
         'group' => 's.program_id, p.short_name, p.name, d.name, s.current_semester',
         'select' => "MIN(s.id) AS id, COALESCE(p.short_name, 'Unassigned') AS program, p.name AS program_name, d.name AS department, s.current_semester AS semester, COUNT(*) AS total,
             SUM(s.status = 'active') AS active, SUM(s.gender = 'male') AS male, SUM(s.gender = 'female') AS female, SUM(s.is_hosteller = 1) AS hostellers,
@@ -868,6 +906,7 @@ function reports_def_admission_register(): array
     $stages = admission_all_stages();
     return [
         'from' => 'admissions a LEFT JOIN programs p ON p.id = a.program_id LEFT JOIN users u ON u.id = a.assigned_to',
+        'zone' => 'a.zone_id',
         'select' => 'a.id, a.application_no, ' . reports_sn('a') . ' AS applicant, a.phone, p.short_name AS program, a.source, a.stage, a.category, a.created_at, a.entrance_score, a.fee_paid, u.name AS counsellor',
         'filters' => [
             'date' => ['col' => 'a.created_at', 'label' => 'Application date', 'datetime' => true],
@@ -925,6 +964,7 @@ function reports_def_admission_sources(): array
     $sources = admission_sources();
     return [
         'from' => 'admissions a LEFT JOIN programs p ON p.id = a.program_id',
+        'zone' => 'a.zone_id',
         'group' => 'a.source',
         'select' => "COALESCE(a.source, 'other') AS id, COALESCE(a.source, 'other') AS source, COUNT(*) AS applications, SUM(" . reports_admission_open_stages_sql() . ") AS in_pipeline,
             SUM(a.stage = 'confirmed') AS confirmed, SUM(a.stage IN ('rejected', 'withdrawn')) AS dropped, ROUND(SUM(a.stage = 'confirmed') * 100 / COUNT(*), 1) AS conversion, COALESCE(SUM(a.fee_paid), 0) AS fee",
@@ -975,6 +1015,8 @@ function reports_def_admission_programs(): array
     require_once APP_ROOT . '/app/services/admissions.php';
     return [
         'from' => 'admissions a JOIN programs p ON p.id = a.program_id LEFT JOIN departments d ON d.id = p.department_id',
+        'zone' => 'a.zone_id',
+        'note' => zone_active_scope() ? 'Intake is the number of seats of the whole institute, the other figures are of the zone only.' : null,
         'group' => 'p.id, p.short_name, p.name, d.name, p.intake_capacity',
         'select' => "p.id, p.short_name AS program, p.name AS program_name, d.name AS department, p.intake_capacity AS intake, COUNT(*) AS applications,
             SUM(" . reports_admission_open_stages_sql() . ") AS in_pipeline, SUM(a.stage = 'confirmed') AS confirmed, SUM(a.stage = 'waitlisted') AS waitlisted,
@@ -1021,8 +1063,121 @@ function reports_def_admission_programs(): array
     ];
 }
 
-/* ---------------------------------------------------------------- Attendance */
+/* ---------------------------------------------------------------- Zones */
 
+function reports_def_zone_performance(): array
+{
+    require_once APP_ROOT . '/app/services/zones.php';
+    $sum = fn (array $rows, string $key) => array_sum(array_column($rows, $key));
+    return [
+        'data' => fn (array $f) => array_map(fn ($r) => ['id' => (int) $r['zone_id']] + $r, zone_performance($f['from'] ?? '2000-01-01', $f['to'] ?? date('Y-m-d'))),
+        'filters' => ['date' => ['label' => 'Period']],
+        'note' => 'Leads, applications and fees collected are counted for the chosen dates. Students and fees due are as of today.',
+        'columns' => [
+            ['key' => 'name', 'label' => 'Zone', 'format' => 'strong'],
+            ['key' => 'leads', 'label' => 'Leads', 'format' => 'number'],
+            ['key' => 'new', 'label' => 'Not called yet', 'format' => 'number'],
+            ['key' => 'applications', 'label' => 'Applications', 'format' => 'number'],
+            ['key' => 'confirmed', 'label' => 'Confirmed', 'format' => 'number'],
+            ['key' => 'students', 'label' => 'Students', 'format' => 'number'],
+            ['key' => 'collected', 'label' => 'Fees collected', 'format' => 'money'],
+            ['key' => 'due', 'label' => 'Fees due', 'format' => 'money'],
+            ['key' => 'converted', 'label' => 'Converted', 'format' => 'number'],
+            ['key' => 'conversion', 'label' => 'Conversion', 'format' => 'progress'],
+            ['key' => 'unassigned', 'label' => 'Given to nobody', 'format' => 'number'],
+        ],
+        'sorts' => array_fill_keys(['name', 'leads', 'new', 'unassigned', 'converted', 'conversion', 'applications', 'confirmed', 'students', 'collected', 'due'], true),
+        'default_sort' => ['leads', 'desc'],
+        'kpis' => function (array $c) use ($sum) {
+            $rows = $c['rows_all'];
+            $leads = $sum($rows, 'leads');
+            return [
+                reports_kpi('Leads', $leads, 'number', 'navy', number_in($sum($rows, 'new')) . ' not called yet'),
+                reports_kpi('Converted', $sum($rows, 'converted'), 'number', 'green', reports_share($sum($rows, 'converted'), $leads)),
+                reports_kpi('Applications', $sum($rows, 'applications'), 'number', 'blue', number_in($sum($rows, 'confirmed')) . ' confirmed'),
+                reports_kpi('Fees collected', $sum($rows, 'collected'), 'money', 'purple'),
+                reports_kpi('Fees due', $sum($rows, 'due'), 'money', 'orange', number_in($sum($rows, 'students')) . ' active students'),
+            ];
+        },
+        'chart' => fn (array $c) => reports_chart('bar', 'Leads and applications by zone', $c['rows_all'], ['leads' => 'Leads', 'converted' => 'Converted', 'applications' => 'Applications'], 'number', 'name'),
+    ];
+}
+
+/** One row per person who works with leads: everybody with a zone, and whoever was given a lead or an application. */
+function reports_counsellor_rows(array $f): array
+{
+    $scope = zone_active_scope();
+    $zone = $f['zone'] ?? null; // zone id, 'ho' = Head Office list, null = all
+    $cond = fn (string $a) => $zone === null ? '' : ($zone === 'ho' ? " AND $a.zone_id IS NULL" : " AND $a.zone_id = " . (int) $zone);
+    $args = [($f['from'] ?? '2000-01-01') . ' 00:00:00', ($f['to'] ?? date('Y-m-d')) . ' 23:59:59'];
+    $leads = array_column(db_all("SELECT e.assigned_to AS id, COUNT(*) AS leads, SUM(e.status = 'new') AS fresh, SUM(e.status = 'converted') AS converted,
+            SUM(e.follow_up_date < CURDATE() AND e.status NOT IN ('converted', 'closed', 'not_interested')) AS overdue
+        FROM enquiries e WHERE e.assigned_to IS NOT NULL AND e.created_at BETWEEN ? AND ?" . $cond('e') . ' GROUP BY e.assigned_to', $args), null, 'id');
+    $apps = array_column(db_all("SELECT a.assigned_to AS id, COUNT(*) AS applications, SUM(a.stage = 'confirmed') AS confirmed
+        FROM admissions a WHERE a.assigned_to IS NOT NULL AND a.created_at BETWEEN ? AND ?" . $cond('a') . ' GROUP BY a.assigned_to', $args), null, 'id');
+    $show = $zone !== null ? [(int) $zone] : $scope['zones'] ?? null; // zones whose people are listed, null = all
+    $rows = [];
+    foreach (db_all('SELECT u.id, u.name, u.designation, u.status FROM users u ORDER BY u.name') as $u) {
+        $i = (int) $u['id'];
+        $worked = isset($leads[$i]) || isset($apps[$i]);
+        $login = zone_login($i);
+        $inZone = $login['level'] !== 'all' && $u['status'] === 'active' && ($show === null ? (bool) $login['zones'] : (bool) array_intersect($login['zones'], $show));
+        if ((!$worked && !$inZone) || (($scope['level'] ?? '') === 'own' && $i !== $scope['user'])) {
+            continue;
+        }
+        $n = (int) ($leads[$i]['leads'] ?? 0);
+        $fresh = (int) ($leads[$i]['fresh'] ?? 0);
+        $won = (int) ($leads[$i]['converted'] ?? 0);
+        $rows[] = ['id' => $i, 'name' => $u['name'], 'role' => ['own' => 'Counsellor', 'zone' => 'Zonal Head'][$login['level']] ?? 'Head Office',
+            'zone' => $login['level'] === 'all' ? 'Head Office' : (implode(', ', array_map('zone_name', $login['zones'])) ?: 'No zone'),
+            'leads' => $n, 'called' => $n - $fresh, 'fresh' => $fresh, 'converted' => $won, 'conversion' => $n ? round($won * 100 / $n, 1) : null, 'overdue' => (int) ($leads[$i]['overdue'] ?? 0),
+            'applications' => (int) ($apps[$i]['applications'] ?? 0), 'confirmed' => (int) ($apps[$i]['confirmed'] ?? 0)];
+    }
+    return $rows;
+}
+
+function reports_def_counsellor_performance(): array
+{
+    $sum = fn (array $rows, string $key) => array_sum(array_column($rows, $key));
+    return [
+        'data' => 'reports_counsellor_rows',
+        'zone' => '',
+        'filters' => ['date' => ['label' => 'Received']],
+        'note' => 'Called = the lead is no longer "New". A follow-up is late when its date has passed and the lead is still open.',
+        'columns' => [
+            ['key' => 'name', 'label' => 'Person', 'format' => 'person', 'sub' => 'role', 'sub_label' => 'Role'],
+            ['key' => 'zone', 'label' => 'Zone'],
+            ['key' => 'leads', 'label' => 'Leads given', 'format' => 'number'],
+            ['key' => 'called', 'label' => 'Called', 'format' => 'number'],
+            ['key' => 'fresh', 'label' => 'Not called yet', 'format' => 'number'],
+            ['key' => 'converted', 'label' => 'Converted', 'format' => 'number'],
+            ['key' => 'conversion', 'label' => 'Conversion', 'format' => 'progress'],
+            ['key' => 'overdue', 'label' => 'Follow-ups late', 'format' => 'number'],
+            ['key' => 'applications', 'label' => 'Applications', 'format' => 'number'],
+            ['key' => 'confirmed', 'label' => 'Confirmed', 'format' => 'number'],
+        ],
+        'sorts' => array_fill_keys(['name', 'zone', 'leads', 'called', 'fresh', 'converted', 'conversion', 'overdue', 'applications', 'confirmed'], true),
+        'default_sort' => ['leads', 'desc'],
+        'kpis' => function (array $c) use ($sum) {
+            $rows = $c['rows_all'];
+            $leads = $sum($rows, 'leads');
+            return [
+                reports_kpi('Leads given', $leads, 'number', 'navy', number_in(count($rows)) . (count($rows) === 1 ? ' person' : ' people')),
+                reports_kpi('Called', $sum($rows, 'called'), 'number', 'blue', reports_share($sum($rows, 'called'), $leads)),
+                reports_kpi('Not called yet', $sum($rows, 'fresh'), 'number', 'amber', reports_share($sum($rows, 'fresh'), $leads)),
+                reports_kpi('Converted', $sum($rows, 'converted'), 'number', 'green', reports_share($sum($rows, 'converted'), $leads)),
+                reports_kpi('Follow-ups late', $sum($rows, 'overdue'), 'number', 'red'),
+            ];
+        },
+        'chart' => function (array $c) {
+            $rows = array_filter($c['rows_all'], fn ($r) => $r['leads'] > 0);
+            usort($rows, fn ($a, $b) => $b['leads'] <=> $a['leads']);
+            return reports_chart('stacked', 'Leads per person' . (count($rows) > 15 ? ' (top 15)' : ''), array_slice($rows, 0, 15), ['called' => ['Called', '#22943F'], 'fresh' => ['Not called yet', '#F59E0B']], 'number', 'name');
+        },
+    ];
+}
+
+/* ---------------------------------------------------------------- Attendance */
 function reports_def_attendance_students(): array
 {
     require_once APP_ROOT . '/app/services/attendance.php';
@@ -1122,7 +1277,7 @@ function reports_def_attendance_daily(): array
     require_once APP_ROOT . '/app/services/attendance.php';
     $late = att_late_counts() ? 1 : 0;
     return [
-        'from' => 'attendance a LEFT JOIN programs p ON p.id = a.program_id',
+        'prepare' => fn (array $f) => [att_sheets_table($f['from'], $f['to']) . ' a LEFT JOIN programs p ON p.id = a.program_id', []],
         'group' => 'a.attendance_date',
         'select' => "a.attendance_date AS id, a.attendance_date AS date, COUNT(*) AS sheets, SUM(a.total_count) AS marked, SUM(a.present_count) AS present, SUM(a.late_count) AS late,
             SUM(a.absent_count) AS absent, SUM(a.leave_count) AS on_leave, SUM(a.half_day_count) AS half_day,
@@ -1133,7 +1288,7 @@ function reports_def_attendance_daily(): array
             'department' => ['col' => 'p.department_id'],
             'program' => ['col' => 'a.program_id'],
             'semester' => ['col' => 'a.semester_no'],
-            'type' => ['col' => 'a.type', 'label' => 'Attendance of', 'options' => ['student' => 'Students', 'faculty' => 'Faculty', 'staff' => 'Staff'], 'default' => 'student', 'required' => true],
+            'type' => ['col' => 'a.type', 'label' => 'Attendance of', 'options' => ['student' => 'Students'] + (zone_active_scope() ? [] : ['faculty' => 'Faculty', 'staff' => 'Staff']), 'default' => 'student', 'required' => true],
         ],
         'columns' => [
             ['key' => 'date', 'label' => 'Date', 'format' => 'date'],
@@ -1193,7 +1348,7 @@ function reports_def_attendance_subjects(): array
     $pct = reports_sheet_pct_sql();
     return [
         // One row per subject from the per-sheet counters kept by the attendance module (no per-student record scan).
-        'from' => 'attendance a JOIN subjects sb ON sb.id = a.subject_id LEFT JOIN programs p ON p.id = a.program_id LEFT JOIN faculty fc ON fc.id = a.faculty_id',
+        'prepare' => fn (array $f) => [att_sheets_table($f['from'], $f['to']) . ' a JOIN subjects sb ON sb.id = a.subject_id LEFT JOIN programs p ON p.id = a.program_id LEFT JOIN faculty fc ON fc.id = a.faculty_id', []],
         'where' => ["a.type = 'student'"],
         'group' => 'sb.id, sb.code, sb.name, p.short_name, a.semester_no',
         'select' => "sb.id AS id, sb.code, sb.name AS subject, p.short_name AS program, a.semester_no AS semester,
@@ -1266,7 +1421,7 @@ function reports_def_attendance_departments(): array
     $minTxt = rtrim(rtrim(number_format($min, 1), '0'), '.');
     $pct = reports_sheet_pct_sql();
     return [
-        'from' => 'attendance a JOIN programs p ON p.id = a.program_id LEFT JOIN departments d ON d.id = p.department_id',
+        'prepare' => fn (array $f) => [att_sheets_table($f['from'], $f['to']) . ' a JOIN programs p ON p.id = a.program_id LEFT JOIN departments d ON d.id = p.department_id', []],
         'where' => ["a.type = 'student'"],
         'group' => 'p.id, p.short_name, p.name, d.name',
         'select' => "p.id AS id, p.short_name AS program, p.name AS program_name, COALESCE(d.name, 'No department') AS department, COUNT(*) AS classes,
@@ -1367,6 +1522,7 @@ function reports_def_fee_collection(): array
     $statuses = ['success' => 'Successful', 'refunded' => 'Refunded', 'cancelled' => 'Cancelled'];
     return [
         'from' => 'payments py JOIN students s ON s.id = py.student_id LEFT JOIN programs p ON p.id = s.program_id LEFT JOIN student_fees sf ON sf.id = py.student_fee_id LEFT JOIN users u ON u.id = py.collected_by',
+        'zone' => 's.zone_id',
         'select' => 'py.id, py.receipt_no, py.payment_date, ' . reports_sn() . ' AS student, s.student_uid, p.short_name AS program, sf.semester_no AS semester, py.mode, py.reference_no,
             py.amount, py.fine_amount, py.amount + py.fine_amount AS total, py.status, u.name AS collected_by',
         'filters' => [
@@ -1420,6 +1576,7 @@ function reports_def_fee_outstanding(): array
     $overdueAmt = fees_overdue_amount_sql('sf');
     return [
         'from' => 'student_fees sf JOIN students s ON s.id = sf.student_id LEFT JOIN programs p ON p.id = s.program_id',
+        'zone' => 's.zone_id',
         'where' => ["sf.status NOT IN ('cancelled', 'paid', 'waived')", 'sf.balance_amount > 0'],
         'select' => 'sf.id, sf.invoice_no, ' . reports_sn() . " AS student, s.student_uid, s.mobile, p.short_name AS program, sf.semester_no AS semester, sf.title,
             sf.net_amount, sf.paid_amount, sf.balance_amount, $overdueAmt AS overdue_amount, $oldest AS oldest_due,
@@ -2445,6 +2602,7 @@ function reports_def_web_enquiries(): array
     $sources = reports_enquiry_sources();
     return [
         'from' => 'enquiries q LEFT JOIN programs p ON p.id = q.program_id LEFT JOIN users u ON u.id = q.assigned_to',
+        'zone' => 'q.zone_id',
         'select' => 'q.id, q.name, q.phone, q.email, q.city, COALESCE(p.short_name, q.program_interest) AS program, q.source, q.utm_source, q.utm_campaign, q.status, q.priority,
             u.name AS assigned_to, q.follow_up_date, q.created_at',
         'filters' => [
@@ -2492,6 +2650,7 @@ function reports_def_web_enquiry_sources(): array
     $sources = reports_enquiry_sources();
     return [
         'from' => 'enquiries q LEFT JOIN programs p ON p.id = q.program_id',
+        'zone' => 'q.zone_id',
         'group' => "q.source, COALESCE(q.utm_source, ''), COALESCE(q.utm_campaign, '')",
         'select' => "q.source AS source, COALESCE(q.utm_source, '') AS utm_source, COALESCE(q.utm_campaign, '') AS utm_campaign, COUNT(*) AS total, SUM(q.status = 'new') AS fresh,
             SUM(q.status IN ('contacted', 'interested')) AS in_progress, SUM(q.status = 'converted') AS converted, SUM(q.status IN ('not_interested', 'closed')) AS lost,
@@ -2548,6 +2707,7 @@ function reports_def_web_contact(): array
     $statuses = ['new' => 'New', 'read' => 'Read', 'replied' => 'Replied', 'closed' => 'Closed'];
     return [
         'from' => 'contact_messages cm LEFT JOIN users u ON u.id = cm.replied_by',
+        'zone' => 'cm.zone_id',
         'select' => 'cm.id, cm.name, cm.email, cm.phone, cm.enquiry_type, cm.subject, cm.status, cm.created_at, cm.replied_at,
             CASE WHEN cm.replied_at IS NOT NULL THEN ROUND(TIMESTAMPDIFF(MINUTE, cm.created_at, cm.replied_at) / 60, 1) END AS response_hours, u.name AS replied_by',
         'filters' => [

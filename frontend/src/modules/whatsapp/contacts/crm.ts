@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type Query } from '@/lib/api';
 import { formatPhone } from '@/lib/format';
 import type { BadgeColor } from '@/lib/status';
-import type { Option } from '@/lib/types';
+import type { Option, ZoneRef } from '@/lib/types';
 
 export interface WaTag {
   id: number;
@@ -57,6 +57,9 @@ export interface WaContact {
   conversation_id: number | null;
   unread_count: number | null;
   next_followup_at: string | null;
+  /** zone of the linked student / application / enquiry or of the home state; null = Head Office list */
+  zone_id: number | null;
+  zone?: Pick<ZoneRef, 'id' | 'name' | 'color'> | null;
   tags: WaTag[];
   window_open: boolean;
   window_expires_at: string | null;
@@ -88,6 +91,10 @@ export interface StageOption extends Option {
 }
 export interface CounsellorOption extends Option {
   contacts: number;
+  /** login level of the person: all = Head Office, zone = zonal head, own = counsellor */
+  level?: 'all' | 'zone' | 'own';
+  zones?: number[];
+  zone_names?: string;
 }
 export interface TagOption extends Option {
   id: number;
@@ -108,6 +115,8 @@ export interface Facets {
   sources: Option[];
   lead_sources: Option[];
   counsellors: CounsellorOption[];
+  /** choices of the zone filter; empty for a login with one zone */
+  zones?: Option[];
   tags: TagOption[];
   tag_colors: BadgeColor[];
   /** the server can read / write .xlsx (PHP zip extension) */
@@ -243,6 +252,18 @@ export function stageInfo(key: string | null | undefined, facets?: Facets | null
   const base = STAGE_META[k] ?? { label: k || '—', color: 'slate' as BadgeColor, hex: '#64748B' };
   return f ? { label: String(f.label), color: f.color, hex: base.hex } : base;
 }
+
+/**
+ * People who can get a contact: everybody when the zone is not known (undefined), else Head Office staff and the people of
+ * the zone; a contact of the Head Office list (null) can also go to a person with one zone, and then moves into that zone.
+ */
+export function peopleForZone(list: CounsellorOption[] | undefined, zone: number | null | undefined): CounsellorOption[] {
+  if (zone === undefined) return list ?? [];
+  return (list ?? []).filter((p) => !p.level || p.level === 'all' || (zone === null ? p.zones?.length === 1 : p.zones?.includes(zone)));
+}
+
+/** Second line of a person in a list: "Zonal head, East Zone", or the designation of Head Office staff. */
+export const personSub = (p: CounsellorOption) => (p.level && p.level !== 'all' ? `${p.level === 'zone' ? 'Zonal head' : 'Counsellor'}, ${p.zone_names}` : p.sub ?? '');
 
 /** Comma list param helpers for URL state. */
 export const splitList = (v: string | null | undefined) => (v ? v.split(',').filter(Boolean) : []);

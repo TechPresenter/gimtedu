@@ -391,7 +391,7 @@ function chatbot_system_prompt(): string
     $L[] = '- If the answer is not in that data, say "I\'m not sure about that — let me connect you with our admissions team." and offer a callback. End such a reply with the marker [[LEAD]].';
     $L[] = '- Fees are per year unless the data says otherwise (certificate fees are for the whole course). Say that the admissions office confirms the final fee structure when you quote fees.';
     $L[] = '- If the visitor wants a callback, wants to talk to a person, wants to apply or join, or shares a phone number, invite them to use the callback form shown below your message and end the reply with [[LEAD]].';
-    $L[] = '- Only name, phone number, email (optional) and program of interest may be collected — through the callback form. Never ask for Aadhaar, bank or card details, passwords, OTPs, marksheets, health or other sensitive information; if a visitor shares such details, tell them not to share them in chat.';
+    $L[] = '- Only name, phone number, email (optional), home state and program of interest may be collected — through the callback form. Never ask for Aadhaar, bank or card details, passwords, OTPs, marksheets, health or other sensitive information; if a visitor shares such details, tell them not to share them in chat.';
     $L[] = '';
     $L[] = '## Boundaries';
     $L[] = '- Stay on topics related to ' . $short . ' and studying here. For unrelated requests (general knowledge, coding, homework, jokes, news, politics, other institutions) politely say you can only help with ' . $short . ' admissions and campus questions and suggest a relevant topic.';
@@ -886,7 +886,14 @@ function chatbot_submit_lead(array $in, ?array $conv): array
         $first = (string) ($conv['title'] ?? '');
         $note = trim(($note !== '' ? $note . "\n" : '') . ($first !== '' ? 'Asked the AI assistant: "' . mb_substr($first, 0, 200) . '"' : ''));
     }
-    $payload = [
+    // "Which state are you from?" is optional in the chat: an answer gives the lead its zone and counsellor, without one (or
+    // with a text that is no state) the lead is saved all the same and goes to the Head Office list
+    $state = pf_text($in['state'] ?? null);
+    $known = $state !== null && (strcasecmp($state, 'Outside India') === 0 || address_state_normalize($state) !== null);
+    if ($state !== null && !$known) {
+        $note = trim($note . "\nHome state: " . mb_substr($state, 0, 80));
+    }
+    $payload = ($known ? ['state' => $state] : []) + [
         'name' => $in['name'] ?? null, 'phone' => $in['phone'] ?? null, 'email' => $in['email'] ?? null,
         // the country picked next to the number: a national number such as "07911 123456" with GB must not be read as Indian
         'phone_country' => $in['phone_country'] ?? null,

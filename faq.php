@@ -211,7 +211,8 @@ $allUrl = site_url('faq');
           'fields' => [
               ['name' => 'name', 'label' => 'Full Name', 'required' => true, 'maxLength' => 150, 'col' => 'half', 'autocomplete' => 'name'],
               ['name' => 'phone', 'label' => 'Mobile Number', 'type' => 'tel', 'required' => true, 'prefix' => '+91', 'pattern' => '^[6-9][0-9]{9}$', 'patternMessage' => 'Enter a valid 10-digit mobile number.', 'maxLength' => 10, 'col' => 'half', 'autocomplete' => 'tel-national'],
-              ['name' => 'email', 'label' => 'Email Address', 'type' => 'email', 'col' => 'full', 'autocomplete' => 'email'],
+              ['name' => 'email', 'label' => 'Email Address', 'type' => 'email', 'col' => 'half', 'autocomplete' => 'email'],
+              home_state_field(['col' => 'half']),
               ['name' => 'message', 'label' => 'Your Question', 'type' => 'textarea', 'required' => true, 'rows' => 4, 'maxLength' => 2000, 'value' => $q],
           ]]) ?>
     </div>

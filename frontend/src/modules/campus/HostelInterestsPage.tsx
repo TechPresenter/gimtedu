@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { BarChart3, BedDouble, CalendarClock, ClipboardList, ExternalLink, MapPin, MessageCircle, Phone, Sparkles, UserPlus, Users } from 'lucide-react';
 import { Alert, Button, Card, CardHeader, EmptyState, PageHeader, ProgressBar, Reveal, Skeleton, StatCard, Stagger, StatusBadge, Tabs } from '@/components/ui';
 import { CrudFormModal, CrudTable } from '@/components/crud';
+import { ZoneViewNotice, useZoneActions } from '@/components/zones';
 import { BarChart } from '@/components/charts';
 import { useApi, useCrudMeta } from '@/lib/queries';
 import { useAuth } from '@/lib/auth';
@@ -44,6 +45,7 @@ function Shares({ title, rows }: { title: string; rows: Count[] }) {
 export default function HostelInterestsPage() {
   const { can } = useAuth();
   const refresh = useHostelRefresh();
+  const zone = useZoneActions('hostel_interests');
   const [params, setParams] = useSearchParams();
   const status = INTEREST_STATUS[String(params.get('status'))] ? String(params.get('status')) : 'all';
   const { data: s, isLoading, error } = useApi<Stats>(['crud', 'hostel_interests', 'stats'], 'hostel/interests/stats');
@@ -80,6 +82,7 @@ export default function HostelInterestsPage() {
           </>
         }
       />
+      <ZoneViewNotice />
       {error && <Alert variant="error" title="Unable to load the figures" className="mb-6">{(error as Error).message}</Alert>}
       {s && (
         <Alert variant={s.page.status === 'open' ? 'success' : 'info'} className="mb-6"
@@ -158,7 +161,9 @@ export default function HostelInterestsPage() {
         rowMenu={(r) => [
           { label: 'Call', icon: Phone, onClick: () => { window.location.href = telHref(String(r.phone)); } },
           { label: 'WhatsApp', icon: MessageCircle, onClick: () => window.open(whatsappHref(String(r.phone)), '_blank', 'noopener') },
+          ...zone.rowItems(r),
         ]}
+        bulkActions={zone.bulkActions}
         onSaved={() => void refresh()}
       />
 
@@ -170,6 +175,7 @@ export default function HostelInterestsPage() {
           if (params.get('view')) setParam('view', null);
         }}
       />
+      {zone.dialogs}
     </>
   );
 }

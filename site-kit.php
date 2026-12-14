@@ -239,11 +239,12 @@ page_hero('Website Kit', 'Design v3 tokens, components & motion', ['Website Kit'
           'footer' => (countdown(null, ['label' => 'Application closes in']) ?: '<span>Countdown hides without a deadline</span>') . (site_seats_filled() !== null ? '<span><b class="enquiry-strip-big">' . site_seats_filled() . '%</b> of seats filled</span>' : ''),
           'fields' => [['name' => 'name', 'label' => 'Full Name', 'required' => true], ['name' => 'email', 'label' => 'Email', 'type' => 'email', 'required' => true],
                        ['name' => 'phone', 'label' => 'Mobile Number', 'type' => 'tel', 'required' => true, 'prefix' => '+91', 'pattern' => '^[6-9][0-9]{9}$', 'patternMessage' => 'Enter a valid 10-digit mobile number.', 'maxLength' => 10],
-                       ['name' => 'program_id', 'label' => 'Program', 'type' => 'select', 'options' => $programOptions, 'required' => true]]]) ?>
+                       home_state_field(), ['name' => 'program_id', 'label' => 'Program', 'type' => 'select', 'options' => $programOptions, 'required' => true]]]) ?>
     </div>
     <div class="space-y-8 lg:col-span-7">
       <?= enquiry_form(['endpoint' => base_url('api/public/contact'), 'theme' => 'light', 'title' => 'Send Us a Message', 'submitLabel' => 'Send Message', 'consent' => 'I agree to the terms and allow GIMT to contact me.',
           'fields' => [['name' => 'name', 'label' => 'Full Name', 'required' => true, 'col' => 'half'], ['name' => 'email', 'label' => 'Email', 'type' => 'email', 'required' => true, 'col' => 'half'],
+                       home_state_field(),
                        ['name' => 'message', 'label' => 'Your Message', 'type' => 'textarea', 'required' => true, 'minLength' => 10]]]) ?>
       <p class="text-sm text-slate-600">Countdown island (boxes): <?= countdown(null, ['variant' => 'boxes']) ?: 'no future deadline set' ?></p>
       <div class="rounded-2xl border border-slate-200 bg-white p-5">

@@ -138,7 +138,7 @@ export function DistributionCard({ data }: { data: NonNullable<DashboardCharts['
 }
 
 /* ------------------------------------------------------------ Student growth */
-export function StudentGrowthCard({ data }: { data: NonNullable<DashboardCharts['student_growth']> }) {
+export function StudentGrowthCard({ data, can }: { data: NonNullable<DashboardCharts['student_growth']>; can: Can }) {
   const prev = data.length > 1 ? data[data.length - 2] : null;
   const last = data[data.length - 1]?.total ?? 0;
   const growth = prev && prev.total > 0 ? ((last - prev.total) / prev.total) * 100 : null;
@@ -152,7 +152,7 @@ export function StudentGrowthCard({ data }: { data: NonNullable<DashboardCharts[
       subtitle={growth !== null ? `${formatNumber(last)} enrolled · ${growth >= 0 ? '+' : ''}${formatPercent(growth)} vs ${prev?.label}` : 'Enrolment across academic sessions'}
       icon={TrendingUp}
       hue="indigo"
-      action={<ViewAll to="/reports" label="Reports" />}
+      action={can('reports') ? <ViewAll to="/reports" label="Reports" /> : undefined}
     >
       {data.length === 0 || last === 0 ? (
         <PanelEmpty icon={TrendingUp} title="No enrolment history yet" />
@@ -181,11 +181,11 @@ export function GenderCard({ data }: { data: NonNullable<DashboardCharts['gender
 }
 
 /* ------------------------------------------------------------ Departments */
-export function DepartmentsCard({ data }: { data: NonNullable<DashboardCharts['departments']> }) {
+export function DepartmentsCard({ data, can }: { data: NonNullable<DashboardCharts['departments']>; can: Can }) {
   const max = Math.max(1, ...data.map((d) => d.value));
   const total = data.reduce((a, d) => a + d.value, 0);
   return (
-    <Panel title="Department-wise Students" subtitle={`${formatNumber(total)} active students`} icon={Building2} hue="emerald" action={<ViewAll to="/academics?tab=departments" label="Departments" />}>
+    <Panel title="Department-wise Students" subtitle={`${formatNumber(total)} active students`} icon={Building2} hue="emerald" action={can('academics') ? <ViewAll to="/academics?tab=departments" label="Departments" /> : undefined}>
       {data.length === 0 ? (
         <PanelEmpty icon={Building2} title="No department data yet" />
       ) : (

@@ -8,6 +8,8 @@
  * ERP sync). Follow-up stage rules: whatsapp_automation edit. Sending a template: whatsapp create. Creating the ERP
  * admission enquiry of a contact (POST contacts/{id}/enquiry, POST contacts with create_enquiry): whatsapp_contacts edit
  * + enquiries create.
+ * Zone logins work with the contacts of their zones (zonal head) or their own (counsellor); giving a contact to a person is
+ * checked by wa_lead_error(). Segments and renaming tags belong to the Head Office.
  */
 
 function wa_crm_require(string $action, string $module = 'whatsapp_contacts'): void
@@ -110,7 +112,7 @@ route('GET', '/whatsapp/contacts/counsellors', function () {
 route('POST', '/whatsapp/contacts/count', function () {
     wa_crm_require('view');
     $in = api_input();
-    api_ok(wa_crm_count(wa_crm_clean_filters(is_array($in['filters'] ?? null) ? $in['filters'] : [])));
+    api_ok(wa_crm_count(wa_zone_view_filters(wa_crm_clean_filters(is_array($in['filters'] ?? null) ? $in['filters'] : []))));
 });
 
 /** May the user turn WhatsApp contacts into ERP admission enquiries? (whatsapp_contacts edit + enquiries create) */
@@ -150,14 +152,14 @@ route('POST', '/whatsapp/contacts/{id:\d+}/enquiry', function ($p) {
     wa_crm_require_enquiry();
     $c = wa_crm_route_contact((int) $p['id']);
     $in = api_validate([
-        'name' => 'max:150', 'email' => 'email|max:190', 'city' => 'max:80', 'program_id' => 'integer|exists:programs,id', 'program_interest' => 'max:190',
+        'name' => 'max:150', 'email' => 'email|max:190', 'city' => 'max:80', 'state' => 'max:80', 'program_id' => 'integer|exists:programs,id', 'program_interest' => 'max:190',
         'assigned_to' => 'integer', 'priority' => 'in:high,medium,low', 'message' => 'max:5000', 'note' => 'max:1000', 'origin' => 'in:inbox,contact,leads',
     ], null, ['program_id' => 'Programme', 'assigned_to' => 'Counsellor', 'program_interest' => 'Other interest', 'message' => 'Enquiry / message', 'note' => 'Internal note']);
     if (!empty($in['assigned_to']) && !db_value("SELECT id FROM users WHERE id = ? AND status = 'active'", [(int) $in['assigned_to']])) {
         api_error('Please fix the highlighted fields and try again.', 422, ['assigned_to' => 'Choose an active counsellor.']);
     }
     $opts = ['origin' => $in['origin'] ?: 'contact'];
-    foreach (['name', 'email', 'city', 'program_id', 'program_interest', 'assigned_to', 'priority', 'message', 'note'] as $k) {
+    foreach (['name', 'email', 'city', 'state', 'program_id', 'program_interest', 'assigned_to', 'priority', 'message', 'note'] as $k) {
         if ($in[$k] !== null && $in[$k] !== '') {
             $opts[$k] = $in[$k];
         }
@@ -172,6 +174,7 @@ route('POST', '/whatsapp/contacts/{id:\d+}/enquiry', function ($p) {
 
 route('GET', '/whatsapp/contacts/{id:\d+}', function ($p) {
     wa_crm_require('view');
+    wa_sync_zone((int) $p['id']);
     $c = wa_crm_contact_detail((int) $p['id']);
     if (!$c) {
         api_error('This contact no longer exists.', 404);
@@ -224,7 +227,10 @@ route('POST', '/whatsapp/contacts/{id:\d+}/assign', function ($p) {
             api_error('Please fix the highlighted fields and try again.', 422, ['counsellor_id' => 'Choose an active counsellor.']);
         }
     }
-    db_update('wa_contacts', ['counsellor_id' => $uid], 'id = ?', [(int) $c['id']]);
+    if ($e = wa_lead_error($c, $uid)) {
+        api_error($e, 422, ['counsellor_id' => $e]);
+    }
+    wa_lead_give((int) $c['id'], $uid);
     wa_agent_log('counsellor', null, (int) $c['id'], $uid ? 'Counsellor set to ' . $name : 'Counsellor removed');
     if ($uid && $uid !== user_id()) {
         notify($uid, 'whatsapp', 'WhatsApp lead assigned: ' . ($c['name'] ?: '+' . $c['phone']), 'Assigned by ' . (current_user()['name'] ?? 'a colleague') . ' · ' . wa_crm_stage_name($c['stage']), 'admin/whatsapp/contacts/' . $c['id'], 'user-check');
@@ -335,7 +341,7 @@ route('POST', '/whatsapp/contacts/bulk', function () {
     $action = (string) ($in['action'] ?? '');
     wa_crm_require($action === 'delete' ? 'delete' : 'edit');
     if (!empty($in['all'])) {
-        $ids = wa_crm_contact_ids(wa_crm_clean_filters(is_array($in['filters'] ?? null) ? $in['filters'] : []));
+        $ids = wa_crm_contact_ids(wa_zone_view_filters(wa_crm_clean_filters(is_array($in['filters'] ?? null) ? $in['filters'] : [])));
     } else {
         $ids = array_map('intval', is_array($in['ids'] ?? null) ? $in['ids'] : []);
     }
@@ -455,6 +461,7 @@ route('GET', '/whatsapp/contacts/segments', function () {
 
 route('POST', '/whatsapp/contacts/segments', function () {
     wa_crm_require('edit');
+    wa_zone_head_office_only('save segments');
     $id = wa_crm_segment_save(api_input());
     $s = wa_crm_segment($id);
     log_activity('create', 'whatsapp_contacts', $id, 'Saved WhatsApp segment "' . $s['name'] . '" (' . $s['contacts_count'] . ' contacts)');
@@ -463,6 +470,7 @@ route('POST', '/whatsapp/contacts/segments', function () {
 
 route('PUT', '/whatsapp/contacts/segments/{id:\d+}', function ($p) {
     wa_crm_require('edit');
+    wa_zone_head_office_only('change segments');
     if (!wa_crm_segment((int) $p['id'])) {
         api_error('This segment no longer exists.', 404);
     }
@@ -474,6 +482,7 @@ route('PUT', '/whatsapp/contacts/segments/{id:\d+}', function ($p) {
 
 route('DELETE', '/whatsapp/contacts/segments/{id:\d+}', function ($p) {
     wa_crm_require('edit');
+    wa_zone_head_office_only('delete segments');
     $s = wa_crm_segment((int) $p['id']);
     if (!$s) {
         api_error('This segment no longer exists.', 404);
@@ -499,6 +508,7 @@ route('POST', '/whatsapp/tags', function () {
 
 route('PUT', '/whatsapp/tags/{id:\d+}', function ($p) {
     wa_crm_require('edit');
+    wa_zone_head_office_only('rename tags');
     $old = db_row('SELECT * FROM wa_tags WHERE id = ?', [(int) $p['id']]);
     if (!$old) {
         api_error('This tag no longer exists.', 404);

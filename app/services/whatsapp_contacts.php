@@ -198,7 +198,7 @@ function wa_crm_column_exists(string $table, string $column): bool
 /**
  * WHERE clause for a contact filter set (used by the list, export, bulk "all matching", segments and campaigns).
  * Keys: q, scope (leads), type[], program_id[], stage[], admission_status[], payment_status[], city[], state[], batch[],
- * counsellor_id[] ('none' = unassigned), tag[] (+ tag_mode any|all), opt_in (1|0), status[] (default: not archived),
+ * zone_id[] ('none' = Head Office list), counsellor_id[] ('none' = unassigned), tag[] (+ tag_mode any|all), opt_in (1|0), status[] (default: not archived),
  * window (open|closed), last_from, last_to, created_from, created_to, source[], lead_source[], has_followup (1|0),
  * segment (id → the saved filters AND the explicit ones: a segment of type=guardian plus type=student matches nobody,
  * it never widens to every student), ids[].
@@ -260,6 +260,9 @@ function wa_crm_filter_where(array $f, array &$args, bool $defaultStatus = true)
     $in('c.language', wa_crm_list($f['language'] ?? null));
     $in('c.id', array_map('intval', array_filter(wa_crm_list($f['ids'] ?? null), 'ctype_digit')));
 
+    if ($zone = wa_zone_filter_sql(wa_crm_list($f['zone_id'] ?? null), 'c.zone_id')) {
+        $w[] = $zone;
+    }
     $counsellors = wa_crm_list($f['counsellor_id'] ?? null);
     if ($counsellors) {
         $ids = array_map('intval', array_filter($counsellors, 'ctype_digit'));
@@ -335,7 +338,7 @@ function wa_crm_sort_sql(string $sort, string $dir): string
         'city' => 'c.city', 'state' => 'c.state', 'batch' => 'c.batch', 'counsellor_name' => 'u.name', 'last_message_at' => 'c.last_message_at',
         'created_at' => 'c.created_at', 'opt_in' => 'c.opt_in', 'payment_status' => 'c.payment_status', 'admission_status' => 'c.admission_status',
         'stage_changed_at' => 'c.stage_changed_at',
-    ];
+    ] + (wa_zones_ready() ? ['zone_name' => 'c.zone_id'] : []);
     $col = $map[$sort] ?? 'c.last_message_at';
     $d = strtolower($dir) === 'asc' ? 'ASC' : 'DESC';
     // NULLs last for dates in DESC order
@@ -348,7 +351,7 @@ function wa_crm_list_select(): string
             c.admission_id, c.application_no, c.program_id, c.program_name, p.code AS program_code, c.batch, c.city, c.state, c.stage,
             c.stage_changed_at, c.admission_status, c.payment_status, c.counsellor_id, u.name AS counsellor_name, c.language, c.opt_in,
             c.opt_in_at, c.opt_in_source, c.opted_out_at, c.source, c.lead_source, c.status, c.last_inbound_at, c.last_outbound_at,
-            c.last_message_at, c.created_at, c.updated_at, c.synced_at, cv.id AS conversation_id, cv.unread_count,
+            c.last_message_at, c.created_at, c.updated_at, c.synced_at, cv.id AS conversation_id, cv.unread_count, " . (wa_zones_ready() ? 'c.zone_id' : 'NULL AS zone_id') . ",
             (SELECT MIN(fu.due_at) FROM wa_followups fu WHERE fu.contact_id = c.id AND fu.status = 'scheduled') AS next_followup_at";
 }
 
@@ -388,7 +391,9 @@ function wa_crm_decorate(array $rows): array
         $r['window_open'] = !empty($r['last_inbound_at']) && strtotime($r['last_inbound_at']) >= $cut;
         $r['window_expires_at'] = $r['window_open'] ? date('Y-m-d H:i:s', strtotime($r['last_inbound_at']) + 86400) : null;
         $r['stage_name'] = wa_crm_stage_name($r['stage'] ?? null);
-        foreach (['student_id', 'enquiry_id', 'admission_id', 'program_id', 'counsellor_id', 'conversation_id', 'unread_count'] as $k) {
+        $r['zone'] = wa_zone_ref($r['zone_id'] ?? null);
+        $r['zone_name'] = $r['zone']['name'] ?? 'Head Office';
+        foreach (['student_id', 'enquiry_id', 'admission_id', 'program_id', 'counsellor_id', 'zone_id', 'conversation_id', 'unread_count'] as $k) {
             if (array_key_exists($k, $r)) {
                 $r[$k] = $r[$k] === null ? null : (int) $r[$k];
             }
@@ -448,6 +453,7 @@ function wa_crm_facets(): array
         'payment_statuses' => array_map(fn ($k, $v) => ['value' => $k, 'label' => $v], array_keys(wa_crm_payment_statuses()), wa_crm_payment_statuses()),
         'sources' => $opts($distinct('source'), 'label_from_key'),
         'lead_sources' => $opts($distinct('lead_source'), 'label_from_key'),
+        'zones' => wa_zone_options(),
         'counsellors' => wa_crm_counsellors(),
         'tags' => wa_crm_tags(),
         'tag_colors' => wa_crm_tag_colors(),
@@ -457,7 +463,7 @@ function wa_crm_facets(): array
     ];
 }
 
-/** Users who can own leads: super admins and roles with enquiries/admissions/whatsapp_contacts edit or manage. */
+/** Users who can own leads: super admins and roles with enquiries/admissions/whatsapp_contacts edit or manage. Zone logins get the people of their zones. */
 function wa_crm_counsellors(): array
 {
     $rows = db_all(
@@ -471,7 +477,9 @@ function wa_crm_counsellors(): array
          WHERE u.status = 'active' AND (r.is_super = 1 OR (p.module IN ('enquiries','admissions','whatsapp_contacts') AND p.action IN ('edit','manage')))
          ORDER BY u.name"
     );
-    return array_map(fn ($r) => ['value' => (int) $r['id'], 'label' => $r['name'], 'sub' => $r['designation'], 'contacts' => (int) $r['contacts']], $rows);
+    $seen = wa_zone_staff(array_map(fn ($r) => (int) $r['id'], $rows));
+    return array_map(fn ($r) => ['value' => (int) $r['id'], 'label' => $r['name'], 'sub' => $r['designation'], 'contacts' => (int) $r['contacts']] + wa_zone_person_info((int) $r['id']),
+        array_values(array_filter($rows, fn ($r) => in_array((int) $r['id'], $seen, true))));
 }
 
 /** KPI strip for the contacts page. */
@@ -492,6 +500,9 @@ function wa_crm_summary(): array
         [$cut, date('Y-m-d 00:00:00', strtotime('-6 days'))]
     ) ?: [];
     $out = array_map('intval', $r);
+    if (zone_restricted()) {
+        return $out + ['last_sync_at' => null, 'last_sync' => null]; // the sync report counts the whole institute
+    }
     $out['last_sync_at'] = setting('wa_crm_sync_last');
     $stats = json_decode((string) setting('wa_crm_sync_stats', ''), true);
     $out['last_sync'] = is_array($stats) ? $stats : null;
@@ -545,7 +556,12 @@ function wa_crm_segment(int $id): ?array
 /** Saved segments (named filter sets) — campaigns use wa_crm_segment_filters() / wa_crm_contact_ids(['segment' => id]). */
 function wa_crm_segments(): array
 {
-    return array_map('wa_crm_segment_row', db_all('SELECT s.*, u.name AS created_by_name FROM wa_segments s LEFT JOIN users u ON u.id = s.created_by ORDER BY s.name'));
+    $rows = array_map('wa_crm_segment_row', db_all('SELECT s.*, u.name AS created_by_name FROM wa_segments s LEFT JOIN users u ON u.id = s.created_by ORDER BY s.name'));
+    foreach (zone_active_scope() !== null ? array_keys($rows) : [] as $i) { // the stored counts are for the whole institute
+        $c = wa_crm_count($rows[$i]['filters']);
+        $rows[$i] = ['contacts_count' => $c['total'], 'opted_in_count' => $c['opted_in']] + $rows[$i];
+    }
+    return $rows;
 }
 
 function wa_crm_segment_filters(int $id): array
@@ -560,7 +576,7 @@ function wa_crm_segment_filters(int $id): array
  */
 function wa_crm_clean_filters(array $f): array
 {
-    $keys = ['q', 'scope', 'type', 'program_id', 'stage', 'admission_status', 'payment_status', 'city', 'state', 'batch', 'counsellor_id', 'tag', 'tag_mode', 'opt_in', 'status', 'window', 'last_from', 'last_to', 'created_from', 'created_to', 'source', 'lead_source', 'language', 'has_followup'];
+    $keys = ['q', 'scope', 'type', 'program_id', 'stage', 'admission_status', 'payment_status', 'city', 'state', 'batch', 'zone_id', 'counsellor_id', 'tag', 'tag_mode', 'opt_in', 'status', 'window', 'last_from', 'last_to', 'created_from', 'created_to', 'source', 'lead_source', 'language', 'has_followup'];
     $out = [];
     $seg = is_scalar($f['segment'] ?? null) ? trim((string) $f['segment']) : '';
     if ($seg !== '' && ctype_digit($seg)) {
@@ -613,6 +629,9 @@ function wa_crm_segment_save(array $in, ?int $id = null): int
 /** Recount every segment (cheap; called after sync / imports). */
 function wa_crm_segments_recount(): void
 {
+    if (zone_active_scope() !== null) {
+        return; // never store the counts of one zone
+    }
     foreach (db_all('SELECT id, filters FROM wa_segments') as $s) {
         $c = wa_crm_count(json_decode((string) $s['filters'], true) ?: []);
         db_update('wa_segments', ['contacts_count' => $c['total'], 'opted_in_count' => $c['opted_in'], 'counted_at' => wa_crm_now()], 'id = ?', [(int) $s['id']]);
@@ -652,9 +671,9 @@ function wa_crm_save_contact(array $in, ?int $id = null): int
     if (!$ph) {
         $errors['phone'] = 'Enter a valid WhatsApp number with the country code, e.g. +91 98765 43210.';
     } else {
-        $dup = db_row('SELECT id, name FROM wa_contacts WHERE phone = ? AND id <> ?', [$ph['phone'], (int) $id]);
+        $dup = zone_unscoped(fn () => db_row('SELECT id, name FROM wa_contacts WHERE phone = ? AND id <> ?', [$ph['phone'], (int) $id]));
         if ($dup) {
-            $errors['phone'] = 'This number already belongs to ' . ($dup['name'] ?: 'another contact') . ' (#' . $dup['id'] . ').';
+            $errors['phone'] = zone_can_see('wa_contacts', (int) $dup['id']) ? 'This number already belongs to ' . ($dup['name'] ?: 'another contact') . ' (#' . $dup['id'] . ').' : zone_hidden_text('WhatsApp contact');
         }
     }
     $name = trim(preg_replace('/\s+/', ' ', (string) ($in['name'] ?? '')));
@@ -696,6 +715,11 @@ function wa_crm_save_contact(array $in, ?int $id = null): int
     if ($counsellor && !db_value("SELECT id FROM users WHERE id = ? AND status = 'active'", [$counsellor])) {
         $errors['counsellor_id'] = 'Choose an active counsellor.';
     }
+    // a new contact gets its zone from the state (a zone login adds it to its own zone), else from a counsellor with one zone
+    $zoneId = $old ? (int) ($old['zone_id'] ?? 0) : (int) (zone_stamp('wa_contacts', ['state' => $in['state'] ?? null])['zone_id'] ?? 0);
+    if (!isset($errors['counsellor_id']) && ($e = wa_lead_error($old ?? ['zone_id' => $zoneId], $counsellor))) {
+        $errors['counsellor_id'] = $e;
+    }
     $status = (string) ($in['status'] ?? ($old['status'] ?? 'active'));
     if (!in_array($status, ['active', 'blocked', 'archived'], true)) {
         $errors['status'] = 'Choose a valid status.';
@@ -719,11 +743,18 @@ function wa_crm_save_contact(array $in, ?int $id = null): int
     ];
     return db_transaction(function () use ($data, $id, $old, $stage, $optIn, $optSource, $in) {
         if ($id) {
-            db_update('wa_contacts', $data, 'id = ?', [$id]);
+            db_update('wa_contacts', array_diff_key($data, ['counsellor_id' => 1]), 'id = ?', [$id]);
+            if ((int) $old['counsellor_id'] !== (int) $data['counsellor_id']) {
+                wa_lead_give($id, $data['counsellor_id']);
+            }
+            wa_zone_from_state($id);
         } else {
             $id = wa_contact_upsert($data + ['source' => 'manual', 'stage' => $stage, 'created_by' => wa_user_id()], ['overwrite' => true]);
             db_update('wa_contacts', ['lead_source' => trim((string) ($in['lead_source'] ?? '')) ?: 'manual', 'stage_changed_at' => wa_crm_now()], 'id = ?', [$id]);
             wa_crm_history($id, null, $stage, 'manual', 'Contact created');
+            if ($data['counsellor_id'] && wa_zone_user($data['counsellor_id'])) {
+                wa_lead_give($id, $data['counsellor_id']); // also puts it into the zone of that person
+            }
         }
         if ($old && $old['stage'] !== $stage) {
             wa_crm_set_stage($id, $stage, 'manual');
@@ -825,7 +856,7 @@ function wa_crm_set_stage(int $contactId, string $stage, string $source = 'manua
     if (in_array($source, ['manual', 'board', 'bulk'], true)) {
         // staff moved the lead in the WhatsApp CRM: mirror it on the linked ERP enquiry (sync / event moves come from the ERP)
         try {
-            wa_crm_enquiry_writeback($contactId, $stage);
+            zone_unscoped(fn () => wa_crm_enquiry_writeback($contactId, $stage));
         } catch (Throwable $e) {
             error_log('[GIMT] wa_crm_enquiry_writeback: ' . $e->getMessage());
         }
@@ -1001,6 +1032,15 @@ function wa_crm_bulk(string $action, array $ids, array $in): array
     if (count($ids) > 20000) {
         throw new CrudException('Too many contacts in one action (20,000 max). Narrow the filters.');
     }
+    if (zone_restricted()) { // only contacts this login can see
+        $seen = [];
+        foreach (array_chunk($ids, 500) as $chunk) {
+            $seen = array_merge($seen, array_map('intval', db_column('SELECT id FROM wa_contacts WHERE id IN (' . implode(',', $chunk) . ')')));
+        }
+        if (!($ids = $seen)) {
+            throw new CrudException('Select at least one contact.');
+        }
+    }
     $n = 0;
     switch ($action) {
         case 'tag':
@@ -1021,7 +1061,22 @@ function wa_crm_bulk(string $action, array $ids, array $in): array
             if ($uid && !db_value("SELECT id FROM users WHERE id = ? AND status = 'active'", [$uid])) {
                 throw new CrudValidationException(['counsellor_id' => 'Choose an active counsellor.']);
             }
+            // Head Office people among themselves: one update. A zone login involved: the zone is checked, enquiry and application get the same person
+            $zoned = [];
             foreach (array_chunk($ids, 500) as $chunk) {
+                $in500 = implode(',', $chunk);
+                $zoned = array_merge($zoned, db_all("SELECT * FROM wa_contacts WHERE id IN ($in500) AND NOT (counsellor_id <=> ?)" . (zone_restricted() || wa_zone_user($uid) ? '' : (wa_zones_ready() ? ' AND counsellor_id IN (SELECT uz.user_id FROM user_zones uz)' : ' AND 1 = 0')), [$uid]));
+            }
+            foreach ($zoned as $c) {
+                if ($e = wa_lead_error($c, $uid)) {
+                    throw new CrudValidationException(['counsellor_id' => $e]);
+                }
+            }
+            @set_time_limit(180);
+            foreach ($zoned as $c) {
+                wa_lead_give((int) $c['id'], $uid);
+            }
+            foreach (zone_restricted() ? [] : array_chunk($ids, 500) as $chunk) {
                 $n += db_exec('UPDATE wa_contacts SET counsellor_id = ? WHERE id IN (' . implode(',', array_fill(0, count($chunk), '?')) . ')', array_merge([$uid], $chunk));
             }
             if ($uid && $uid !== wa_user_id() && !wa_crm_quiet()) {
@@ -1083,7 +1138,7 @@ function wa_crm_export_columns(): array
 {
     return [
         'name' => 'Name', 'phone' => 'WhatsApp number', 'email' => 'Email', 'alt_phone' => 'Alternate number', 'contact_type' => 'Type',
-        'stage_name' => 'Stage', 'program_name' => 'Programme', 'batch' => 'Batch / intake', 'city' => 'City', 'state' => 'State',
+        'stage_name' => 'Stage', 'program_name' => 'Programme', 'batch' => 'Batch / intake', 'city' => 'City', 'state' => 'State', 'zone_name' => 'Zone',
         'application_no' => 'Application no', 'admission_status' => 'Admission status', 'payment_status' => 'Payment status',
         'counsellor_name' => 'Counsellor', 'tags' => 'Tags', 'opt_in' => 'WhatsApp opt-in', 'opt_in_source' => 'Opt-in source',
         'opt_in_at' => 'Opt-in date', 'lead_source' => 'Lead source', 'language' => 'Language', 'status' => 'Status',
@@ -1592,12 +1647,14 @@ function wa_crm_collect(array $opts = []): array
     $single = isset($opts['enquiry_ids']) || isset($opts['admission_ids']) || isset($opts['student_ids']);
     $sessionName = current_session()['name'] ?? null;
     $consentCol = wa_crm_column_exists('enquiries', 'whatsapp_opt_in') ? 'e.whatsapp_opt_in' : 'NULL';
+    $stateCol = wa_crm_column_exists('enquiries', 'state') ? 'e.state' : 'NULL';
+    $studentPerson = wa_crm_column_exists('students', 'counsellor_id') ? 'COALESCE(s.counsellor_id, a.assigned_to)' : 'a.assigned_to';
 
     // ------------------------------------------------ enquiries
     if ((!$scope || $scope === 'enquiries') && (!$single || isset($opts['enquiry_ids']))) {
         $args = [];
         $sql = "SELECT e.id, e.name, e.email, e.phone, e.city, e.program_id, p.name AS program_name, e.program_interest, e.source, e.status,
-                       e.assigned_to, e.admission_id, e.created_at, COALESCE(e.updated_at, e.created_at) AS changed_at, $consentCol AS consent, e.notes
+                       e.assigned_to, e.admission_id, e.created_at, COALESCE(e.updated_at, e.created_at) AS changed_at, $consentCol AS consent, $stateCol AS state, e.notes
                 FROM enquiries e LEFT JOIN programs p ON p.id = e.program_id WHERE 1=1";
         if ($since) {
             $sql .= ' AND COALESCE(e.updated_at, e.created_at) >= ?';
@@ -1612,7 +1669,7 @@ function wa_crm_collect(array $opts = []): array
                 'priority' => 30, 'kind' => 'enquiry', 'ref' => (int) $e['id'], 'name' => $e['name'], 'email' => $e['email'], 'contact_type' => 'lead',
                 'enquiry_id' => (int) $e['id'], 'admission_id' => $e['admission_id'] ? (int) $e['admission_id'] : null,
                 'program_id' => $e['program_id'] ? (int) $e['program_id'] : null, 'program_name' => $e['program_name'] ?: ($e['program_interest'] ?: null),
-                'city' => $e['city'], 'batch' => $sessionName, 'erp_stage' => wa_crm_stage_from_enquiry((string) $e['status']),
+                'city' => $e['city'], 'state' => $e['state'], 'batch' => $sessionName, 'erp_stage' => wa_crm_stage_from_enquiry((string) $e['status']),
                 'admission_status' => $e['status'] ? 'enquiry_' . $e['status'] : null, 'counsellor_id' => $e['assigned_to'] ? (int) $e['assigned_to'] : null,
                 'lead_source' => $e['source'], 'changed_at' => $e['changed_at'], 'stage_at' => $e['changed_at'], 'created_at' => $e['created_at'],
                 'opt_in' => $consent, 'opt_in_source' => $consentSource,
@@ -1664,7 +1721,7 @@ function wa_crm_collect(array $opts = []): array
         $sql = "SELECT s.id, TRIM(CONCAT_WS(' ', s.first_name, s.middle_name, s.last_name)) AS name, s.email, s.mobile, s.whatsapp, s.city, s.state,
                        s.program_id, p.name AS program_name, b.name AS batch_name, s.status, s.admission_id, s.guardian_name, s.guardian_relation,
                        s.guardian_phone, s.father_name, s.created_at, COALESCE(s.updated_at, s.created_at) AS changed_at, a.converted_at, a.enquiry_id,
-                       a.application_no, a.assigned_to, a.source AS adm_source
+                       a.application_no, $studentPerson AS assigned_to, a.source AS adm_source
                 FROM students s LEFT JOIN programs p ON p.id = s.program_id LEFT JOIN batches b ON b.id = s.batch_id
                 LEFT JOIN admissions a ON a.id = s.admission_id WHERE 1=1";
         if ($since) {
@@ -1848,6 +1905,9 @@ function wa_crm_sync_apply(array $byPhone, array $opts, array &$stats, ?float $d
         if ($own && $pdo->inTransaction()) {
             $pdo->commit();
         }
+        // zone and counsellor of the contacts follow the records they were linked to
+        $phones = array_map('strval', array_keys($byPhone));
+        wa_sync_zones(count($phones) > 200 ? null : array_map('intval', db_column('SELECT id FROM wa_contacts WHERE phone IN (' . implode(',', array_fill(0, count($phones), '?')) . ')', $phones)));
     } catch (Throwable $e) {
         if ($own && $pdo->inTransaction()) {
             $pdo->rollBack();
@@ -1961,6 +2021,7 @@ function wa_crm_apply_record(string $phone, array $rec, ?array $cur, bool $live)
  */
 function wa_crm_sync_tick(float $budget): array
 {
+    wa_sync_zones(); // leads given to somebody else or moved to another zone in the ERP
     if ((string) setting('wa_auto_sync_contacts', '1') === '0') {
         return ['skipped' => 'disabled'];
     }
@@ -2083,7 +2144,10 @@ function wa_crm_enquiry_no(int $id): string
  * "New enquiry" / "Enquiry assigned to you" notifications. No WhatsApp event is raised: GIMT_ENQUIRY_RECEIVED /
  * GIMT_ENQUIRY_CREATED_ADMIN would send the website welcome to someone who is already chatting on WhatsApp.
  *
- * $opts: name, email, city, program_id, program_interest, assigned_to (user id; default the contact's counsellor),
+ * Zones: the enquiry gets the zone of the contact, else of the home state; without a person it goes to the next counsellor of
+ * that zone (zone_route()) and the contact follows. An assigned_to of another zone is refused (bot, workflow: ignored).
+ *
+ * $opts: name, email, city, state, program_id, program_interest, assigned_to (user id; default the contact's counsellor),
  *        priority (high|medium|low), status (new|contacted|interested|not_interested), message (what the lead asked;
  *        default their latest WhatsApp text), note (added to the enquiry notes), source, origin (inbox|leads|contact|
  *        bot|workflow|api — only changes the wording of notes and logs), quiet (no notifications).
@@ -2148,7 +2212,7 @@ function wa_crm_create_enquiry(int $contactId, array $opts = []): array
             if (!$c) {
                 return ['error' => 'This WhatsApp contact no longer exists.'];
             }
-            if (!empty($c['enquiry_id']) && ($e = db_row('SELECT id FROM enquiries WHERE id = ?', [(int) $c['enquiry_id']]))) {
+            if (!empty($c['enquiry_id']) && ($e = zone_unscoped(fn () => db_row('SELECT id FROM enquiries WHERE id = ?', [(int) $c['enquiry_id']])))) {
                 return ['linked' => 'already', 'id' => (int) $e['id'], 'contact' => $c];
             }
             if (!empty($c['student_id']) || !empty($c['admission_id']) || in_array($c['contact_type'], ['student', 'alumni', 'staff'], true)) {
@@ -2159,9 +2223,13 @@ function wa_crm_create_enquiry(int $contactId, array $opts = []): array
             if (strlen($key) < 10) {
                 return ['error' => 'The WhatsApp number is too short for an admission enquiry (10-digit mobile number needed).'];
             }
-            $open = db_row('SELECT id, source FROM enquiries WHERE ' . admission_phone_sql('phone') . " = ? AND status NOT IN ('converted','closed','not_interested') ORDER BY id DESC LIMIT 1", [$key]);
+            $open = zone_unscoped(fn () => db_row('SELECT id, source FROM enquiries WHERE ' . admission_phone_sql('phone') . " = ? AND status NOT IN ('converted','closed','not_interested') ORDER BY id DESC LIMIT 1", [$key]));
+            if ($open && zone_active_scope() !== null && !zone_can_see('enquiries', (int) $open['id'])) {
+                return ['error' => zone_hidden_text('enquiry')];
+            }
             if ($open) {
                 db_update('wa_contacts', ['enquiry_id' => (int) $open['id']] + (empty($c['lead_source']) ? ['lead_source' => $open['source']] : []), 'id = ?', [$contactId]);
+                wa_zone_enquiry_linked($contactId, (int) $open['id']);
                 return ['linked' => 'open', 'id' => (int) $open['id'], 'contact' => $c];
             }
 
@@ -2172,8 +2240,21 @@ function wa_crm_create_enquiry(int $contactId, array $opts = []): array
             $programId = $programId ?: ((int) $c['program_id'] ?: null);
             $interest = $programId ? null : ($text($opts['program_interest'] ?? '', 190) ?: ($c['program_name'] ? mb_substr((string) $c['program_name'], 0, 190) : null));
             $city = $text($opts['city'] ?? '', 80) ?: ($c['city'] ?: null);
+            $state = $text($opts['state'] ?? '', 80) ?: trim((string) $c['state']);
+            $state = (address_state_normalize($state) ?? $state) ?: null;
             $email = $email ?: ($c['email'] ?: null);
+            $zone = !empty($c['zone_id']) ? (int) $c['zone_id'] : zone_by_state($state);
+            if ($assignee && !in_array($origin, ['bot', 'workflow'], true) && ($e = wa_zone_person_error($assignee, $zone))) {
+                return ['error' => $e, 'field' => 'assigned_to'];
+            }
             $assignee = $assignee ?: ((int) $c['counsellor_id'] ?: null);
+            if (wa_zone_user($assignee) && $zone !== null && !zone_covers($assignee, $zone)) {
+                $assignee = null; // zone_route() below gives it to somebody of the zone
+            }
+            $scope = zone_active_scope();
+            if (!$assignee && $scope !== null && $scope['level'] === 'own') {
+                $assignee = $scope['user'];
+            }
             $status = $status ?: (wa_crm_enquiry_status_for_stage($c['stage']) ?? 'interested');
             $priority = $priority ?: (wa_crm_stage_rank($c['stage']) >= wa_crm_stage_rank('interested') ? 'high' : 'medium');
             $message = is_scalar($opts['message'] ?? null) ? mb_substr(trim((string) $opts['message']), 0, 5000) : '';
@@ -2181,26 +2262,28 @@ function wa_crm_create_enquiry(int $contactId, array $opts = []): array
                 // what the lead actually wrote (their latest text message) gives the counsellor the context
                 $message = mb_substr(trim((string) db_value("SELECT body FROM wa_messages WHERE contact_id = ? AND direction = 'in' AND type = 'text' AND body IS NOT NULL AND body <> '' ORDER BY id DESC LIMIT 1", [$contactId])), 0, 5000);
             }
-            $location = implode(', ', array_filter([$city, $c['state'] ?? null]));
+            $location = implode(', ', array_filter([$city, $state]));
             $note = is_scalar($opts['note'] ?? null) ? mb_substr(trim((string) $opts['note']), 0, 1000) : '';
             $notes = 'WhatsApp lead: created from ' . $origins[$origin] . ($by !== '' ? ' by ' . $by : '') . ' (WhatsApp contact #' . $contactId . ').'
                 . "\nWhatsApp chat: admin/whatsapp/inbox?contact=" . $contactId
                 . ($location !== '' ? "\nLocation: " . $location : '')
                 . ($note !== '' ? "\n" . $note : '');
             $phone = mb_substr(($c['country_code'] ?: '+91') . ' ' . $c['national_number'], 0, 20);
-            $eid = db_insert('enquiries', [
+            // unscoped: zone and person are decided above (the person who types it is not always the one who has the lead)
+            $eid = zone_unscoped(fn () => db_insert('enquiries', (wa_zones_ready() ? ['state' => $state, 'zone_id' => $zone] : []) + [
                 'name' => $name, 'email' => $email, 'phone' => $phone, 'city' => $city, 'program_id' => $programId, 'program_interest' => $interest,
                 'source' => $source, 'message' => $message !== '' ? $message : null, 'status' => $status, 'priority' => $priority, 'assigned_to' => $assignee,
                 'follow_up_date' => $status === 'not_interested' ? null : date('Y-m-d', strtotime('+1 day')), 'notes' => $notes, 'ip_address' => null,
-            ]);
+            ]));
+            $assignee = zone_route('enquiries', $eid)['assigned_to'] ?? $assignee;
             // link the contact; erp_stage = what the ERP → CRM sync will derive from this status, so it never moves the lead
             $link = ['enquiry_id' => $eid, 'erp_stage' => wa_crm_stage_from_enquiry($status), 'synced_at' => wa_crm_now()];
             if (empty($c['lead_source'])) {
                 $link['lead_source'] = $source;
             }
-            foreach (['email' => $email, 'city' => $city, 'counsellor_id' => $assignee] as $k => $v) {
-                if ($v && ($c[$k] === null || $c[$k] === '')) {
-                    $link[$k] = $v; // fill blanks only — the contact's own data wins
+            foreach (['email' => $email, 'city' => $city, 'state' => $state, 'counsellor_id' => $assignee] as $k => $v) {
+                if ($v && ($c[$k] === null || $c[$k] === '' || ($k === 'state' && zone_by_state($c['state']) === null))) {
+                    $link[$k] = $v; // fill blanks only — the contact's own data wins (an unknown state is a blank)
                 }
             }
             if ($programId && empty($c['program_id'])) {
@@ -2211,6 +2294,7 @@ function wa_crm_create_enquiry(int $contactId, array $opts = []): array
                 $link['contact_type'] = 'lead';
             }
             db_update('wa_contacts', $link, 'id = ?', [$contactId]);
+            wa_sync_zone($contactId);
             return ['created' => true, 'id' => $eid, 'contact' => $c, 'name' => $name, 'phone' => $phone, 'key' => $key, 'assignee' => $assignee, 'program_id' => $programId, 'interest' => $interest];
         });
 
@@ -2234,7 +2318,7 @@ function wa_crm_create_enquiry(int $contactId, array $opts = []): array
         wa_agent_log('enquiry', $conv ? (int) $conv : null, $contactId, 'Admission enquiry ' . wa_crm_enquiry_no($eid) . ' created');
         if (empty($opts['quiet']) && !wa_crm_quiet()) {
             $url = 'admin/enquiries?q=' . rawurlencode($out['key']);
-            notify('perm:enquiries', 'enquiry', 'New WhatsApp enquiry', $out['name'] . ' (' . $out['phone'] . ') is interested in ' . $what . '.', $url, 'message-circle');
+            notify('perm:enquiries', 'enquiry', 'New WhatsApp enquiry', $out['name'] . ' (' . $out['phone'] . ') is interested in ' . $what . '.', $url, 'message-circle', ['enquiries', $eid]);
             if ($out['assignee'] && (int) $out['assignee'] !== (int) wa_user_id()) {
                 notify((int) $out['assignee'], 'enquiry', 'Enquiry assigned to you', $out['name'] . ' (' . $out['phone'] . ') — WhatsApp lead, ' . $what . '.', $url, 'message-circle');
             }
@@ -2410,7 +2494,7 @@ function wa_crm_merge(int $keepId, array $mergeIds): array
                 db_exec('UPDATE wa_bot_sessions SET contact_id = ? WHERE contact_id = ?', [$keepId, $mid]);
             }
             $fill = [];
-            foreach (['name', 'email', 'student_id', 'enquiry_id', 'admission_id', 'application_no', 'program_id', 'program_name', 'batch', 'city', 'state', 'admission_status', 'payment_status', 'counsellor_id', 'lead_source', 'notes'] as $k) {
+            foreach (array_merge(wa_zones_ready() ? ['zone_id'] : [], ['name', 'email', 'student_id', 'enquiry_id', 'admission_id', 'application_no', 'program_id', 'program_name', 'batch', 'city', 'state', 'admission_status', 'payment_status', 'counsellor_id', 'lead_source', 'notes']) as $k) {
                 if (($keep[$k] === null || $keep[$k] === '') && $m[$k] !== null && $m[$k] !== '') {
                     $fill[$k] = $m[$k];
                     $keep[$k] = $m[$k];
@@ -2448,6 +2532,7 @@ function wa_crm_merge(int $keepId, array $mergeIds): array
                 'last_message_preview' => mb_substr((string) ($last['type'] === 'template' ? 'Template: ' . $last['template_name'] : $last['body']), 0, 255),
             ], 'id = ?', [$convId]);
         }
+        wa_sync_zone($keepId);
         return ['kept' => $keepId, 'merged' => $merged];
     });
 }
@@ -2580,8 +2665,18 @@ function wa_crm_followup_on_stage(int $contactId, ?string $from, string $to): ar
     if (!in_array($contact['contact_type'], ['lead', 'applicant'], true) || $contact['status'] !== 'active') {
         return $out;
     }
-    // counsellor auto-assignment (only for contacts without one; manual ownership wins)
-    if (!empty($cfg['counsellor_id']) && empty($contact['counsellor_id'])) {
+    // counsellor auto-assignment (only for contacts without one; manual ownership wins). A contact of a zone goes to the
+    // configured person only when that is a login of the zone, else to the next counsellor of the zone
+    if (!empty($cfg['counsellor_id']) && empty($contact['counsellor_id']) && !empty($contact['zone_id'])) {
+        $uid = (int) $cfg['counsellor_id'];
+        if (wa_zone_user($uid) && zone_covers($uid, (int) $contact['zone_id']) && !wa_zone_record($contact)) {
+            wa_lead_give($contactId, $uid);
+        } else {
+            $uid = wa_zone_owner($contactId);
+        }
+        $contact['counsellor_id'] = $uid;
+        $out['assigned'] = $uid;
+    } elseif (!empty($cfg['counsellor_id']) && empty($contact['counsellor_id']) && !wa_zone_user($cfg['counsellor_id'])) {
         db_update('wa_contacts', ['counsellor_id' => (int) $cfg['counsellor_id']], 'id = ?', [$contactId]);
         $contact['counsellor_id'] = (int) $cfg['counsellor_id'];
         $out['assigned'] = (int) $cfg['counsellor_id'];
@@ -2598,7 +2693,7 @@ function wa_crm_followup_on_stage(int $contactId, ?string $from, string $to): ar
     }
     if (!empty($cfg['next_action']) && !wa_crm_quiet()) {
         $target = $contact['counsellor_id'] ? (int) $contact['counsellor_id'] : 'perm:whatsapp_contacts';
-        notify($target, 'whatsapp', 'Next action: ' . ($contact['name'] ?: '+' . $contact['phone']), $cfg['next_action'] . ' (' . wa_crm_stage_name($to) . ')', 'admin/whatsapp/contacts/' . $contactId, 'calendar-clock');
+        notify($target, 'whatsapp', 'Next action: ' . ($contact['name'] ?: '+' . $contact['phone']), $cfg['next_action'] . ' (' . wa_crm_stage_name($to) . ')', 'admin/whatsapp/contacts/' . $contactId, 'calendar-clock', ['wa_contacts', $contactId]);
     }
     return $out;
 }
@@ -2736,7 +2831,7 @@ function wa_crm_followup_run(array $f, bool $manual, callable $finish): array
         ]);
     } elseif ($cfg && $max > 0 && (int) $f['attempt'] >= $max && !$queued && !wa_crm_quiet()) {
         $target = $contact['counsellor_id'] ? (int) $contact['counsellor_id'] : 'perm:whatsapp_contacts';
-        notify($target, 'whatsapp', 'Follow-ups finished: ' . ($contact['name'] ?: '+' . $contact['phone']), 'All ' . $max . ' WhatsApp follow-ups for ' . wa_crm_stage_name($f['stage_key']) . ' were sent without a reply. ' . ($cfg['next_action'] ?: 'Call the student.'), 'admin/whatsapp/contacts/' . (int) $contact['id'], 'phone-call');
+        notify($target, 'whatsapp', 'Follow-ups finished: ' . ($contact['name'] ?: '+' . $contact['phone']), 'All ' . $max . ' WhatsApp follow-ups for ' . wa_crm_stage_name($f['stage_key']) . ' were sent without a reply. ' . ($cfg['next_action'] ?: 'Call the student.'), 'admin/whatsapp/contacts/' . (int) $contact['id'], 'phone-call', ['wa_contacts', (int) $contact['id']]);
     }
     return $result;
 }

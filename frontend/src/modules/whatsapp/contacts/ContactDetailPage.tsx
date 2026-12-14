@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import {
-  ArrowLeft, ArrowRightLeft, BookUser, CalendarClock, CircleDollarSign, ClipboardList, ClipboardPlus, ContactRound, FileText, GraduationCap, History, Inbox, Megaphone,
+  ArrowLeft, ArrowRightLeft, BookUser, CalendarClock, CircleDollarSign, ClipboardList, ClipboardPlus, ContactRound, FileText, GraduationCap, History, Inbox, MapPinned, Megaphone,
   MessageCircleMore, MessageSquareText, MoreHorizontal, NotebookPen, Pencil, Plus, Send, ShieldCheck, ShieldOff, StickyNote, Tag, Trash2, UserCheck, Users, Zap,
 } from 'lucide-react';
 import {
@@ -11,8 +11,9 @@ import {
   Stepper, StatusBadge, Tabs, Timeline, useConfirm, useToast, type TimelineItem, type Tone,
 } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
-import { useAuth } from '@/lib/auth';
+import { useAuth, useZone } from '@/lib/auth';
 import { formatDate, formatDateTime, formatMoney, formatPhone, timeAgo } from '@/lib/format';
+import { ZoneBadge, useZoneActions } from '@/components/zones';
 import { crmKeys, ENQUIRY_CONTACT_TYPES, isMasked, showPhone, STAGE_KEYS, TYPE_LABELS, useCrmRefresh, useFacets, stageInfo, type WaContact } from './crm';
 import { CreateEnquiryDialog } from './CreateEnquiryDialog';
 import {
@@ -82,6 +83,8 @@ export default function ContactDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { can } = useAuth();
+  const { own, zones } = useZone();
+  const zoneActions = useZoneActions('wa_contacts');
   const toast = useToast();
   const confirm = useConfirm();
   const refresh = useCrmRefresh();
@@ -164,6 +167,7 @@ export default function ContactDetailPage() {
             {isMasked(c.phone) ? <span>{c.phone}</span> : <PhoneLink value={`+${c.phone}`} />}
             <span>{TYPE_LABELS[c.contact_type] ?? c.contact_type}</span>
             {c.program_name && <span>{c.program_name}</span>}
+            {zones.length > 0 && <ZoneBadge id={c.zone_id} name={c.zone?.name} color={c.zone?.color} />}
           </span>
         }
         actions={
@@ -189,7 +193,8 @@ export default function ContactDetailPage() {
                 triggerClassName="btn btn-secondary px-2.5" trigger={<MoreHorizontal className="h-4 w-4" />}
                 items={[
                   { label: 'Change stage', icon: ArrowRightLeft, onClick: () => setDialog('stage') },
-                  { label: 'Assign counsellor', icon: UserCheck, onClick: () => setDialog('assign') },
+                  !own && { label: 'Assign counsellor', icon: UserCheck, onClick: () => setDialog('assign') },
+                  zoneActions.canMove && { label: 'Move to another zone', icon: MapPinned, onClick: () => zoneActions.move([{ id: c.id, name, zone_id: c.zone_id, person_id: c.counsellor_id }]) },
                   { label: 'Edit tags', icon: Tag, onClick: () => setDialog('tags') },
                   { label: 'Add note', icon: NotebookPen, onClick: () => setDialog('note') },
                   c.opt_in ? { label: 'Opt out of WhatsApp', icon: ShieldOff, onClick: () => setDialog('opt_out'), divider: true } : { label: 'Record opt-in', icon: ShieldCheck, onClick: () => setDialog('opt_in'), divider: true },
@@ -403,7 +408,8 @@ export default function ContactDetailPage() {
         toast.success(r.message);
         refresh();
       }} />
-      <AssignDialog open={dialog === 'assign'} onClose={() => setDialog(null)} onSubmit={async (uid) => {
+      {zoneActions.dialogs}
+      <AssignDialog open={dialog === 'assign'} zone={c.zone_id} onClose={() => setDialog(null)} onSubmit={async (uid) => {
         const r = await api.post(`whatsapp/contacts/${c.id}/assign`, { counsellor_id: uid });
         toast.success(r.message);
         refresh();

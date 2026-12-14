@@ -100,7 +100,7 @@ export function CrudViewModal({ open, onClose, meta, module, id, onEdit }: Props
         <PageLoader />
       ) : (
         <DescriptionList
-          items={fields.map((f) => ({
+          items={fields.filter((f, i) => fields.findIndex((x) => x.name === f.name) === i).map((f) => ({
             label: f.label,
             value: display(f, data.values[f.name] ?? data.row[f.name], (data.labels as Record<string, { value: unknown; label: string }[]>)?.[f.name]),
             full: ['textarea', 'richtext', 'json', 'image'].includes(f.type) || (f.col ?? 6) >= 12,

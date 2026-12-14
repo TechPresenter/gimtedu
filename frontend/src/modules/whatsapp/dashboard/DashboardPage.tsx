@@ -29,7 +29,7 @@ import {
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, PageHeader, Reveal, Skeleton, Stagger, StatCard, useToast } from '@/components/ui';
 import { BarChart, DoughnutChart, LineChart } from '@/components/charts';
 import { ApiError } from '@/lib/api';
-import { useAuth } from '@/lib/auth';
+import { useAuth, useZone } from '@/lib/auth';
 import { formatDateTime, formatNumber, formatPercent, timeAgo } from '@/lib/format';
 import { ModeBanner, useWaRefresh, waRunWorker } from '../shared';
 import { formatSeconds, useWaDashboard, workerState, type ActivityItem, type DashboardData, type Kpi, type Period } from '../admin/lib';
@@ -49,6 +49,8 @@ const KIND_ICON: Record<ActivityItem['kind'], { icon: LucideIcon; cls: string }>
  */
 export default function DashboardPage() {
   const { can } = useAuth();
+  // connection, campaigns and automations belong to the Head Office: a zone login sees the figures of its own contacts only
+  const { headOffice, own } = useZone();
   const [params, setParams] = useSearchParams();
   const period = (['daily', 'weekly', 'monthly', 'custom'].includes(params.get('period') ?? '') ? params.get('period') : 'daily') as Period;
   const from = params.get('from') ?? undefined;
@@ -81,7 +83,7 @@ export default function DashboardPage() {
     <>
       <PageHeader
         title="WhatsApp Dashboard"
-        description="Conversations, admissions follow-up, campaigns and automations on the Interakt WhatsApp Business API."
+        description={headOffice ? 'Conversations, admissions follow-up, campaigns and automations on the Interakt WhatsApp Business API.' : own ? 'Your WhatsApp chats and leads.' : 'WhatsApp chats and leads of your zone.'}
         breadcrumbs={[{ label: 'Dashboard', to: '/' }, { label: 'WhatsApp' }]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -123,7 +125,7 @@ export default function DashboardPage() {
         </Alert>
       ) : (
         <>
-          <Stagger className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7" step={40}>
+          <Stagger className={clsx('grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4', headOffice ? 'xl:grid-cols-7' : 'xl:grid-cols-6')} step={40}>
             {[
               <StatCard key="contacts" label="WhatsApp contacts" icon={Users} tone="navy" loading={isLoading} value={k?.contacts.value ?? 0} to={link('/whatsapp/contacts', 'whatsapp_contacts')} hint={k ? `${formatNumber(k.contacts.opted_in as number)} opted in · +${formatNumber(k.contacts.new)}` : undefined} />,
               <StatCard key="leads" label="Prospective students" icon={GraduationCap} tone="orange" loading={isLoading} value={k?.leads.value ?? 0} to={link('/whatsapp/leads', 'whatsapp_contacts')} hint={k ? `+${formatNumber(k.leads.new)} new` : undefined} />,
@@ -137,13 +139,13 @@ export default function DashboardPage() {
               <StatCard key="pend" label="Awaiting reply" icon={Hourglass} tone="pink" loading={isLoading} value={k?.pending_replies.value ?? 0} to={link('/whatsapp/inbox', 'whatsapp')} hint={k ? `${formatNumber(k.pending_replies.unassigned as number)} unassigned` : undefined} />,
               <StatCard key="adm" label="Admissions confirmed" icon={BadgeCheck} tone="green" loading={isLoading} value={k?.admissions.value ?? 0} trend={trend(k?.admissions)} to={link('/whatsapp/leads', 'whatsapp_contacts')} />,
               <StatCard key="fee" label="Fee notifications" icon={IndianRupee} tone="amber" loading={isLoading} value={k?.fee_notifications.value ?? 0} trend={trend(k?.fee_notifications)} hint="Payment event messages" />,
-              <StatCard key="auto" label="Active automations" icon={Workflow} tone="cyan" loading={isLoading} value={k?.automations.value ?? 0} to={link('/whatsapp/automations', 'whatsapp_automation')} hint={k ? `${formatNumber(k.automations.events as number)} events active` : undefined} />,
-              <StatCard key="cmp" label="Active campaigns" icon={Megaphone} tone="purple" loading={isLoading} value={k?.campaigns.value ?? 0} to={link('/whatsapp/campaigns', 'whatsapp_campaigns')} hint={k ? `${formatNumber(k.campaigns.sending as number)} sending · ${formatNumber(k.campaigns.scheduled as number)} scheduled` : undefined} />,
-            ]}
+              headOffice && <StatCard key="auto" label="Active automations" icon={Workflow} tone="cyan" loading={isLoading} value={k?.automations.value ?? 0} to={link('/whatsapp/automations', 'whatsapp_automation')} hint={k ? `${formatNumber(k.automations.events as number)} events active` : undefined} />,
+              headOffice && <StatCard key="cmp" label="Active campaigns" icon={Megaphone} tone="purple" loading={isLoading} value={k?.campaigns.value ?? 0} to={link('/whatsapp/campaigns', 'whatsapp_campaigns')} hint={k ? `${formatNumber(k.campaigns.sending as number)} sending · ${formatNumber(k.campaigns.scheduled as number)} scheduled` : undefined} />,
+            ].filter(Boolean)}
           </Stagger>
 
           <div className="mt-6 grid grid-cols-1 gap-5 xl:grid-cols-12">
-            <Reveal className="xl:col-span-8">
+            <Reveal className={headOffice ? 'xl:col-span-8' : 'xl:col-span-12'}>
               <Card className="h-full">
                 <CardHeader title="Message delivery" subtitle={`Sent, delivered, read and failed · ${rangeLabel}`} icon={Send} />
                 <div className="card-body">
@@ -169,9 +171,11 @@ export default function DashboardPage() {
                 </div>
               </Card>
             </Reveal>
-            <Reveal className="xl:col-span-4" delay={60}>
-              <ConnectionCard data={data} loading={isLoading} onRefresh={() => refetch()} />
-            </Reveal>
+            {headOffice && (
+              <Reveal className="xl:col-span-4" delay={60}>
+                <ConnectionCard data={data} loading={isLoading} onRefresh={() => refetch()} />
+              </Reveal>
+            )}
 
             <Reveal className="xl:col-span-6">
               <Card className="h-full">
@@ -216,7 +220,7 @@ export default function DashboardPage() {
               </Card>
             </Reveal>
 
-            <Reveal className="xl:col-span-7">
+            {headOffice && <Reveal className="xl:col-span-7">
               <Card className="h-full">
                 <CardHeader
                   title="Campaign performance"
@@ -247,7 +251,7 @@ export default function DashboardPage() {
                   )}
                 </div>
               </Card>
-            </Reveal>
+            </Reveal>}
             <Reveal className="xl:col-span-5" delay={60}>
               <Card className="h-full">
                 <CardHeader
@@ -279,9 +283,11 @@ export default function DashboardPage() {
             <Reveal className="xl:col-span-7">
               <ActivityCard items={data?.activity} loading={isLoading} />
             </Reveal>
-            <Reveal className="xl:col-span-5" delay={60}>
-              <AutomationCard data={data} loading={isLoading} rangeLabel={rangeLabel} />
-            </Reveal>
+            {headOffice && (
+              <Reveal className="xl:col-span-5" delay={60}>
+                <AutomationCard data={data} loading={isLoading} rangeLabel={rangeLabel} />
+              </Reveal>
+            )}
           </div>
         </>
       )}

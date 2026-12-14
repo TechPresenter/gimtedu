@@ -66,7 +66,7 @@
 .lpx-page .enquiry-lead .form-input.is-invalid, .lpx-page .enquiry-lead .form-input[aria-invalid="true"] { border-color: #DC2626; }
 [data-theme="dark"] .lpx-page .enquiry-lead .form-input.is-invalid { border-color: #FCA5A5; }
 /* long program names end with "…" before the arrow of the select */
-.lpx-page select.form-input { padding-right: 2.75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lpx-page select.form-input { padding-right: 2.25rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 639.98px) { .lpx-hero-copy .btn { flex: 1 1 auto; padding-left: .7rem; padding-right: .7rem; } }
 .lpx-hero-photo { height: 260px; background: #E3E7F3; }
 @media (max-width: 639.98px) { .lpx-hero .lpx-hero-photo { display: none; } }   /* phones: the form comes first, no decoration */

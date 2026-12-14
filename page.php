@@ -262,6 +262,7 @@ $metaRow = $template === 'landing' ? '' : '<div class="flex flex-wrap items-cent
                 ['name' => 'name', 'label' => 'Full Name', 'required' => true, 'maxLength' => 150, 'autocomplete' => 'name'],
                 ['name' => 'phone', 'label' => 'Mobile Number', 'type' => 'tel', 'required' => true, 'prefix' => '+91', 'pattern' => '^[6-9][0-9]{9}$', 'patternMessage' => 'Enter a valid 10-digit mobile number.', 'autocomplete' => 'tel-national', 'maxLength' => 10],
                 ['name' => 'email', 'label' => 'Email Address', 'type' => 'email', 'autocomplete' => 'email'],
+                home_state_field(),
             ]]) ?>
         <?= cp_help_card($c) ?>
       </div>

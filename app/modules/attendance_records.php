@@ -29,6 +29,7 @@ return [
     'search_placeholder' => 'Search name, ID or subject code…',
     // Newest first, driven by the attendance date index (sorting the whole join by other columns would be slow)
     'order' => 'a.attendance_date DESC, a.id DESC',
+    'late_rows' => true, // see crud_list(); only for a default order without sortable columns of the select list
     'columns' => [
         ['key' => 'person_name', 'label' => 'Person', 'format' => 'person', 'image' => 'person_photo', 'sub' => 'person_code'],
         ['key' => 'attendance_date', 'label' => 'Date', 'format' => 'date', 'sub' => 'slot_name'],

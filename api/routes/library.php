@@ -430,7 +430,9 @@ route('POST', '/library/remind', function () {
     $in = api_input();
     $ids = (array) ($in['ids'] ?? []);
     if (!empty($in['all_overdue'])) {
-        $ids = db_column("SELECT id FROM library_transactions WHERE status = 'issued' AND due_date < CURDATE()");
+        $zone = zone_viewed(); // the number on the button is of this zone only
+        $ids = db_column("SELECT t.id FROM library_transactions t WHERE t.status = 'issued' AND t.due_date < CURDATE()"
+            . ($zone ? ' AND t.member_id IN (SELECT m.id FROM library_members m JOIN students s ON s.id = m.student_id WHERE s.zone_id = ?)' : ''), $zone ? [$zone] : []);
         if (!$ids) {
             api_error('There are no overdue books right now.', 422);
         }

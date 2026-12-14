@@ -3,15 +3,17 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import clsx from 'clsx';
 import {
   AlertTriangle, ArrowLeft, ArrowRight, ArrowRightLeft, BadgeCheck, Ban, CalendarClock, CheckCircle2, ClipboardCheck, Clock, FileCheck2, FileText, GraduationCap, Hourglass,
-  IndianRupee, Mail, MessageCircle, MoreHorizontal, Pencil, Phone, PhoneCall, Printer, Receipt, Trash2, Undo2, Upload, UserCheck, UserX, History,
+  IndianRupee, Mail, MessageCircle, MoreHorizontal, Pencil, Phone, PhoneCall, Printer, Receipt, Trash2, Undo2, Upload, UserCheck, UserPlus, UserX, History,
   type LucideIcon,
 } from 'lucide-react';
 import {
-  Avatar, Button, Card, CardHeader, CardSkeleton, DescriptionList, Dropdown, EmptyState, PageHeader, ProgressBar, Reveal, Select, Skeleton, Tabs, Timeline,
+  Avatar, Button, Card, CardHeader, CardSkeleton, DescriptionList, Dropdown, EmptyState, PageHeader, ProgressBar, Reveal, Skeleton, Tabs, Timeline,
   useConfirm, useToast, type TimelineItem, type Tone,
 } from '@/components/ui';
+import { ZoneBadge, ZoneHistory, ZoneViewNotice, rowZone, useZoneActions } from '@/components/zones';
 import { api, ApiError } from '@/lib/api';
-import { useApi, useInvalidate, useLookup } from '@/lib/queries';
+import { useZone } from '@/lib/auth';
+import { useApi, useInvalidate } from '@/lib/queries';
 import { printUrl } from '@/lib/config';
 import { formatDate, formatDateTime, formatMoney, telHref, timeAgo, toNumber, whatsappHref } from '@/lib/format';
 import { DueChip, PIPELINE, STAGE_TONE, StageBadge, StageMoveModal, sourceLabel, stageLabel, type MoveRequest } from './shared';
@@ -47,6 +49,7 @@ export default function AdmissionViewPage() {
     return (
       <>
         <PageHeader title="Application" breadcrumbs={[{ label: 'Admissions', to: '/admissions' }, { label: 'Applications', to: '/admissions/list' }, { label: `#${id}` }]} />
+        <ZoneViewNotice />
         <Card>
           <EmptyState
             icon={notFound ? FileText : AlertTriangle}
@@ -323,7 +326,7 @@ function PipelineCard({ data, onTab }: { data: AdmissionProfile; onTab: (t: stri
                   <strong>{stageLabel(stage)}.</strong> {stage === 'rejected' && a.rejection_reason ? String(a.rejection_reason) : stage === 'waitlisted' ? 'Approve when a seat becomes available, or reject.' : 'Reopen the application if the applicant comes back.'}
                 </p>
               ) : stage === 'confirmed' || (stage === 'fee_payment' && feePaid) ? (
-                <p className="text-sm text-slate-700 dark:text-slate-200"><strong>Ready to enrol.</strong> The admission fee is paid — convert the applicant to a student to generate the Student ID and roll number.</p>
+                <p className="text-sm text-slate-700 dark:text-slate-200"><strong>Ready to enrol.</strong> {data.can.convert ? 'The admission fee is paid — convert the applicant to a student to generate the Student ID and roll number.' : 'The admission fee is paid. The Head Office creates the student record.'}</p>
               ) : forward ? (
                 <>
                   <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">Next step: {forward.kind === 'approve' ? 'Approve & issue offer letter' : forward.label}</p>
@@ -343,7 +346,7 @@ function PipelineCard({ data, onTab }: { data: AdmissionProfile; onTab: (t: stri
               <div className="flex flex-wrap items-center gap-2">
                 {forward && forward.blockers.some((b) => /document/i.test(b)) && <Button size="sm" variant="secondary" icon={FileCheck2} onClick={() => onTab('documents')}>Documents</Button>}
                 {forward && forward.blockers.some((b) => /score/i.test(b)) && <Button size="sm" variant="secondary" icon={ClipboardCheck} onClick={() => onTab('assessment')}>Add scores</Button>}
-                {forward && forward.blockers.some((b) => /fee/i.test(b)) && <Button size="sm" variant="secondary" icon={IndianRupee} onClick={() => onTab('fees')}>Record fee</Button>}
+                {forward && forward.blockers.some((b) => /fee/i.test(b)) && <Button size="sm" variant="secondary" icon={IndianRupee} onClick={() => onTab('fees')}>{data.can.fee ? 'Record fee' : 'View fee'}</Button>}
                 {others.map((tr) => {
                   const Icon = icons[tr.kind] ?? ArrowRightLeft;
                   const label = tr.kind === 'back' ? `Back to ${tr.label}` : tr.kind === 'rejected' ? 'Reject' : tr.kind === 'withdrawn' ? 'Withdraw' : tr.kind === 'waitlisted' ? 'Waitlist' : tr.label;
@@ -413,24 +416,10 @@ function PipelineStepper({ current, closed }: { current: string; closed: string 
 
 function SummaryCard({ data }: { data: AdmissionProfile }) {
   const a = data.admission;
-  const toast = useToast();
-  const invalidate = useInvalidate();
-  const { data: users = [] } = useLookup('users');
-  const [saving, setSaving] = useState(false);
+  const { headOffice } = useZone();
+  const zone = useZoneActions('admissions');
   const required = data.required_docs.length;
   const verified = data.required_docs.filter((r) => r.verified).length;
-  const assign = async (uid: string) => {
-    setSaving(true);
-    try {
-      const res = await api.post(`admissions/${a.id}/assign`, { assigned_to: uid || null });
-      toast.success(res.message);
-      await invalidate('adm-profile', 'adm-board', 'crud');
-    } catch (e) {
-      toast.error((e as ApiError).message);
-    } finally {
-      setSaving(false);
-    }
-  };
   const row = (label: string, value: ReactNode) => (
     <div className="flex items-start justify-between gap-3 py-2.5 text-sm">
       <dt className="text-slate-500 dark:text-slate-400">{label}</dt>
@@ -455,14 +444,23 @@ function SummaryCard({ data }: { data: AdmissionProfile }) {
           <div className="flex justify-between text-xs text-slate-500"><span>Required documents</span><span>{verified}/{required} verified</span></div>
           <ProgressBar className="mt-1.5" value={required ? (verified / required) * 100 : 0} tone={verified === required ? 'green' : 'amber'} label="Documents verified" />
         </div>
-        <div className="mt-4">
-          <label htmlFor="assign-counsellor" className="form-label">Counsellor</label>
-          {data.can.edit ? (
-            <Select id="assign-counsellor" value={a.assigned_to ? String(a.assigned_to) : ''} disabled={saving} onChange={(e) => assign(e.target.value)} options={users} placeholder="Unassigned" />
-          ) : (
-            <p className="text-sm text-slate-700 dark:text-slate-200">{String(a.counsellor_name ?? 'Unassigned')}</p>
+        <div className="mt-4 space-y-3 border-t border-slate-100 pt-4 dark:border-slate-800">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-xs text-slate-500 dark:text-slate-400">Counsellor</p>
+              <p className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">{a.counsellor_name ? String(a.counsellor_name) : 'Not given yet'}</p>
+            </div>
+            {rowZone(a) !== undefined && <ZoneBadge id={rowZone(a)} name={a.zone_name as string | null} color={a.zone_color as string | null} />}
+          </div>
+          {(zone.canGive || zone.canMove) && (
+            <div className="flex flex-wrap gap-2">
+              {zone.canGive && <Button size="sm" variant="secondary" icon={UserPlus} onClick={() => zone.give([zone.toTarget(a)])}>Give to…</Button>}
+              {zone.canMove && <Button size="sm" variant="ghost" icon={ArrowRightLeft} onClick={() => zone.move([zone.toTarget(a)])}>Move to zone…</Button>}
+            </div>
           )}
+          {headOffice && <ZoneHistory table="admissions" id={Number(a.id)} hideEmpty />}
         </div>
+        {zone.dialogs}
       </div>
     </Card>
   );

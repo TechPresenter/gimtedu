@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import clsx from 'clsx';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  CheckCheck, Copy, CopyPlus, Eraser, KeyRound, Lock, Pencil, Plus, Printer, RotateCcw, Save, Search, ShieldCheck, ShieldPlus, Trash2, Users,
+  CheckCheck, Copy, CopyPlus, Eraser, KeyRound, Lock, MapPinned, Pencil, Plus, Printer, RotateCcw, Save, Search, ShieldCheck, ShieldPlus, Trash2, Users,
 } from 'lucide-react';
 import { CrudFormModal } from '@/components/crud';
 import {
@@ -186,7 +186,7 @@ export default function RolesPage() {
                           {r.is_super && <Lock className="h-3 w-3 shrink-0 opacity-70" aria-label="Locked" />}
                         </span>
                         <span className={clsx('block truncate text-xs', r.id === activeId ? 'text-white/70' : 'text-slate-500 dark:text-slate-400')}>
-                          {r.is_super ? 'All permissions' : `${r.permissions.length} permissions`} · {r.users_count} user{r.users_count === 1 ? '' : 's'}
+                          {r.is_super ? 'All permissions' : `${r.permissions.length} permissions`} · {r.users_count} user{r.users_count === 1 ? '' : 's'}{r.zone_level ? ' · zone' : ''}
                         </span>
                       </span>
                       {!r.is_system && <Badge color={r.id === activeId ? 'slate' : 'cyan'} dot={false} className="!px-1.5 text-[10px]">Custom</Badge>}
@@ -214,6 +214,7 @@ export default function RolesPage() {
                           <span className={clsx('h-3 w-3 rounded-full', roleDotClass(role.color))} />
                           <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">{role.name}</h2>
                           {role.is_super ? <Badge color="red"><Lock className="h-3 w-3" /> Locked</Badge> : role.is_system ? <Badge color="navy">Built-in</Badge> : <Badge color="cyan">Custom</Badge>}
+                          {role.zone_level && <Badge color="amber"><MapPinned className="h-3 w-3" aria-hidden /> {role.zone_level === 'own' ? 'Only own leads' : 'Whole zone'}</Badge>}
                           <code className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-500 dark:bg-slate-800">{role.slug}</code>
                         </div>
                         {role.description && <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{role.description}</p>}
@@ -258,6 +259,7 @@ export default function RolesPage() {
                       ) : !can('roles', 'edit') ? (
                         <Alert variant="info" className="mb-4">You can view this matrix but your role cannot change permissions.</Alert>
                       ) : null}
+                      {role.zone_level && <Alert variant="info" title="This role has a zone limit" className="mb-4">{data.zone_note}</Alert>}
                       {!readOnly && (
                         <div className="mb-3 flex flex-wrap items-center gap-2">
                           <Dropdown
@@ -277,7 +279,7 @@ export default function RolesPage() {
                           </span>
                         </div>
                       )}
-                      <PermissionMatrix groups={data.groups} actions={data.actions} selected={selected} original={original} onChange={setSelected} readOnly={readOnly} all={role.is_super} />
+                      <PermissionMatrix groups={data.groups} actions={data.actions} selected={selected} original={original} onChange={setSelected} readOnly={readOnly} all={role.is_super} limits={role.zone_level ? data.zone_limits : undefined} />
                     </div>
 
                     {/* Save bar */}

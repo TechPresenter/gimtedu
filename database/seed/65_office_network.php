@@ -1,7 +1,8 @@
 <?php
 /**
  * 65 — Our Zones page: All India zone-wise office network (/office-network, office-network.php): its SEO record and its menu links
- * (header "About" dropdown after Vision & Mission, footer "Institute" column before Contact Us).
+ * (main bar, before About, since 2026-12-14, footer "Institute" column before Contact Us). A link that still sits inside the
+ * About dropdown (the place until 2026-12-14) is moved up once.
  * Idempotent and safe on a live database: adds only what is missing, so later admin edits of the SEO record or the menus
  * are kept. Fresh installs already get the same data from 05_cms_core.php and cms_menu_fallback().
  *
@@ -12,8 +13,15 @@ return function (array $opts): void {
     $added = [];
 
     db_transaction(function () use ($url, &$added) {
+        $description = "GIMT Group of Institutes' zone-wise network on a map of India: open offices in Sector 62, Noida and New Town, Kolkata, and proposed offices in 31 states and UTs.";
+        // the text until 2026-12-14 said that every office is proposed; a text changed by an admin is kept
+        $old = "See GIMT Group of Institutes' proposed zone-wise office network on a map of India: six zonal offices, 31 state and UT offices, structure and roadmap.";
+        foreach (['meta_description', 'og_description'] as $col) {
+            if (db_exec("UPDATE seo_settings SET $col = ? WHERE entity_type = 'route' AND route = ? AND $col = ?", [$description, $url, $old])) {
+                $added[] = 'new ' . str_replace('_', ' ', $col);
+            }
+        }
         if (!db_value("SELECT COUNT(*) FROM seo_settings WHERE entity_type = 'route' AND route = ?", [$url])) {
-            $description = "See GIMT Group of Institutes' proposed zone-wise office network on a map of India: six zonal offices, 31 state and UT offices, structure and roadmap.";
             db_insert('seo_settings', ['entity_type' => 'route', 'entity_id' => null, 'route' => $url,
                 'meta_title' => 'GIMT Zones: All India Zone-Wise Office Network', 'meta_description' => $description,
                 'meta_keywords' => 'GIMT zones, GIMT zonal offices, GIMT office network, GIMT Group of Institutes',
@@ -57,7 +65,11 @@ return function (array $opts): void {
                 $ok = $link($menuId, null, [], null, '/contact');
             } else {
                 $about = (int) db_value("SELECT id FROM menu_items WHERE menu_id = ? AND parent_id IS NULL AND url = '/about' ORDER BY id LIMIT 1", [$menuId]);
-                $ok = $about && $link($menuId, $about, ['icon' => 'network', 'description' => 'Six proposed zones across India'], '/vision-mission', '/contact');
+                $ok = false;
+                if ($about) {
+                    db_delete('menu_items', 'menu_id = ? AND parent_id = ? AND url = ?', [$menuId, $about, $url]);
+                    $ok = $link($menuId, null, ['icon' => 'map'], null, '/about');
+                }
             }
             if ($ok) {
                 $added[] = $menu['location'] . ' menu link';

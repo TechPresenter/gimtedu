@@ -1,8 +1,8 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { Bell, CalendarRange, ChevronDown, CircleHelp, ExternalLink, LayoutGrid, LogOut, Mail, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, Sun, UserRound, UserPlus, GraduationCap, Megaphone, HandCoins, ClipboardList, CalendarDays, BookOpen, CalendarPlus, Users } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Bell, CalendarRange, ChevronDown, CircleHelp, ExternalLink, LayoutGrid, LogOut, Mail, MapPinned, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, Sun, UserRound, UserPlus, GraduationCap, Megaphone, HandCoins, ClipboardList, CalendarDays, BookOpen, CalendarPlus, Users } from 'lucide-react';
 import { Avatar, Dropdown, useToast } from '@/components/ui';
-import { useAcademicSession, useAuth } from '@/lib/auth';
+import { useAcademicSession, useAuth, useZone } from '@/lib/auth';
 import { useTheme } from '@/lib/theme';
 import { api } from '@/lib/api';
 import { appUrl } from '@/lib/config';
@@ -16,7 +16,9 @@ interface TopbarProps {
 }
 
 export function Topbar({ collapsed, onToggleCollapse, onOpenMobile, onOpenSearch }: TopbarProps) {
-  const { session, logout, setAcademicSession, can } = useAuth();
+  const { session, logout, setAcademicSession, setZoneView, can } = useAuth();
+  const zone = useZone();
+  const queryClient = useQueryClient();
   const academic = useAcademicSession();
   const { resolved, setTheme } = useTheme();
   const navigate = useNavigate();
@@ -53,11 +55,11 @@ export function Topbar({ collapsed, onToggleCollapse, onOpenMobile, onOpenSearch
       <button
         type="button"
         onClick={onOpenSearch}
-        className="group flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/80 px-3 text-left text-sm text-slate-400 transition hover:border-slate-300 hover:bg-white sm:max-w-md dark:border-slate-700 dark:bg-slate-800/60 dark:hover:bg-slate-800"
+        className="group flex h-10 min-w-[2.625rem] flex-1 items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/80 px-3 text-left text-sm text-slate-400 transition hover:border-slate-300 hover:bg-white sm:max-w-md dark:border-slate-700 dark:bg-slate-800/60 dark:hover:bg-slate-800"
         aria-label="Search students, applications, fees and more"
       >
         <Search className="h-4 w-4 shrink-0" />
-        <span className="truncate">Search students, applications, fees, etc…</span>
+        <span className="hidden truncate min-[480px]:block">Search students, applications, fees, etc…</span>
         <span className="ml-auto hidden items-center gap-1 sm:flex">
           <kbd className="kbd">Ctrl</kbd>
           <kbd className="kbd">K</kbd>
@@ -65,6 +67,40 @@ export function Topbar({ collapsed, onToggleCollapse, onOpenMobile, onOpenSearch
       </button>
 
       <div className="ml-auto flex items-center gap-1 sm:gap-1.5">
+        {zone.headOffice && can('zones') && zone.zones.length > 0 && (
+          <Dropdown
+            label="Zone"
+            align="right"
+            triggerClassName={`flex items-center gap-2 rounded-xl px-2 py-1.5 text-left hover:bg-slate-100 sm:px-2.5 dark:hover:bg-slate-800 ${zone.view ? 'bg-amber-50 ring-1 ring-amber-300 dark:bg-amber-500/10 dark:ring-amber-500/40' : ''}`}
+            trigger={
+              <>
+                {zone.view ? <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: zone.view.color }} aria-hidden /> : <MapPinned className="h-4 w-4 text-brand-700 dark:text-brand-300" />}
+                <span className="hidden leading-tight md:block">
+                  <span className="block text-[10px] font-medium text-slate-500">Zone</span>
+                  <span className="block max-w-[8rem] truncate text-sm font-bold text-slate-900 dark:text-white">{zone.view?.name ?? 'All zones'}</span>
+                </span>
+                <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+              </>
+            }
+            items={[null, ...zone.zones].map((z) => ({
+              label: `${z?.name ?? 'All zones'}${(z?.id ?? null) === (zone.view?.id ?? null) ? '  ✓' : ''}`,
+              onClick: async () => {
+                await setZoneView(z?.id ?? null);
+                await queryClient.invalidateQueries();
+                toast.success(z ? `Showing only the ${z.name}.` : 'Showing all zones.');
+              },
+            }))}
+          />
+        )}
+        {!zone.headOffice && (
+          <span className="flex max-w-[11rem] items-center gap-2 rounded-xl border border-slate-200 px-2.5 py-1.5 leading-tight dark:border-slate-700" title={`${zone.label}: ${zone.zones.map((z) => z.name).join(', ') || 'no zone yet'}`}>
+            <span className="h-3 w-3 shrink-0 rounded-full bg-slate-300" style={zone.zones[0] ? { backgroundColor: zone.zones[0].color } : undefined} aria-hidden />
+            <span className="min-w-0">
+              <span className="hidden text-[10px] font-medium text-slate-500 sm:block">{zone.own ? 'My leads' : 'My zone'}</span>
+              <span className="block truncate text-xs font-bold text-slate-900 sm:text-sm dark:text-white">{zone.zones.length > 1 ? `${zone.zones.length} zones` : zone.zones[0] ? <>{zone.zones[0].name.replace(/ Zone$/, '')}<span className="hidden sm:inline"> Zone</span></> : 'No zone yet'}</span>
+            </span>
+          </span>
+        )}
         {academic.all.length > 0 && (
           <Dropdown
             label="Academic session"

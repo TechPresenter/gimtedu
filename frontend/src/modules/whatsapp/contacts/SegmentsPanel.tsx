@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Filter, Layers, Megaphone, Pencil, ShieldCheck, Trash2, Users } from 'lucide-react';
 import { Alert, Badge, Button, Card, CardSkeleton, EmptyState, Field, Input, Stagger, useConfirm, useToast } from '@/components/ui';
 import { api } from '@/lib/api';
-import { useAuth } from '@/lib/auth';
+import { useAuth, useZone } from '@/lib/auth';
 import { formatNumber, timeAgo } from '@/lib/format';
 import { crmKeys, stageInfo, TYPE_LABELS, useCrmRefresh, useFacets, type Facets, type Segment } from './crm';
 import { DialogShell, fieldErrors } from './crmUi';
@@ -12,7 +12,7 @@ const LABELS: Record<string, string> = {
   q: 'Search', scope: 'Scope', type: 'Type', program_id: 'Programme', stage: 'Stage', admission_status: 'Admission', payment_status: 'Payment', city: 'City',
   state: 'State', batch: 'Batch', counsellor_id: 'Counsellor', tag: 'Tags', tag_mode: 'Tag match', opt_in: 'Opt-in', status: 'Status', window: 'Window',
   last_from: 'Last message from', last_to: 'Last message to', created_from: 'Added from', created_to: 'Added to', source: 'Added via', lead_source: 'Lead source',
-  language: 'Language', has_followup: 'Follow-up',
+  language: 'Language', has_followup: 'Follow-up', zone_id: 'Zone',
 };
 
 /** Human summary of a segment's filters. */
@@ -27,6 +27,7 @@ export function describeFilters(filters: Record<string, string | string[]>, face
         case 'program_id': return find(facets?.programs, v);
         case 'counsellor_id': return v === 'none' ? 'Unassigned' : v === 'me' ? 'Me' : find(facets?.counsellors, v);
         case 'tag': return find(facets?.tags, v);
+        case 'zone_id': return find(facets?.zones, v);
         case 'opt_in': return v === '1' ? 'Opted in' : 'Not opted in';
         case 'window': return v === 'open' ? 'Open' : 'Closed';
         case 'has_followup': return v === '1' ? 'Scheduled' : 'None scheduled';
@@ -42,6 +43,7 @@ export function describeFilters(filters: Record<string, string | string[]>, face
 /** Saved segments (named filter sets) — apply to the list, edit, delete, or start a campaign. */
 export function SegmentsPanel({ onApply }: { onApply: (filters: Record<string, string | string[]>) => void }) {
   const { can } = useAuth();
+  const { headOffice } = useZone(); // segments belong to the whole institute: a zone login only uses them
   const toast = useToast();
   const confirm = useConfirm();
   const refresh = useCrmRefresh();
@@ -104,11 +106,11 @@ export function SegmentsPanel({ onApply }: { onApply: (filters: Record<string, s
                 <Badge key={d} color="slate" className="!normal-case">{d}</Badge>
               ))}
             </div>
-            <p className="mt-3 text-[11px] text-slate-400">Counted {s.counted_at ? timeAgo(s.counted_at) : '—'}{s.created_by_name ? ` · by ${s.created_by_name}` : ''}</p>
+            <p className="mt-3 text-[11px] text-slate-400">{headOffice ? `Counted ${s.counted_at ? timeAgo(s.counted_at) : '—'}` : 'Your contacts'}{s.created_by_name ? ` · by ${s.created_by_name}` : ''}</p>
             <div className="mt-auto flex flex-wrap gap-2 pt-4">
               <Button size="sm" variant="secondary" icon={Filter} onClick={() => onApply(s.filters)}>Show contacts</Button>
               {can('whatsapp_campaigns', 'create') && <Button size="sm" variant="soft" icon={Megaphone} to={`/whatsapp/campaigns/new?segment=${s.id}`}>Campaign</Button>}
-              {can('whatsapp_contacts', 'edit') && (
+              {headOffice && can('whatsapp_contacts', 'edit') && (
                 <span className="ml-auto flex gap-1">
                   <Button size="sm" variant="ghost" icon={Pencil} aria-label={`Rename ${s.name}`} onClick={() => setEditing(s)} />
                   <Button size="sm" variant="ghost" icon={Trash2} aria-label={`Delete ${s.name}`} onClick={() => remove(s)} />

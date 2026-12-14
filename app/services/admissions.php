@@ -9,10 +9,13 @@
  *  - Admission fee recording, conversion of an applicant into a student (students + parents + academic record,
  *    paid invoice/payment in the fees tables).
  *  - Contact-message inbox helpers and the feedback/complaint workflow.
+ *  - Zones: home state of a lead, people that can be chosen, and duplicate checks that look at the whole institute but
+ *    never name a record of another zone. Who sees what: app/zones.php; routing and moving: app/services/zones.php.
  *
  * Used by app/modules/{admissions,enquiries,...}.php, api/routes/{admissions,enquiries,contact-messages,feedback}.php
  * and admin/print/{admission-form,offer-letter,admission-receipt}.php.
  */
+require_once APP_ROOT . '/app/services/zones.php';
 
 /* ------------------------------------------------------------------
  * Reference data
@@ -127,7 +130,7 @@ function admission_next_application_no(?int $sessionId): string
     $name = admission_session_name($sessionId);
     do {
         $no = next_number('application:' . $name, 'APP/' . $name . '/{n:5}');
-    } while (db_value('SELECT COUNT(*) FROM admissions WHERE application_no = ?', [$no]));
+    } while (zone_unscoped(fn () => db_value('SELECT COUNT(*) FROM admissions WHERE application_no = ?', [$no])));
     return $no;
 }
 
@@ -173,7 +176,279 @@ function admission_required_docs(array $a): array
     return $docs;
 }
 
-/** Applications/enquiries/students sharing a phone or email. */
+/* ------------------------------------------------------------------
+ * Zones: home state, people to choose, duplicates of other zones
+ * ------------------------------------------------------------------ */
+
+/** Home states of the enquiry form: the Indian states and union territories from A to Z, then "Outside India". */
+function enquiry_state_options(): array
+{
+    $states = address_india_states();
+    sort($states);
+    return array_combine($states, $states) + ['Outside India' => 'Outside India'];
+}
+
+/** Official name of a typed home state ("UP", "orissa"), "Outside India" for a foreign country, null when it is not known. */
+function enquiry_state(?string $typed): ?string
+{
+    $typed = trim((string) $typed);
+    if ($name = address_state_normalize($typed)) {
+        return $name;
+    }
+    if (preg_match('/^(outside india|abroad|foreign|overseas|other country)$/i', $typed)) {
+        return 'Outside India';
+    }
+    $country = mb_strlen($typed) > 2 ? address_country($typed) : null; // two letters are usually a state code, not a country
+    return $country && $country['iso'] !== 'IN' ? 'Outside India' : null;
+}
+
+/**
+ * People who can be chosen as counsellor of an enquiry / application (inline option source). Head Office: everybody with
+ * the edit right, the zones in brackets; a zonal head: the people of the own zones; a counsellor: only himself.
+ * $nobody = for a filter: with "Not given yet" (value "none") and with people who left but still have records.
+ */
+function admission_counsellor_source(string $module, bool $nobody = false): array
+{
+    $label = "CONCAT(u.name, COALESCE((SELECT CONCAT(' (', GROUP_CONCAT(uzz.name ORDER BY uzz.sort_order SEPARATOR ', '), ')') FROM user_zones uz JOIN zones uzz ON uzz.id = uz.zone_id WHERE uz.user_id = u.id), ''))";
+    $where = "u.status = 'active' AND EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id LEFT JOIN role_permissions rp ON rp.role_id = r.id
+                LEFT JOIN permissions pm ON pm.id = rp.permission_id WHERE ur.user_id = u.id AND (r.is_super = 1 OR (pm.module = '" . ($module === 'admissions' ? 'admissions' : 'enquiries') . "' AND pm.action IN ('edit','manage'))))";
+    if (zone_restricted()) {
+        $mine = zone_login((int) user_id());
+        $ids = $mine['level'] === 'own' ? [$mine['user']]
+            : array_column(array_filter(zone_assignees(null, $module), fn ($p) => $p['level'] !== 'all' && array_intersect($p['zones'], $mine['zones'])), 'id');
+        $where .= ' AND u.id IN (' . implode(',', array_map('intval', $ids ?: [0])) . ')';
+    }
+    if ($nobody) {
+        $has = 'SELECT ha.assigned_to FROM ' . ($module === 'admissions' ? 'admissions' : 'enquiries') . ' ha WHERE ha.assigned_to IS NOT NULL';
+        return ['table' => "(SELECT 'none' AS id, 'Not given yet' AS label, 0 AS grp UNION ALL SELECT CAST(u.id AS CHAR), CONCAT($label, IF(u.status = 'active', '', ' - left')), 1 FROM users u WHERE ($where) OR u.id IN ($has)) x",
+            'value' => 'x.id', 'label' => 'x.label', 'order' => 'x.grp, x.label', 'search' => ['x.label']];
+    }
+    return ['table' => 'users u', 'value' => 'u.id', 'label' => $label, 'sub' => 'u.designation', 'order' => 'u.name', 'search' => ['u.name', 'u.email'], 'where' => $where];
+}
+
+/** Filter "given to" of a list (column assigned_to) with "Not given yet". */
+function admission_counsellor_filter(string $module, string $label): array
+{
+    return ['key' => 'assigned_to', 'label' => $label, 'source' => admission_counsellor_source($module, true), 'sql' => "COALESCE(t.assigned_to, 'none') = ?"];
+}
+
+/** Was another person chosen on the add / edit form? (int) user id, 0 = nobody, null = not changed. */
+function admission_person_choice(array $data, ?array $old): ?int
+{
+    $new = array_key_exists('assigned_to', $data) ? (int) $data['assigned_to'] : null;
+    return $new === null || $new === (int) ($old['assigned_to'] ?? 0) ? null : $new;
+}
+
+/** Why the chosen person cannot get the record, or null. $zone = zone of the record after saving. Same rules as zone_assign(). */
+function admission_person_error(string $module, ?int $person, ?int $zone): ?string
+{
+    if ($person === 0) {
+        return zone_restricted() && zone_login((int) user_id())['level'] === 'own' ? 'Only the zonal head or the Head Office can take a record back.' : null;
+    }
+    return $person === null ? null : zone_assignee_error($person, $zone, $module);
+}
+
+/** Zone of a record that Head Office adds for a person who works in one zone only: a record without a zone goes into that zone. */
+function admission_person_zone(?int $person, ?int $zone): ?int
+{
+    $login = $person && $zone === null ? zone_login($person) : null;
+    return $login && $login['level'] !== 'all' && count($login['zones']) === 1 ? $login['zones'][0] : $zone;
+}
+
+/**
+ * Zone of an enquiry after Head Office changed its home state: the new zone (null = Head Office list), or false = it stays.
+ * It moves only while nobody has worked on it: it has no zone yet, or it is "new" without a follow-up.
+ * @return int|null|false
+ */
+function enquiry_reroute_zone(array $old, array $data)
+{
+    $state = enquiry_state($data['state'] ?? null);
+    if ($state === null || $state === $old['state'] || zone_restricted() || !empty($old['admission_id'])) {
+        return false;
+    }
+    $zone = zone_by_state($state);
+    if ((int) $zone === (int) $old['zone_id']) {
+        return false;
+    }
+    $untouched = $old['status'] === 'new' && !db_value('SELECT COUNT(*) FROM admission_followups WHERE enquiry_id = ?', [(int) $old['id']]);
+    return !$old['zone_id'] || $untouched ? $zone : false;
+}
+
+/** Who gets a record that moves to $zone: the chosen person, else the present one when he works there, else the next counsellor. */
+function admission_person_for_zone(?int $chosen, ?int $current, ?int $zone): ?int
+{
+    if ($chosen !== null) {
+        return $chosen ?: null;
+    }
+    if ($current && ($zone !== null ? zone_covers($current, $zone) : zone_login($current)['level'] === 'all')) {
+        return $current;
+    }
+    return $zone !== null ? zone_next_counsellor($zone) : null;
+}
+
+/**
+ * Zone and person of an enquiry / application that is being saved with the add or edit form. $enquiry = the enquiry an
+ * application is made from: the application stays in its zone and may stay with its counsellor.
+ * 'zone' after saving, 'person' that was chosen (0 = nobody, null = not changed), 'reason' of a move ('' = the zone stays),
+ * 'error' for the field assigned_to.
+ */
+function admission_zone_plan(string $table, array $data, ?array $old, ?array $enquiry = null): array
+{
+    $person = admission_person_choice($data, $old);
+    $reason = '';
+    if ($old) {
+        $zone = (int) $old['zone_id'] ?: null;
+        $new = false;
+        if ($table === 'enquiries') {
+            $new = enquiry_reroute_zone($old, $data);
+        } elseif (!$zone && !zone_restricted()) { // an application of the Head Office list whose state becomes known
+            $by = zone_by_state($data['state'] ?? $old['state'], $data['country'] ?? $old['country']);
+            $new = $by !== null && $by !== zone_by_state($old['state'], $old['country']) ? $by : false;
+        }
+        if ($new !== false) {
+            $zone = $new;
+            $reason = 'Home state changed';
+        }
+    } else {
+        $zone = (int) ($enquiry['zone_id'] ?? 0) ?: ((int) (zone_stamp($table, $data)['zone_id'] ?? 0) ?: null);
+    }
+    $byPerson = admission_person_zone($person, $zone);
+    if ($old && $byPerson !== $zone) {
+        $reason = 'Given to a person of the zone';
+    }
+    $sameAsEnquiry = $enquiry && $person && $person === (int) $enquiry['assigned_to'];
+    return ['zone' => $byPerson, 'person' => $person, 'reason' => $reason, 'error' => $sameAsEnquiry ? null : admission_person_error($table, $person, $byPerson)];
+}
+
+/** Columns for the save that follow from admission_zone_plan(); a move is made afterwards by admission_zone_moved(). */
+function admission_zone_columns(string $table, array $data, ?array $old, array $plan): array
+{
+    if (!$old) {
+        return ['zone_id' => $plan['zone']] + $data;
+    }
+    if ($plan['reason'] !== '') {
+        unset($data['assigned_to']);
+    } elseif ($plan['person'] !== null) {
+        $data['assigned_at'] = $plan['person'] ? date('Y-m-d H:i:s') : null;
+        if ($table === 'enquiries') {
+            $data['escalated_at'] = null;
+        }
+    }
+    return $data;
+}
+
+/** After the save: move the record to its new zone, tell the people there, and return the text for the toast (null = it stayed). */
+function admission_zone_moved(string $table, int $id, array $old, array $plan): ?string
+{
+    if ($plan['reason'] === '') {
+        return null;
+    }
+    $person = admission_person_for_zone($plan['person'], (int) $old['assigned_to'] ?: null, $plan['zone']);
+    zone_move_person($table, $id, $plan['zone'], $person, $plan['reason'], !$old['zone_id']);
+    $app = $table === 'admissions';
+    $one = ucfirst(zone_record_label($table));
+    $to = $person ? [$person] : ($plan['zone'] ? zone_people($plan['zone'], 'zone', $table) : []);
+    notify(array_values(array_diff($to, [(int) user_id(), $person === (int) $old['assigned_to'] ? $person : 0])), $app ? 'application' : 'enquiry', $person ? $one . ' assigned to you' : 'New ' . strtolower($one) . ' in your zone',
+        $app ? admission_full_name($old) . ' (' . $old['application_no'] . ')' : $old['name'] . ' (' . $old['phone'] . ')',
+        $app ? 'admin/admissions/' . $id : 'admin/enquiries?q=' . rawurlencode((string) $old['phone']), $app ? 'user-plus' : 'message-circle');
+    return $one . ' updated. ' . admission_place_text($plan['zone'], $person);
+}
+
+/** "It is in the North Zone with Deepak Rawat." */
+function admission_place_text(?int $zone, ?int $person): string
+{
+    return 'It is ' . ($zone ? 'in the ' . zone_name($zone) : 'on the Head Office list') . ($person ? ' with ' . db_value('SELECT name FROM users WHERE id = ?', [$person]) . '.' : '. Nobody has it yet.');
+}
+
+/** Toast text of a new enquiry / application: where it went; a zone login reads when the home state belongs to another zone. */
+function admission_created_text(string $table, array $row, ?string $otherZone): ?string
+{
+    $one = ucfirst(zone_record_label($table));
+    if ($otherZone !== null) {
+        return $one . ' created. The home state belongs to the ' . $otherZone . ', so the Head Office has been told. It stays here until they move it.';
+    }
+    return zone_restricted() && zone_login((int) user_id())['level'] === 'own' ? null : $one . ' created. ' . admission_place_text((int) $row['zone_id'] ?: null, (int) $row['assigned_to'] ?: null);
+}
+
+/**
+ * Give enquiries / applications to a person, or to nobody ($uid null): one record (profile) or many (list). The checks are
+ * in zone_assign(); this adds the log entry, the WhatsApp events and one notification. 404 when the signed-in user can see
+ * none of the records. Returns ['updated' => int, 'message' => string].
+ */
+function admission_give(string $table, array $ids, ?int $uid): array
+{
+    $app = $table === 'admissions';
+    $ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
+    $rows = $ids ? db_all('SELECT * FROM ' . ($app ? 'admissions' : 'enquiries') . ' WHERE id IN (' . implode(',', $ids) . ') ORDER BY id') : [];
+    if (!$rows) {
+        api_error(($app ? 'Application' : 'Enquiry') . ' not found. It may have been deleted.', 404);
+    }
+    $done = zone_assign($app ? 'admissions' : 'enquiries', array_column($rows, 'id'), $uid);
+    $who = $uid ? (string) db_value('SELECT name FROM users WHERE id = ?', [$uid]) : 'nobody';
+    $name = fn (array $r) => $app ? admission_full_name($r) . ' (' . $r['application_no'] . ')' : $r['name'] . ' (' . $r['phone'] . ')';
+    $label = count($rows) . ' ' . zone_record_label($table, count($rows));
+    if ($done) {
+        $one = count($done) === 1 ? current(array_filter($rows, fn ($r) => (int) $r['id'] === $done[0])) : null;
+        log_activity('update', $table, implode(',', array_slice($done, 0, 20)), $one ? sprintf('Assigned %s%s to %s', $app ? '' : 'enquiry of ', $name($one), $who)
+            : ($uid ? sprintf('Assigned %d %s to %s', count($done), zone_record_label($table, 2), $who) : sprintf('Removed the counsellor from %d %s', count($done), zone_record_label($table, 2))));
+        try { if ($uid) { require_once APP_ROOT . '/app/whatsapp_hook.php'; gimt_wa_fanout([$app ? 'GIMT_APPLICATION_ASSIGNED' : 'GIMT_ENQUIRY_ASSIGNED', 'GIMT_LEAD_TRANSFERRED'], ['counsellor_id' => $uid, 'assigned_by' => (string) db_value('SELECT name FROM users WHERE id = ?', [(int) user_id()])], $done, ($app ? 'adm' : 'enq') . ':{id}:u' . $uid . ':' . date('YmdHi'), ['source' => 'admin', 'id_key' => $app ? 'admission_id' : 'enquiry_id']); } } catch (\Throwable $waE) { error_log('[GIMT] WhatsApp hook: ' . $waE->getMessage()); }
+        if ($uid && $uid !== (int) user_id()) {
+            notify($uid, $app ? 'application' : 'enquiry', $one ? ($app ? 'Application' : 'Enquiry') . ' assigned to you' : count($done) . ' ' . zone_record_label($table, 2) . ' assigned to you',
+                $one ? $name($one) : 'Open the list of ' . zone_record_label($table, 2) . ' to follow up.',
+                $one ? ($app ? 'admin/admissions/' . $one['id'] : 'admin/enquiries?q=' . rawurlencode((string) $one['phone'])) : ($app ? 'admin/admissions/list' : 'admin/enquiries') . '?f.assigned_to=' . $uid, $app ? 'user-plus' : 'message-circle');
+        }
+    }
+    return ['updated' => count($done), 'message' => $uid ? $label . ' assigned to ' . $who . '.' : $label . ' unassigned.'];
+}
+
+/**
+ * Tell Head Office about a lead that a zone login entered although the home state belongs to another zone.
+ * Returns the name of that zone, or null when everything fits. Only Head Office can move the lead.
+ */
+function admission_tell_other_zone(string $table, array $row): ?string
+{
+    $by = zone_restricted() ? zone_state_mismatch($row) : null;
+    if ($by === null) {
+        return null;
+    }
+    $name = $table === 'admissions' ? admission_full_name($row) . ' (' . $row['application_no'] . ')' : $row['name'] . ' (' . $row['phone'] . ')';
+    notify('perm:zones', 'enquiry', ucfirst(zone_record_label($table)) . ' from another zone', sprintf('%s lives in %s (%s). %s added it in the %s. Move it if needed.',
+        $name, $row['state'], zone_name($by), current_user()['name'] ?? 'A colleague', zone_name($row['zone_id'] ? (int) $row['zone_id'] : null)),
+        $table === 'admissions' ? 'admin/admissions/' . $row['id'] : 'admin/enquiries?q=' . rawurlencode((string) $row['phone']), 'map');
+    return zone_name($by);
+}
+
+/** Open enquiry with the same mobile number in the whole institute; 'hidden' => true when the signed-in user may not see it. */
+function enquiry_open_duplicate(?string $phone, ?int $excludeId = null): ?array
+{
+    $found = null;
+    foreach (zone_unscoped(fn () => db_all('SELECT id, name, phone, status, zone_id FROM enquiries WHERE ' . admission_phone_sql('phone') . " = ? AND status NOT IN ('converted','closed','not_interested')"
+        . ($excludeId ? ' AND id <> ' . (int) $excludeId : '') . ' ORDER BY id DESC LIMIT 20', [admission_phone_key($phone)])) as $r) {
+        if (zone_can_see('enquiries', (int) $r['id'])) {
+            return $r + ['hidden' => false];
+        }
+        $found = $r + ['hidden' => true];
+    }
+    return $found;
+}
+
+/** Records the signed-in user may not see become one line without name, number or link. */
+function admission_mask_duplicates(array $list): array
+{
+    $tables = ['application' => 'admissions', 'enquiry' => 'enquiries', 'student' => 'students'];
+    $hidden = null;
+    $out = [];
+    foreach ($list as $d) {
+        if (zone_can_see($tables[$d['type']], (int) $d['id'])) {
+            $out[] = $d;
+        } else {
+            $hidden ??= ['type' => 'enquiry', 'id' => 0, 'name' => zone_hidden_text(), 'ref' => '', 'detail' => '', 'status' => '', 'url' => '', 'match' => $d['match'], 'hidden' => true];
+        }
+    }
+    return $hidden ? array_merge([$hidden], $out) : $out;
+}
+
+/** Applications/enquiries/students sharing a phone or email, in the whole institute (those of other zones: admission_mask_duplicates()). */
 function admission_duplicates(?string $phone, ?string $email, ?int $excludeAdmissionId = null, ?int $excludeEnquiryId = null): array
 {
     $key = admission_phone_key($phone);
@@ -195,7 +470,7 @@ function admission_duplicates(?string $phone, ?string $email, ?int $excludeAdmis
     $sql = "SELECT a.id, a.application_no, a.first_name, a.last_name, a.stage, a.phone, a.email, p.short_name AS program, s.name AS session_name
             FROM admissions a JOIN programs p ON p.id = a.program_id LEFT JOIN academic_sessions s ON s.id = a.academic_session_id
             WHERE (" . implode(' OR ', $cond) . ')' . ($excludeAdmissionId ? ' AND a.id <> ' . (int) $excludeAdmissionId : '') . ' ORDER BY a.id DESC LIMIT 5';
-    foreach (db_all($sql, $args) as $r) {
+    foreach (zone_unscoped(fn () => db_all($sql, $args)) as $r) {
         $out[] = ['type' => 'application', 'id' => (int) $r['id'], 'name' => trim($r['first_name'] . ' ' . $r['last_name']), 'ref' => $r['application_no'],
             'detail' => $r['program'] . ' · ' . $r['session_name'] . ' · ' . admission_stage_label($r['stage']), 'status' => $r['stage'], 'url' => '/admissions/' . $r['id'],
             'match' => (strlen($key) >= 7 && admission_phone_key($r['phone']) === $key) ? 'phone' : 'email'];
@@ -209,7 +484,7 @@ function admission_duplicates(?string $phone, ?string $email, ?int $excludeAdmis
     }
     $sql = "SELECT e.id, e.name, e.status, e.phone, e.email, e.created_at FROM enquiries e WHERE (" . implode(' OR ', $econd) . ')'
         . ($excludeEnquiryId ? ' AND e.id <> ' . (int) $excludeEnquiryId : '') . " AND e.status <> 'converted' ORDER BY e.id DESC LIMIT 5";
-    foreach (db_all($sql, $args) as $r) {
+    foreach (zone_unscoped(fn () => db_all($sql, $args)) as $r) {
         $out[] = ['type' => 'enquiry', 'id' => (int) $r['id'], 'name' => $r['name'], 'ref' => 'Enquiry #' . $r['id'], 'detail' => 'Enquiry · ' . format_date($r['created_at']),
             'status' => $r['status'], 'url' => '/enquiries?q=' . rawurlencode((string) ($r['phone'] ?: $r['email'])),
             'match' => (strlen($key) >= 7 && admission_phone_key($r['phone']) === $key) ? 'phone' : 'email'];
@@ -224,11 +499,11 @@ function admission_duplicates(?string $phone, ?string $email, ?int $excludeAdmis
         $scond[] = 'LOWER(st.email) = ?';
         $sargs[] = $email;
     }
-    foreach (db_all('SELECT st.id, st.first_name, st.last_name, st.student_uid, st.status, st.mobile, st.email FROM students st WHERE (' . implode(' OR ', $scond) . ') LIMIT 3', $sargs) as $r) {
+    foreach (zone_unscoped(fn () => db_all('SELECT st.id, st.first_name, st.last_name, st.student_uid, st.status, st.mobile, st.email FROM students st WHERE (' . implode(' OR ', $scond) . ') LIMIT 3', $sargs)) as $r) {
         $out[] = ['type' => 'student', 'id' => (int) $r['id'], 'name' => trim($r['first_name'] . ' ' . $r['last_name']), 'ref' => $r['student_uid'], 'detail' => 'Existing student · ' . label_from_key($r['status']),
             'status' => $r['status'], 'url' => '/students/' . $r['id'], 'match' => (strlen($key) >= 7 && admission_phone_key($r['mobile']) === $key) ? 'phone' : 'email'];
     }
-    return $out;
+    return admission_mask_duplicates($out);
 }
 
 /* ------------------------------------------------------------------
@@ -382,7 +657,7 @@ function admission_move(int $id, string $to, ?string $remarks = null): array
     try { require_once APP_ROOT . '/app/whatsapp_hook.php'; gimt_wa_event(gimt_wa_stage_codes((string) $result['from_stage'], $to), ['admission_id' => $id, 'from_stage' => $result['from_stage'], 'to_stage' => $to, 'admission_stage' => $to, 'stage_label' => admission_stage_label($to), 'remarks' => (string) $remarks, 'reason' => (string) $remarks, 'offer_letter_no' => $result['offer_letter_no'] ?? null, 'admission_fee' => $result['admission_fee'] !== null ? (float) $result['admission_fee'] : null, 'fee_amount' => $result['admission_fee'] !== null ? money((float) $result['admission_fee']) : null, 'payment_status' => (float) ($result['fee_paid'] ?? 0) > 0 ? 'Paid' : 'Pending'], ['dedupe_key' => 'adm:' . $id . ':' . $result['from_stage'] . '>' . $to . ':' . date('YmdHi'), 'source' => 'admin']); } catch (\Throwable $waE) { error_log('[GIMT] WhatsApp hook: ' . $waE->getMessage()); }
     $url = 'admin/admissions/' . $id;
     if ($to === 'fee_payment' && in_array($result['from_stage'], ['approval', 'waitlisted'], true)) {
-        notify('perm:admissions', 'admission', 'Application approved', $name . ' (' . $result['application_no'] . ') was approved. Offer letter ' . $result['offer_letter_no'] . ' issued.', $url, 'badge-check');
+        notify('perm:admissions', 'admission', 'Application approved', $name . ' (' . $result['application_no'] . ') was approved. Offer letter ' . $result['offer_letter_no'] . ' issued.', $url, 'badge-check', ['admissions', $id]);
         if (!empty($result['email'])) {
             $program = (string) db_value("SELECT CONCAT(short_name, ' — ', name) FROM programs WHERE id = ?", [(int) $result['program_id']]);
             send_mail($result['email'], 'Offer of admission — ' . $program,
@@ -391,7 +666,7 @@ function admission_move(int $id, string $to, ?string $remarks = null): array
                 ['related_type' => 'admission', 'related_id' => $id]);
         }
     } elseif ($to === 'confirmed') {
-        notify('perm:admissions', 'admission', 'Admission confirmed', $name . ' (' . $result['application_no'] . ') completed fee payment and is confirmed.', $url, 'user-check');
+        notify('perm:admissions', 'admission', 'Admission confirmed', $name . ' (' . $result['application_no'] . ') completed fee payment and is confirmed.', $url, 'user-check', ['admissions', $id]);
     } elseif ($to === 'rejected' && !empty($result['assigned_to'])) {
         notify((int) $result['assigned_to'], 'application', 'Application rejected', $name . ' (' . $result['application_no'] . '): ' . $remarks, $url, 'user-x');
     }
@@ -436,7 +711,7 @@ function followup_log(array $in): int
         ]);
         if ($enquiryId) {
             $e = db_row('SELECT * FROM enquiries WHERE id = ?', [$enquiryId]);
-            $upd = ['follow_up_date' => ($in['next_followup_date'] ?? '') !== '' ? $in['next_followup_date'] : null];
+            $upd = ['follow_up_date' => ($in['next_followup_date'] ?? '') !== '' ? $in['next_followup_date'] : null, 'escalated_at' => null];
             if (!empty($in['status']) && is_string($in['status']) && isset(enquiry_statuses()[$in['status']]) && $in['status'] !== 'converted') {
                 $upd['status'] = $in['status'];
             } elseif ($e && $e['status'] === 'new') {
@@ -566,7 +841,7 @@ function admission_record_fee(int $id, array $in): array
     $name = admission_full_name($a);
     log_activity('create', 'admissions', $id, sprintf('Recorded admission fee %s from %s (%s) — receipt %s', money($amount), $name, $a['application_no'], $receiptNo));
     try { require_once APP_ROOT . '/app/whatsapp_hook.php'; gimt_wa_event('GIMT_ADMISSION_FEE_RECEIVED', ['admission_id' => $id, 'receipt_no' => $receiptNo, 'amount' => $amount, 'mode' => admission_payment_modes()[$in['mode']] ?? $in['mode'], 'payment_date' => date('d M Y', strtotime((string) $in['paid_on'])), 'balance' => max(0, round($due - (float) $a['fee_paid'] - $amount, 2)), 'payment_status' => round($due - (float) $a['fee_paid'] - $amount, 2) <= 0 ? 'Paid' : 'Partially paid'], ['dedupe_key' => 'admr:' . $receiptNo, 'source' => 'admin']); } catch (\Throwable $waE) { error_log('[GIMT] WhatsApp hook: ' . $waE->getMessage()); }
-    notify('perm:fees', 'fee', 'Admission fee received', sprintf('%s received from %s (%s), receipt %s.', money($amount), $name, $a['application_no'], $receiptNo), 'admin/admissions/' . $id, 'indian-rupee');
+    notify('perm:fees', 'fee', 'Admission fee received', sprintf('%s received from %s (%s), receipt %s.', money($amount), $name, $a['application_no'], $receiptNo), 'admin/admissions/' . $id, 'indian-rupee', ['admissions', $id]);
     return db_row('SELECT * FROM admissions WHERE id = ?', [$id]);
 }
 
@@ -589,7 +864,7 @@ function admission_post_fee_to_student(int $admissionId, float $amount, string $
     }
     if (!$invoice) {
         $invoiceNo = next_number('invoice', (string) setting('invoice_prefix', 'INV/{session}/{n:6}'));
-        while (db_value('SELECT COUNT(*) FROM student_fees WHERE invoice_no = ?', [$invoiceNo])) {
+        while (zone_unscoped(fn () => db_value('SELECT COUNT(*) FROM student_fees WHERE invoice_no = ?', [$invoiceNo]))) {
             $invoiceNo = next_number('invoice', (string) setting('invoice_prefix', 'INV/{session}/{n:6}'));
         }
         $gross = (float) ($a['admission_fee'] ?: $amount);
@@ -603,7 +878,7 @@ function admission_post_fee_to_student(int $admissionId, float $amount, string $
         }
         $invoice = db_row('SELECT * FROM student_fees WHERE id = ?', [$invoiceId]);
     }
-    if (db_value('SELECT COUNT(*) FROM payments WHERE receipt_no = ?', [$receiptNo])) {
+    if (zone_unscoped(fn () => db_value('SELECT COUNT(*) FROM payments WHERE receipt_no = ?', [$receiptNo]))) {
         $receiptNo .= '-' . strtoupper(substr(bin2hex(random_bytes(2)), 0, 3));
     }
     $paymentId = db_insert('payments', [
@@ -625,8 +900,19 @@ function admission_post_fee_to_student(int $admissionId, float $amount, string $
 /**
  * Convert an approved, fee-paid applicant into a student: students + student_parents + student_academic rows with
  * generated Student ID / admission no / roll no, verified documents copied, admission fee posted as a paid invoice.
+ * The student keeps the zone and the counsellor of the application. The signed-in user must be able to see the
+ * application; numbers, sections and duplicates are then looked up in the whole institute.
  */
 function admission_convert(int $id): array
+{
+    if (!db_value('SELECT COUNT(*) FROM admissions WHERE id = ?', [$id])) {
+        throw new CrudException('Application not found.');
+    }
+    return zone_unscoped(fn () => admission_convert_record($id));
+}
+
+/** @internal see admission_convert() */
+function admission_convert_record(int $id): array
 {
     $a = db_row('SELECT a.*, p.code AS program_code, p.department_id, p.short_name AS program_short, p.name AS program_name FROM admissions a JOIN programs p ON p.id = a.program_id WHERE a.id = ?', [$id]);
     if (!$a) {
@@ -646,8 +932,8 @@ function admission_convert(int $id): array
     if (!in_array($a['gender'], ['male', 'female', 'other'], true)) {
         $errors[] = 'Gender is required for the student record — edit the application first.';
     }
-    if ($a['email'] && ($sid = db_value('SELECT student_uid FROM students WHERE LOWER(email) = ?', [strtolower($a['email'])]))) {
-        $errors[] = 'A student with the email ' . $a['email'] . ' already exists (' . $sid . ').';
+    if ($a['email'] && ($same = db_row('SELECT id, student_uid FROM students WHERE LOWER(email) = ?', [strtolower($a['email'])]))) {
+        $errors[] = zone_can_see('students', (int) $same['id']) ? 'A student with the email ' . $a['email'] . ' already exists (' . $same['student_uid'] . ').' : zone_hidden_text('student record');
     }
     if ($errors) {
         throw new CrudException(implode(' ', $errors));
@@ -695,6 +981,7 @@ function admission_convert(int $id): array
             'gender' => $a['gender'], 'dob' => $a['dob'], 'blood_group' => $a['blood_group'], 'category' => $a['category'], 'nationality' => $a['nationality'] ?: 'Indian',
             'aadhaar_no' => $a['aadhaar_no'], 'mobile' => $a['phone'], 'email' => $a['email'] ? strtolower($a['email']) : null, 'whatsapp' => $a['whatsapp'] ?: $a['phone'],
             'address' => $a['address'], 'city' => $a['city'], 'state' => $a['state'], 'country' => $a['country'] ?: 'India', 'pincode' => $a['pincode'],
+            'zone_id' => $a['zone_id'], 'counsellor_id' => $a['assigned_to'],
             'father_name' => $a['father_name'], 'mother_name' => $a['mother_name'], 'guardian_name' => $guardianName,
             'guardian_relation' => $a['guardian_relation'] ?: ($a['guardian_name'] ? null : ($a['father_name'] ? 'Father' : null)),
             'guardian_phone' => $a['guardian_phone'] ?: $a['father_phone'], 'emergency_contact_name' => $guardianName, 'emergency_contact_phone' => $a['guardian_phone'] ?: ($a['father_phone'] ?: $a['mother_phone']),
@@ -705,6 +992,9 @@ function admission_convert(int $id): array
             'is_hosteller' => (int) $a['hostel_required'], 'uses_transport' => (int) $a['transport_required'], 'status' => 'active',
             'remarks' => 'Admitted through application ' . $a['application_no'], 'created_by' => user_id(),
         ]);
+        if (!$a['zone_id']) {
+            db_update('students', ['zone_id' => null], 'id = ?', [$studentId]); // an application of the Head Office list stays there, whatever the state says
+        }
         foreach ([['father', $a['father_name'], $a['father_phone'] ?: $a['guardian_phone'], $a['father_occupation'], $a['family_income'], 1],
                   ['mother', $a['mother_name'], $a['mother_phone'], $a['mother_occupation'], null, 0]] as [$rel, $pname, $pphone, $occ, $inc, $emer]) {
             if ($pname) {
@@ -757,7 +1047,7 @@ function admission_convert(int $id): array
     log_activity('create', 'students', $result['student_id'], sprintf('Converted applicant %s (%s) to student %s', $name, $a['application_no'], $result['student_uid']));
     log_activity('update', 'admissions', $id, sprintf('Admission confirmed: %s enrolled in %s as %s', $name, $a['program_short'], $result['student_uid']));
     try { require_once APP_ROOT . '/app/whatsapp_hook.php'; gimt_wa_event($a['stage'] === 'confirmed' ? ['GIMT_STUDENT_ENROLLED'] : ['GIMT_ADMISSION_CONFIRMED', 'GIMT_STUDENT_ENROLLED'], ['student_id' => (int) $result['student_id'], 'admission_id' => $id, 'application_no' => $a['application_no'], 'student_uid' => $result['student_uid'], 'admission_no' => $result['admission_no'], 'roll_no' => $result['roll_no'], 'payment_status' => (float) $a['fee_paid'] > 0 ? 'Paid' : 'Pending'], ['dedupe_key' => 'st:' . $result['student_id'], 'source' => 'admin']); } catch (\Throwable $waE) { error_log('[GIMT] WhatsApp hook: ' . $waE->getMessage()); }
-    notify('perm:students', 'admission', 'New admission', sprintf('%s joined %s (Student ID %s).', $name, $a['program_short'], $result['student_uid']), 'admin/students/' . $result['student_id'], 'user-plus');
+    notify('perm:students', 'admission', 'New admission', sprintf('%s joined %s (Student ID %s).', $name, $a['program_short'], $result['student_uid']), 'admin/students/' . $result['student_id'], 'user-plus', ['students', (int) $result['student_id']]);
     if ($a['email']) {
         send_template_mail('admission_confirmed', $a['email'], ['name' => $name, 'program' => $a['program_short'] . ' — ' . $a['program_name'], 'student_uid' => $result['student_uid']],
             ['related_type' => 'admission', 'related_id' => $id]);
@@ -784,21 +1074,27 @@ function contact_message_to_enquiry(int $id, ?bool &$linked = null): int
     $linked = false;
     $m = db_row('SELECT * FROM contact_messages WHERE id = ?', [$id]);
     if (!$m) {
+        if (function_exists('api_error')) {
+            api_error('Message not found. It may have been deleted.', 404); // also a message of another zone
+        }
         throw new CrudException('Message not found.');
     }
-    if ($m['enquiry_id'] && db_value('SELECT COUNT(*) FROM enquiries WHERE id = ?', [(int) $m['enquiry_id']])) {
-        throw new CrudException('This message was already converted to enquiry #' . $m['enquiry_id'] . '.');
+    if ($m['enquiry_id'] && zone_unscoped(fn () => db_value('SELECT COUNT(*) FROM enquiries WHERE id = ?', [(int) $m['enquiry_id']]))) {
+        throw new CrudException(zone_can_see('enquiries', (int) $m['enquiry_id']) ? 'This message was already converted to enquiry #' . $m['enquiry_id'] . '.' : zone_hidden_text('lead'));
     }
     if (trim((string) $m['phone']) === '') {
         throw new CrudException('The message has no phone number — enquiries need a phone number to follow up.');
     }
-    $existing = db_row('SELECT id, name, phone FROM enquiries WHERE ' . admission_phone_sql('phone') . " = ? AND status IN ('new','contacted','interested') ORDER BY id DESC LIMIT 1",
-        [admission_phone_key($m['phone'])]);
+    $existing = enquiry_open_duplicate($m['phone']);
+    if ($existing && $existing['hidden']) {
+        throw new CrudException(zone_hidden_text('lead'));
+    }
     if ($existing) {
         db_transaction(function () use ($m, $id, $existing) {
             db_insert('admission_followups', ['enquiry_id' => (int) $existing['id'], 'type' => 'note',
                 'notes' => mb_substr('Website message: ' . trim(($m['subject'] ? $m['subject'] . ' — ' : '') . (string) $m['message']), 0, 2000), 'created_by' => user_id()]);
-            db_update('contact_messages', ['enquiry_id' => (int) $existing['id'], 'status' => $m['status'] === 'new' ? 'read' : $m['status'], 'read_at' => $m['read_at'] ?: date('Y-m-d H:i:s')], 'id = ?', [$id]);
+            db_update('contact_messages', ['enquiry_id' => (int) $existing['id'], 'status' => $m['status'] === 'new' ? 'read' : $m['status'], 'read_at' => $m['read_at'] ?: date('Y-m-d H:i:s')]
+                + (!$m['zone_id'] && $existing['zone_id'] ? ['zone_id' => (int) $existing['zone_id']] : []), 'id = ?', [$id]);
         });
         log_activity('update', 'enquiries', $existing['id'], sprintf('Linked contact message #%d from %s to the open enquiry #%d', $id, $m['name'], $existing['id']));
         $linked = true;
@@ -815,17 +1111,18 @@ function contact_message_to_enquiry(int $id, ?bool &$linked = null): int
             }
         }
         $eid = db_insert('enquiries', [
-            'name' => $m['name'], 'email' => $m['email'], 'phone' => $m['phone'], 'program_id' => $programId,
+            'name' => $m['name'], 'email' => $m['email'], 'phone' => $m['phone'], 'state' => $m['state'], 'zone_id' => $m['zone_id'], 'program_id' => $programId,
             'program_interest' => $programId ? null : mb_substr((string) ($m['subject'] ?: 'General enquiry'), 0, 190), 'source' => 'website',
             'message' => $m['message'], 'status' => 'new', 'priority' => $m['enquiry_type'] === 'admission' ? 'high' : 'medium', 'assigned_to' => null,
             'follow_up_date' => date('Y-m-d', strtotime('+1 day')), 'notes' => 'Created from website contact message #' . $id, 'ip_address' => $m['ip_address'],
         ]);
         db_update('contact_messages', ['enquiry_id' => $eid, 'status' => $m['status'] === 'new' ? 'read' : $m['status'], 'read_at' => $m['read_at'] ?: date('Y-m-d H:i:s')], 'id = ?', [$id]);
+        zone_route('enquiries', $eid);
         return $eid;
     });
     log_activity('create', 'enquiries', $enqId, sprintf('Converted contact message #%d from %s into enquiry #%d', $id, $m['name'], $enqId));
     try { require_once APP_ROOT . '/app/whatsapp_hook.php'; gimt_wa_event('GIMT_ENQUIRY_CREATED', ['enquiry_id' => (int) $enqId, 'contact_message_id' => $id, 'source' => 'website'], ['dedupe_key' => 'enq:' . $enqId, 'source' => 'admin']); } catch (\Throwable $waE) { error_log('[GIMT] WhatsApp hook: ' . $waE->getMessage()); }
-    notify('perm:enquiries', 'enquiry', 'New enquiry', $m['name'] . ' (' . $m['phone'] . ') — converted from a website message.', 'admin/enquiries?q=' . rawurlencode((string) $m['phone']), 'message-circle');
+    notify('perm:enquiries', 'enquiry', 'New enquiry', $m['name'] . ' (' . $m['phone'] . ') — converted from a website message.', 'admin/enquiries?q=' . rawurlencode((string) $m['phone']), 'message-circle', ['enquiries', (int) $enqId]);
     return $enqId;
 }
 
@@ -834,7 +1131,7 @@ function contact_message_notify(int $id): void
 {
     $m = db_row('SELECT name, email, phone, subject, message, enquiry_type FROM contact_messages WHERE id = ?', [$id]);
     if ($m) {
-        notify('perm:contact_messages', 'contact', 'New contact message', $m['name'] . ': ' . ($m['subject'] ?: label_from_key((string) $m['enquiry_type'])), 'admin/contact-messages?id=' . $id, 'inbox');
+        notify('perm:contact_messages', 'contact', 'New contact message', $m['name'] . ': ' . ($m['subject'] ?: label_from_key((string) $m['enquiry_type'])), 'admin/contact-messages?id=' . $id, 'inbox', ['contact_messages', $id]);
         // Recruiter / placement enquiries ("Hire from GIMT" on /placement, contact type Placements & Careers) also reach
         // the Training & Placement Cell. Its users usually cannot open the contact inbox, so the notification carries the
         // contact details and the message itself (users who can see the inbox were notified above).
@@ -844,6 +1141,7 @@ function contact_message_notify(int $id): void
                 WHERE u.status = 'active' AND (r.is_super = 1 OR (p.module = ? AND p.action = 'view'))";
             try {
                 $ids = array_values(array_diff(array_map('intval', db_column($perm, ['placement'])), array_map('intval', db_column($perm, ['contact_messages']))));
+                $ids = array_values(array_filter($ids, fn ($uid) => zone_login($uid)['level'] === 'all')); // recruiters are the business of Head Office
             } catch (Throwable $e) {
                 $ids = [];
             }

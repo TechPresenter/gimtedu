@@ -1,15 +1,17 @@
 import clsx from 'clsx';
 import {
-  Activity, BookOpen, Briefcase, Bus, CalendarCheck, FileCheck2, GraduationCap, Hotel, Phone, ReceiptIndianRupee, ShieldAlert, Trophy, UserRound, type LucideIcon,
+  Activity, BookOpen, Briefcase, Bus, CalendarCheck, FileCheck2, GraduationCap, Hotel, MapPinned, Phone, ReceiptIndianRupee, ShieldAlert, Trophy, UserRound, type LucideIcon,
 } from 'lucide-react';
 import { Card, CardBody, CardHeader, DescriptionList, ProgressBar, Reveal, Stagger, Timeline, toneClasses, type Tone } from '@/components/ui';
 import { formatDate, formatMoney, formatMoneyShort, formatPhone, labelize, telHref, timeAgo } from '@/lib/format';
-import { useAuth } from '@/lib/auth';
+import { useAuth, useZone } from '@/lib/auth';
+import { ZoneBadge, ZoneHistory } from '@/components/zones';
 import { ADMISSION_TYPES } from '../constants';
 import type { TabProps } from './shared';
 
 export default function OverviewTab({ profile, onTab }: TabProps) {
   const { can } = useAuth();
+  const { headOffice } = useZone();
   const { student: s, stats, parents, recent_activity: activity, academic_history: history } = profile;
   const att = stats.attendance;
   const attPct = att?.percent ?? null;
@@ -117,6 +119,18 @@ export default function OverviewTab({ profile, onTab }: TabProps) {
       </div>
 
       <div className="min-w-0 space-y-5">
+        {s.zone_id !== undefined && (
+          <Card>
+            <CardHeader title="Zone and counsellor" icon={MapPinned} />
+            <CardBody className="space-y-4">
+              <DescriptionList columns={1} items={[
+                { label: 'Zone', value: <ZoneBadge plain id={s.zone_id} name={s.zone_name} color={s.zone_color} /> },
+                { label: 'Counsellor', value: s.counsellor_name || 'Nobody' },
+              ]} />
+              {headOffice && <ZoneHistory table="students" id={s.id} hideEmpty />}
+            </CardBody>
+          </Card>
+        )}
         <Reveal from="right">
           <Card>
             <CardHeader title="Parents & contacts" icon={UserRound} actions={<button type="button" className="link text-xs" onClick={() => onTab('personal')}>Details →</button>} />

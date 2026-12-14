@@ -239,7 +239,7 @@ function chatbot_snippets(): array
             return $memo = $cached;
         }
     }
-    $list = chatbot_build_snippets($sources);
+    $list = zone_unscoped(fn () => chatbot_build_snippets($sources)); // one cache for the website and everybody
     foreach ($list as &$s) {
         $s['tokens'] = chatbot_tokens($s['title'] . ' ' . $s['title'] . ' ' . ($s['keywords'] ?? '') . ' ' . $s['text']);
     }

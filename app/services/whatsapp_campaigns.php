@@ -351,6 +351,8 @@ function wa_cmp_audience_clean($a): array
         'payment_status' => $strs($a['payment_status'] ?? []),
         'cities' => $strs($a['cities'] ?? []),
         'states' => $strs($a['states'] ?? []),
+        // zone ids and / or "none" (Head Office list: the home state is not known or abroad)
+        'zones' => array_values(array_filter($strs($a['zones'] ?? []), fn ($v) => $v === 'none' || (ctype_digit($v) && (int) $v > 0))),
         'batches' => $strs($a['batches'] ?? []),
         'tags' => $ints($a['tags'] ?? []),
         'contact_types' => array_values(array_intersect($strs($a['contact_types'] ?? []), $types)),
@@ -362,7 +364,7 @@ function wa_cmp_audience_clean($a): array
 
 function wa_cmp_has_filters(array $a): bool
 {
-    foreach (['programs', 'stages', 'admission_status', 'payment_status', 'cities', 'states', 'batches', 'tags', 'contact_types'] as $k) {
+    foreach (['programs', 'stages', 'admission_status', 'payment_status', 'cities', 'states', 'zones', 'batches', 'tags', 'contact_types'] as $k) {
         if (!empty($a[$k])) {
             return true;
         }
@@ -391,7 +393,7 @@ function wa_cmp_filter_where(array $a, array &$args): string
         $f = [
             'type' => $a['contact_types'], 'program_id' => array_map('strval', $a['programs']), 'stage' => $a['stages'],
             'admission_status' => $a['admission_status'], 'payment_status' => $a['payment_status'], 'city' => $a['cities'],
-            'state' => $a['states'], 'batch' => $a['batches'], 'tag' => array_map('strval', $a['tags']), 'status' => ['active', 'blocked'],
+            'state' => $a['states'], 'zone_id' => $a['zones'] ?? [], 'batch' => $a['batches'], 'tag' => array_map('strval', $a['tags']), 'status' => ['active', 'blocked'],
         ];
         $where = wa_crm_filter_where($f, $args);
         if (!empty($a['segment_id'])) {
@@ -421,6 +423,9 @@ function wa_cmp_filter_where(array $a, array &$args): string
     $in('c.payment_status', $a['payment_status']);
     $in('c.city', $a['cities']);
     $in('c.state', $a['states']);
+    if ($z = wa_zone_filter_sql($a['zones'] ?? [], 'c.zone_id')) {
+        $w[] = $z;
+    }
     $in('c.batch', $a['batches']);
     if ($a['tags']) {
         $w[] = 'EXISTS (SELECT 1 FROM wa_contact_tags ct WHERE ct.contact_id = c.id AND ct.tag_id IN (' . implode(',', array_fill(0, count($a['tags']), '?')) . '))';
@@ -2410,7 +2415,7 @@ function wa_cmp_meta(): array
         'templates' => wa_cmp_templates(),
         'facets' => [
             'types' => $facets['types'] ?? [], 'stages' => $facets['stages'] ?? [], 'programs' => $facets['programs'] ?? [], 'cities' => $facets['cities'] ?? [],
-            'states' => $facets['states'] ?? [], 'batches' => $facets['batches'] ?? [], 'admission_statuses' => $facets['admission_statuses'] ?? [],
+            'states' => $facets['states'] ?? [], 'zones' => wa_zone_options(), 'batches' => $facets['batches'] ?? [], 'admission_statuses' => $facets['admission_statuses'] ?? [],
             'payment_statuses' => $facets['payment_statuses'] ?? [], 'tags' => $facets['tags'] ?? [],
         ],
         'segments' => $segments,

@@ -55,6 +55,9 @@ return [
             $e = [];
             $adm = $data['admission_id'] ?? ($old['admission_id'] ?? null);
             $enq = $data['enquiry_id'] ?? ($old['enquiry_id'] ?? null);
+            if (($adm && !db_value('SELECT COUNT(*) FROM admissions WHERE id = ?', [(int) $adm])) || ($enq && !db_value('SELECT COUNT(*) FROM enquiries WHERE id = ?', [(int) $enq]))) {
+                api_error(($adm ? 'Application' : 'Enquiry') . ' not found. It may have been deleted.', 404); // also a record of another zone
+            }
             if (!$adm && !$enq) {
                 $e['admission_id'] = 'Choose the application or enquiry this follow-up belongs to.';
             }
@@ -74,7 +77,7 @@ return [
             }
             if ($f['enquiry_id']) {
                 db_exec('UPDATE admission_followups SET completed_at = NOW(), completed_by = ? WHERE enquiry_id = ? AND id <> ? AND completed_at IS NULL AND next_followup_date IS NOT NULL', [user_id(), (int) $f['enquiry_id'], $id]);
-                db_exec("UPDATE enquiries SET follow_up_date = ?, status = IF(status = 'new', 'contacted', status) WHERE id = ?", [$f['next_followup_date'], (int) $f['enquiry_id']]);
+                db_exec("UPDATE enquiries SET follow_up_date = ?, status = IF(status = 'new', 'contacted', status), escalated_at = NULL WHERE id = ?", [$f['next_followup_date'], (int) $f['enquiry_id']]);
             }
         },
         'describe' => fn (array $row) => label_from_key((string) ($row['type'] ?? 'follow-up')) . ' follow-up #' . ($row['id'] ?? ''),

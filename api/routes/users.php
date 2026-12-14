@@ -3,6 +3,7 @@
  * User administration endpoints (CRUD itself is /api/crud/users).
  *   GET  /api/users/stats                       KPI counts + users per role
  *   GET  /api/users/{id}/detail                 profile, roles, login history, recent activity, remember-me sessions
+ *   GET  /api/users/{id}/stranded               open leads of a login that is inactive or does not work in their zone, per zone with ids
  *   POST /api/users/{id}/status                 {status: active|inactive}
  *   POST /api/users/bulk-status                 {ids: [], status}
  *   POST /api/users/{id}/unlock
@@ -72,32 +73,32 @@ route('GET', '/users/stats', function () {
         $role['is_super'] = (bool) $role['is_super'];
     }
     unset($role);
-    api_ok(array_map('intval', $r) + ['roles' => $roles]);
+    $level = system_zone_level_sql('u');
+    $zones = [['id' => null, 'name' => 'Head Office', 'color' => null, 'users' => (int) db_value("SELECT COUNT(*) FROM users u WHERE $level = 'all'")]];
+    $people = db_pairs('SELECT uz.zone_id, COUNT(*) FROM user_zones uz GROUP BY uz.zone_id');
+    foreach (zones_all() as $z) {
+        if ($z['status'] === 'active' || !empty($people[$z['id']])) {
+            $zones[] = ['id' => $z['id'], 'name' => $z['name'], 'color' => $z['color'], 'users' => (int) ($people[$z['id']] ?? 0)];
+        }
+    }
+    api_ok(array_map('intval', $r) + ['roles' => $roles, 'zones' => $zones, 'stranded' => system_stranded_leads()]);
 });
 
 route('GET', '/users/form-options', function () {
     if (!can('users', 'create') && !can('users', 'edit')) {
         api_error('You do not have permission to manage users.', 403);
     }
-    $roles = db_all('SELECT r.id, r.name, r.description, r.color, r.is_super, (SELECT COUNT(*) FROM user_roles ur WHERE ur.role_id = r.id) users_count FROM roles r ORDER BY r.is_super DESC, r.id');
+    $roles = db_all('SELECT r.id, r.name, r.description, r.color, r.is_super, r.zone_level, (SELECT COUNT(*) FROM user_roles ur WHERE ur.role_id = r.id) users_count FROM roles r ORDER BY r.is_super DESC, r.id');
+    $assignable = system_assignable_role_ids();
     foreach ($roles as &$r) {
         $r['id'] = (int) $r['id'];
         $r['is_super'] = (bool) $r['is_super'];
         $r['users_count'] = (int) $r['users_count'];
-        $r['assignable'] = is_super_admin();
-        if (!$r['assignable'] && !$r['is_super']) {
-            $r['assignable'] = true;
-            foreach (role_permission_keys($r['id']) as $k) {
-                [$mod, $act] = explode('.', $k, 2);
-                if (!can($mod, $act)) {
-                    $r['assignable'] = false;
-                    break;
-                }
-            }
-        }
+        $r['assignable'] = in_array($r['id'], $assignable, true);
     }
     unset($r);
-    api_ok(['roles' => $roles, 'departments' => lookup_options('departments')]);
+    $zones = array_map(fn ($z) => ['id' => $z['id'], 'key' => $z['key'], 'name' => $z['name'], 'color' => $z['color'], 'active' => $z['status'] === 'active'], array_values(zones_all()));
+    api_ok(['roles' => $roles, 'departments' => lookup_options('departments'), 'zones' => $zones, 'zone_access' => SYSTEM_ZONE_ACCESS]);
 });
 
 route('GET', '/users/{id:\d+}/detail', function ($p) {
@@ -140,11 +141,28 @@ route('GET', '/users/{id:\d+}/detail', function ($p) {
         }
         $perms = array_merge($perms, role_permission_keys((int) $r['id']));
     }
+    $count = $perms === ['*'] ? null : count(array_unique($perms));
+    if ($count && zone_login($id)['level'] !== 'all') { // a zone login: count what it can really do
+        $held = [];
+        foreach ($perms as $k) {
+            [$mod, $act] = explode('.', $k, 2);
+            $held[$mod][$act] = true;
+        }
+        $count = array_sum(array_map('count', zone_limit_permissions($held)));
+    }
     api_ok([
         'user' => crud_public_row($m, $row), 'logins' => $logins, 'activity' => $activity, 'tokens' => $tokens,
-        'stats' => array_map('intval', $stats), 'permissions_count' => $perms === ['*'] ? null : count(array_unique($perms)),
+        'stats' => array_map('intval', $stats), 'permissions_count' => $count,
         'can_manage' => (int) $row['id'] === user_id() || is_super_admin() || !$row['is_super'],
+        'stranded' => system_stranded_leads($id)[0] ?? null,
     ]);
+});
+
+route('GET', '/users/{id:\d+}/stranded', function ($p) {
+    api_require('users', 'view');
+    $u = users_target((int) $p['id']);
+    $left = system_stranded_leads((int) $u['id'], true)[0] ?? null;
+    api_ok($left ?? ['id' => (int) $u['id'], 'name' => $u['name'], 'status' => $u['status'], 'enquiries' => 0, 'admissions' => 0, 'groups' => []]);
 });
 
 route('POST', '/users/{id:\d+}/status', function ($p) {
@@ -155,7 +173,9 @@ route('POST', '/users/{id:\d+}/status', function ($p) {
     if ($err = users_set_status($u, $in['status'])) {
         api_error($err, 422);
     }
-    api_ok(['status' => $in['status']], $in['status'] === 'active' ? "{$u['name']} can sign in again." : "{$u['name']} has been deactivated and signed out of remembered devices.");
+    $left = $in['status'] === 'inactive' ? system_stranded_leads((int) $u['id'])[0] ?? null : null;
+    api_ok(['status' => $in['status'], 'stranded' => $left],
+        $in['status'] === 'active' ? "{$u['name']} can sign in again." : "{$u['name']} has been deactivated and signed out of remembered devices." . system_stranded_text($left));
 });
 
 route('POST', '/users/bulk-status', function () {
@@ -181,6 +201,10 @@ route('POST', '/users/bulk-status', function () {
     }
     $verb = $in['status'] === 'active' ? 'activated' : 'deactivated';
     $msg = ($done ? "$done user(s) $verb." : "No users needed to be $verb.") . ($skipped ? ' ' . count($skipped) . ' skipped: ' . implode('; ', array_slice($skipped, 0, 3)) . (count($skipped) > 3 ? '…' : '') : '');
+    $left = $in['status'] === 'inactive' ? array_values(array_filter(system_stranded_leads(), fn ($s) => in_array($s['id'], $ids, true))) : [];
+    if ($left) {
+        $msg .= ' ' . (array_sum(array_column($left, 'enquiries')) + array_sum(array_column($left, 'admissions'))) . ' open leads are still with them.';
+    }
     api_ok(['updated' => $done, 'skipped' => $skipped], $msg);
 });
 

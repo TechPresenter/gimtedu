@@ -69,7 +69,7 @@ export function SessionsTab() {
       header: 'Qualification',
       render: (r) => {
         const a = r.qualification;
-        const bits = [a.program, a.city, a.qualification, a.intake].filter(Boolean);
+        const bits = [a.program, a.city, a.state, a.qualification, a.intake].filter(Boolean);
         return bits.length ? (
           <div className="max-w-[16rem]">
             <p className="truncate text-sm text-slate-700 dark:text-slate-200">{bits.join(' · ')}</p>

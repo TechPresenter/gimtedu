@@ -32,6 +32,8 @@ interface AuthContextValue {
   completeLogin: (payload: SessionPayload) => void;
   logout: () => Promise<void>;
   setAcademicSession: (id: number) => Promise<void>;
+  /** Head Office only: look at one zone (null = all zones). The caller refreshes the data afterwards. */
+  setZoneView: (id: number | null) => Promise<void>;
   /** Shallow-update session (e.g. after profile edit). */
   patch: (p: Partial<SessionPayload>) => void;
 }
@@ -122,6 +124,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await api.post('auth/prefs', { academic_session_id: id });
         setSession((s) => (s ? { ...s, current_session_id: id } : s));
       },
+      setZoneView: async (id) => {
+        await api.post('auth/prefs', { zone_view: id ?? 0 });
+        setSession((s) => (s?.zone ? { ...s, zone: { ...s.zone, view: id } } : s));
+      },
       patch: (p) => setSession((s) => (s ? { ...s, ...p } : s)),
     }),
     [session, loading, can, refresh, apply],
@@ -134,6 +140,17 @@ export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error('useAuth must be used inside <AuthProvider>');
   return ctx;
+}
+
+/**
+ * Zone side of the login: `headOffice` (sees every zone), `own` (counsellor: only own records), `zones` to offer in filters
+ * and forms, `view` = the zone chosen in the top bar. The server enforces all of it; use this only to show or hide things.
+ */
+export function useZone() {
+  const { session } = useAuth();
+  const zone = session?.zone;
+  const zones = zone?.zones ?? [];
+  return { level: zone?.level ?? 'all', label: zone?.label ?? '', headOffice: !zone || zone.level === 'all', own: zone?.level === 'own', zones, view: zones.find((z) => z.id === zone?.view) ?? null };
 }
 
 /** Shortcut for the current academic session object. */

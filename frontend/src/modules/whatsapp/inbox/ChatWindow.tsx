@@ -18,12 +18,13 @@ import {
 } from 'lucide-react';
 import { Alert, Avatar, Button, Dropdown, IconButton, Skeleton, Spinner, useToast } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
-import { useAuth } from '@/lib/auth';
+import { useAuth, useZone } from '@/lib/auth';
+import { ZoneBadge } from '@/components/zones';
 import { WaBubble, WindowBadge } from '../shared';
 import { Composer } from './Composer';
 import { useApplyConversation, useThread } from './hooks';
 import type { ConvStatus, InboxAgent, InboxDetail, InboxMessage, InboxSummary, SendPayload } from './types';
-import { dayLabel, messageDayKey } from './utils';
+import { agentsForZone, dayLabel, messageDayKey } from './utils';
 
 interface Props {
   convId: number;
@@ -46,6 +47,7 @@ const STATUS_META: Record<ConvStatus, { label: string; icon: typeof CircleDot; c
 export function ChatWindow({ convId, detail, detailError, agents, showInfo, onToggleInfo, onBack, onChanged, onManageQuickReplies }: Props) {
   const toast = useToast();
   const { session } = useAuth();
+  const { zones } = useZone();
   const thread = useThread(convId);
   const applyConversation = useApplyConversation();
   const scroller = useRef<HTMLDivElement>(null);
@@ -198,6 +200,7 @@ export function ChatWindow({ convId, detail, detailError, agents, showInfo, onTo
               <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
                 <span className="tabular-nums">{summary.phone_display}</span>
                 <WindowBadge lastInboundAt={summary.window_last_inbound_at} compact className="!py-0 text-[11px]" />
+                {!showInfo && zones.length > 1 && <ZoneBadge plain id={summary.zone?.id} name={summary.zone?.name} color={summary.zone?.color} className="hidden !text-xs sm:inline-flex" />}
               </span>
             </span>
           </button>
@@ -207,7 +210,7 @@ export function ChatWindow({ convId, detail, detailError, agents, showInfo, onTo
 
         {summary && perms && (
           <div className="flex shrink-0 items-center gap-1">
-            {perms.edit ? (
+            {perms.assign ?? perms.edit ? (
               <Dropdown
                 label="Assign conversation"
                 width="w-64"
@@ -223,7 +226,7 @@ export function ChatWindow({ convId, detail, detailError, agents, showInfo, onTo
                 header={<span className="text-xs font-semibold text-slate-500">Assign to a team member</span>}
                 items={[
                   !assignedToMe && { label: 'Assign to me', icon: UserCheck, onClick: () => assign(meId) },
-                  ...agents.filter((a) => a.id !== meId).map((a) => ({ label: a.name, icon: summary.assigned_to === a.id ? UserCheck : undefined, hint: `${a.open_assigned} open`, onClick: () => assign(a.id), disabled: summary.assigned_to === a.id })),
+                  ...agentsForZone(agents, summary.zone, summary.assigned_to).filter((a) => a.id !== meId).map((a) => ({ label: a.name, icon: summary.assigned_to === a.id ? UserCheck : undefined, hint: `${a.level && a.level !== 'all' ? `${a.zone_names} · ` : ''}${a.open_assigned} open`, onClick: () => assign(a.id), disabled: summary.assigned_to === a.id })),
                   summary.assigned_to !== null && { label: 'Unassign', icon: UserMinus, onClick: () => assign(null), danger: true, divider: true },
                 ]}
               />

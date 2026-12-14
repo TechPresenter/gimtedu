@@ -12,7 +12,7 @@ import {
 } from '@/components/ui';
 import { BarChart } from '@/components/charts';
 import { api, type Query } from '@/lib/api';
-import { useAuth } from '@/lib/auth';
+import { useAuth, useZone } from '@/lib/auth';
 import { formatDateTime, formatNumber, timeAgo } from '@/lib/format';
 import { useDebounce } from '@/lib/hooks';
 import type { BadgeColor } from '@/lib/status';
@@ -266,6 +266,7 @@ function FollowupQueue({ counts }: { counts?: Counts }) {
   const [perPage, setPerPage] = useState(25);
   const [stage, setStage] = useState('');
   const [counsellor, setCounsellor] = useState('');
+  const { own } = useZone();
   const [q, setQ] = useState('');
   const dq = useDebounce(q, 350);
   const [busy, setBusy] = useState<number | null>(null);
@@ -363,7 +364,7 @@ function FollowupQueue({ counts }: { counts?: Counts }) {
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 lg:flex lg:items-center">
             <SearchInput size="sm" value={q} onChange={setQ} placeholder="Search contact or number…" className="lg:w-72" />
             <Select inputSize="sm" aria-label="Stage" className="lg:!w-52" value={stage} onChange={(e) => setStage(e.target.value)} options={(facets?.stages ?? []).map((s) => ({ value: String(s.value), label: s.label }))} placeholder="All stages" />
-            <Select inputSize="sm" aria-label="Counsellor" className="lg:!w-48" value={counsellor} onChange={(e) => setCounsellor(e.target.value)} options={[{ value: 'none', label: 'Unassigned' }, ...(facets?.counsellors ?? []).map((x) => ({ value: String(x.value), label: x.label }))]} placeholder="All counsellors" />
+            {!own && <Select inputSize="sm" aria-label="Counsellor" className="lg:!w-48" value={counsellor} onChange={(e) => setCounsellor(e.target.value)} options={[{ value: 'none', label: 'Unassigned' }, ...(facets?.counsellors ?? []).map((x) => ({ value: String(x.value), label: x.label }))]} placeholder="All counsellors" />}
           </div>
         </div>
         {list.error ? (

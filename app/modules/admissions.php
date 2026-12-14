@@ -5,11 +5,11 @@
  */
 require_once APP_ROOT . '/app/services/admissions.php';
 
-$counsellors = [
-    'table' => 'users u', 'value' => 'u.id', 'label' => 'u.name', 'sub' => 'u.designation', 'order' => 'u.name', 'search' => ['u.name', 'u.email'],
-    'where' => "u.status = 'active' AND EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id LEFT JOIN role_permissions rp ON rp.role_id = r.id
-                LEFT JOIN permissions pm ON pm.id = rp.permission_id WHERE ur.user_id = u.id AND (r.is_super = 1 OR (pm.module = 'admissions' AND pm.action IN ('edit','manage'))))",
-];
+$counsellors = admission_counsellor_source('admissions');
+$done = (object) ['plan' => null, 'other' => []]; // what the hooks of one save / import tell each other
+$created = $updated = null; // toast texts, set in after_save
+// the enquiry that an application is made from (only one that the signed-in user can see)
+$enquiryOf = fn (array $input): ?array => !empty($input['enquiry_id']) && is_scalar($input['enquiry_id']) ? db_row('SELECT id, zone_id, assigned_to FROM enquiries WHERE id = ?', [(int) $input['enquiry_id']]) : null;
 // Programs by short name (as shown everywhere in the unit and in exports) so spreadsheets re-import with "BBA", "MBA"...
 $programSource = [
     'table' => 'programs p', 'value' => 'p.id', 'label' => 'p.short_name', 'sub' => 'p.name', 'where' => "p.status = 'active'", 'order' => 'p.sort_order, p.name',
@@ -27,13 +27,13 @@ return [
     'icon' => 'user-plus',
     'description' => 'Admission applications for the selected academic session.',
     'select' => "t.*, $fullName AS full_name, p.short_name AS program_name, p.name AS program_full, p.level AS program_level, c.name AS course_name,
-                 p2.short_name AS second_program_name, ss.name AS session_name, u.name AS counsellor_name, u.avatar AS counsellor_avatar,
+                 " . zone_crud_select() . ", p2.short_name AS second_program_name, ss.name AS session_name, u.name AS counsellor_name, u.avatar AS counsellor_avatar,
                  COALESCE(t.entrance_score, t.interview_score) AS score,
                  (SELECT MIN(f.next_followup_date) FROM admission_followups f WHERE f.admission_id = t.id AND f.completed_at IS NULL AND f.next_followup_date IS NOT NULL) AS next_followup,
                  (SELECT COUNT(*) FROM admission_documents d WHERE d.admission_id = t.id) AS docs_count,
                  (SELECT COUNT(*) FROM admission_documents d WHERE d.admission_id = t.id AND d.status = 'verified') AS docs_verified",
     'joins' => 'JOIN programs p ON p.id = t.program_id LEFT JOIN courses c ON c.id = t.course_id LEFT JOIN programs p2 ON p2.id = t.second_program_id
-                LEFT JOIN academic_sessions ss ON ss.id = t.academic_session_id LEFT JOIN users u ON u.id = t.assigned_to',
+                LEFT JOIN academic_sessions ss ON ss.id = t.academic_session_id LEFT JOIN users u ON u.id = t.assigned_to ' . zone_crud_join(),
     'search' => ['t.application_no', 't.first_name', 't.last_name', 't.phone', 't.email', "CONCAT(t.first_name, ' ', t.last_name)", 't.city'],
     'search_placeholder' => 'Search name, application no, phone, email…',
     'order' => 't.created_at DESC, t.id DESC',
@@ -43,11 +43,13 @@ return [
         ['key' => 'program_name', 'label' => 'Program', 'format' => 'title', 'sub' => 'course_name', 'sortable' => 'p.short_name'],
         ['key' => 'source', 'label' => 'Source', 'format' => 'badge', 'sortable' => true, 'colors' => array_fill_keys(array_keys(admission_sources()), 'slate')],
         ['key' => 'stage', 'label' => 'Stage', 'format' => 'badge', 'sortable' => true, 'colors' => $stageColors],
+        zone_crud_column(),
         ['key' => 'counsellor_name', 'label' => 'Counsellor', 'format' => 'person', 'image' => 'counsellor_avatar', 'sortable' => 'u.name'],
         ['key' => 'score', 'label' => 'Score', 'format' => 'number', 'align' => 'center', 'sortable' => 'COALESCE(t.entrance_score, t.interview_score)'],
         ['key' => 'created_at', 'label' => 'Applied On', 'format' => 'date', 'sortable' => true],
         ['key' => 'email', 'label' => 'Email', 'format' => 'email', 'hidden' => true],
         ['key' => 'city', 'label' => 'City', 'hidden' => true, 'sortable' => true],
+        ['key' => 'state', 'label' => 'State', 'hidden' => true, 'sortable' => true],
         ['key' => 'category', 'label' => 'Category', 'hidden' => true, 'sortable' => true],
         ['key' => 'quota', 'label' => 'Quota', 'format' => 'badge', 'hidden' => true],
         ['key' => 'previous_percentage', 'label' => 'Qualifying %', 'format' => 'percent', 'hidden' => true, 'sortable' => true],
@@ -58,7 +60,7 @@ return [
     'export_columns' => [
         ['key' => 'application_no', 'label' => 'Application No'], ['key' => 'full_name', 'label' => 'Applicant'], ['key' => 'gender', 'label' => 'Gender', 'format' => 'badge'],
         ['key' => 'dob', 'label' => 'Date of Birth', 'format' => 'date'], ['key' => 'phone', 'label' => 'Phone'], ['key' => 'email', 'label' => 'Email'], ['key' => 'city', 'label' => 'City'],
-        ['key' => 'state', 'label' => 'State'], ['key' => 'program_name', 'label' => 'Program'], ['key' => 'course_name', 'label' => 'Specialisation'],
+        ['key' => 'state', 'label' => 'State'], ['key' => 'zone_name', 'label' => 'Zone'], ['key' => 'program_name', 'label' => 'Program'], ['key' => 'course_name', 'label' => 'Specialisation'],
         ['key' => 'second_program_name', 'label' => 'Second Preference'], ['key' => 'category', 'label' => 'Category'], ['key' => 'quota', 'label' => 'Quota', 'format' => 'badge'],
         ['key' => 'previous_qualification', 'label' => 'Qualifying Exam'], ['key' => 'previous_percentage', 'label' => 'Qualifying %'], ['key' => 'source', 'label' => 'Source', 'format' => 'badge'],
         ['key' => 'stage', 'label' => 'Stage', 'format' => 'badge'], ['key' => 'counsellor_name', 'label' => 'Counsellor'], ['key' => 'entrance_score', 'label' => 'Entrance Score'],
@@ -70,7 +72,8 @@ return [
         ['key' => 'program_id', 'label' => 'Program', 'source' => 'programs'],
         ['key' => 'source', 'label' => 'Source', 'options' => admission_sources()],
         ['key' => 'academic_session_id', 'label' => 'Session', 'source' => 'sessions'],
-        ['key' => 'assigned_to', 'label' => 'Counsellor', 'source' => $counsellors],
+        ...zone_crud_filters(),
+        admission_counsellor_filter('admissions', 'Counsellor'),
         ['key' => 'category', 'label' => 'Category', 'options' => admission_categories()],
         ['key' => 'created_at', 'label' => 'Applied', 'type' => 'daterange'],
     ],
@@ -147,13 +150,18 @@ return [
     'bulk' => ['delete' => true],
     'import' => true,
     'export' => true,
+    'messages' => ['created' => &$created, 'updated' => &$updated],
     'per_page' => 25,
     'view' => ['type' => 'page', 'url' => '/admissions/{id}'],
     'form' => ['size' => 'xl', 'mode' => 'page'],
     'default_sort' => ['key' => 'created_at', 'dir' => 'desc'],
     'hooks' => [
-        'validate' => function (array $data, ?int $id, ?array $old, array $input): array {
+        'validate' => function (array $data, ?int $id, ?array $old, array $input) use ($done, $enquiryOf): array {
             $e = [];
+            $done->plan = admission_zone_plan('admissions', $data, $old, $id === null ? $enquiryOf($input) : null);
+            if ($done->plan['error']) {
+                $e['assigned_to'] = $done->plan['error'];
+            }
             $v = fn ($k) => array_key_exists($k, $data) ? $data[$k] : ($old[$k] ?? null);
             if (!empty($data['dob'])) {
                 $age = (int) floor((time() - strtotime($data['dob'])) / 31557600);
@@ -199,17 +207,21 @@ return [
                     $or[] = 'LOWER(a.email) = ?';
                     $args[] = strtolower((string) $email);
                 }
-                $dup = db_row("SELECT a.application_no, a.phone, a.email, p.short_name FROM admissions a JOIN programs p ON p.id = a.program_id
+                $dup = zone_unscoped(fn () => db_row("SELECT a.id, a.application_no, a.phone, a.email, p.short_name FROM admissions a JOIN programs p ON p.id = a.program_id
                                WHERE a.program_id = ? AND a.academic_session_id = ? AND a.stage NOT IN ('rejected','withdrawn') AND (" . implode(' OR ', $or) . ')'
-                               . ($id ? ' AND a.id <> ' . (int) $id : '') . ' LIMIT 1', $args);
+                               . ($id ? ' AND a.id <> ' . (int) $id : '') . ' LIMIT 1', $args));
                 if ($dup) {
                     $field = $phone && admission_phone_key($dup['phone']) === admission_phone_key($phone) ? 'phone' : 'email';
-                    $e[$field] = sprintf('This applicant has already applied for %s this session (%s).', $dup['short_name'], $dup['application_no']);
+                    $e[$field] = zone_can_see('admissions', (int) $dup['id']) ? sprintf('This applicant has already applied for %s this session (%s).', $dup['short_name'], $dup['application_no']) : zone_hidden_text();
                 }
             }
             return $e;
         },
-        'before_save' => function (array $data, ?int $id, ?array $old, array $input): array {
+        'before_save' => function (array $data, ?int $id, ?array $old, array $input) use ($done, $enquiryOf): array {
+            if (!empty($data['state']) && in_array(strtolower(trim((string) ($data['country'] ?? $old['country'] ?? ''))), ['', 'in', 'ind', 'india', 'bharat'], true)) {
+                $data['state'] = address_state_normalize($data['state']) ?? $data['state'];
+            }
+            $data = admission_zone_columns('admissions', $data, $old, $done->plan);
             if ($id === null) {
                 $data['academic_session_id'] = $data['academic_session_id'] ?? current_session_id();
                 $data['application_no'] = admission_next_application_no($data['academic_session_id'] ? (int) $data['academic_session_id'] : null);
@@ -220,8 +232,8 @@ return [
                 $data['quota'] = $data['quota'] ?? 'general';
                 $data['source'] = $data['source'] ?? 'walk_in';
                 $data['ip_address'] = PHP_SAPI === 'cli' ? null : client_ip();
-                if (!empty($input['enquiry_id']) && db_value('SELECT COUNT(*) FROM enquiries WHERE id = ?', [(int) $input['enquiry_id']])) {
-                    $data['enquiry_id'] = (int) $input['enquiry_id'];
+                if ($enquiry = $enquiryOf($input)) {
+                    $data['enquiry_id'] = (int) $enquiry['id'];
                 }
             } elseif (isset($data['program_id']) && (int) $data['program_id'] !== (int) $old['program_id'] && (float) $old['fee_paid'] <= 0) {
                 $data['admission_fee'] = null; // recalculated from the new program at approval
@@ -239,13 +251,17 @@ return [
             }
             return $data;
         },
-        'after_save' => function (int $id, array $data, ?array $old, array $input): void {
+        'after_save' => function (int $id, array $data, ?array $old, array $input) use ($done, &$created, &$updated): void {
             if ($old !== null) {
-                if (array_key_exists('assigned_to', $data) && $data['assigned_to'] && (int) $data['assigned_to'] !== (int) $old['assigned_to'] && (int) $data['assigned_to'] !== (int) user_id()) {
-                    notify((int) $data['assigned_to'], 'application', 'Application assigned to you', admission_full_name($old + $data) . ' (' . $old['application_no'] . ')', 'admin/admissions/' . $id, 'user-plus');
+                $chosen = $done->plan['person'];
+                if ($text = admission_zone_moved('admissions', $id, $old, $done->plan)) {
+                    $updated = $text;
+                } elseif ($chosen && $chosen !== (int) user_id()) {
+                    notify($chosen, 'application', 'Application assigned to you', admission_full_name($old + $data) . ' (' . $old['application_no'] . ')', 'admin/admissions/' . $id, 'user-plus');
                 }
                 return;
             }
+            zone_route('admissions', $id); // zone and counsellor first: the messages below go to the right people
             $a = db_row('SELECT a.*, p.short_name, p.name AS program_name FROM admissions a JOIN programs p ON p.id = a.program_id WHERE a.id = ?', [$id]);
             admission_add_history($id, null, 'application', !empty($a['enquiry_id']) ? 'Application created from enquiry #' . $a['enquiry_id'] : 'Application received');
             if (!empty($a['enquiry_id'])) {
@@ -253,14 +269,32 @@ return [
                 db_exec('UPDATE admission_followups SET completed_at = NOW(), completed_by = ? WHERE enquiry_id = ? AND completed_at IS NULL AND next_followup_date IS NOT NULL', [user_id(), (int) $a['enquiry_id']]);
             }
             if (adm_is_importing()) {
+                if (zone_restricted() && zone_state_mismatch($a)) {
+                    $done->other[] = $a['application_no'];
+                }
                 return;
             }
+            $created = admission_created_text('admissions', $a, admission_tell_other_zone('admissions', $a));
             $name = admission_full_name($a);
-            notify('perm:admissions', 'application', 'New application received', sprintf('%s applied for %s (%s).', $name, $a['short_name'], $a['application_no']), 'admin/admissions/' . $id, 'file-plus');
+            notify('perm:admissions', 'application', 'New application received', sprintf('%s applied for %s (%s).', $name, $a['short_name'], $a['application_no']), 'admin/admissions/' . $id, 'file-plus', ['admissions', $id]);
             if ($a['email']) {
                 send_template_mail('admission_received', $a['email'], ['name' => $name, 'program' => $a['short_name'] . ' — ' . $a['program_name'], 'application_no' => $a['application_no']],
                     ['related_type' => 'admission', 'related_id' => $id]);
             }
+        },
+        'after_import' => function (array $summary) use ($done): void {
+            if ($done->other) {
+                $n = count($done->other);
+                notify('perm:zones', 'application', 'Imported applications from another zone', (current_user()['name'] ?? 'A colleague') . ' imported ' . $n . ' ' . zone_record_label('admissions', $n) . ' whose home state belongs to another zone: '
+                    . implode(', ', array_slice($done->other, 0, 5)) . ($n > 5 ? ' and more' : '') . '. Move them if needed.', 'admin/admissions/list', 'map');
+            }
+            $done->other = [];
+        },
+        'bulk_action' => function (string $action, array $ids, array $in) {
+            if ($action !== 'assign') {
+                throw new CrudException('Unknown bulk action.');
+            }
+            return admission_give('admissions', $ids, (int) ($in['value'] ?? 0) ?: null);
         },
         'before_delete' => function (int $id, array $row) {
             if (!empty($row['student_id'])) {

@@ -1,10 +1,10 @@
 <?php
 /**
- * Our Zones (/office-network) — the PROPOSED All India zone-wise office network of GIMT Group of Institutes, after the
+ * Our Zones (/office-network) — the All India zone-wise office network (two offices open, the rest proposed) of GIMT Group of Institutes, after the
  * owner's plan sheet of December 2026: a map of India coloured by six zones with a panel per zone and an arrow line from
  * each panel to its zonal office, then head office and reporting structure, corporate offices, activities and centre
  * types, the five-phase roadmap and a searchable directory of the 31 state and UT offices.
- * Every office here is a proposal: keep the "Proposed" labels and publish no address, phone number, opening date or
+ * Open offices = zones_open_offices(). Every other office is a proposal: publish no address, phone number, opening date or
  * LocalBusiness / branch markup for one until the owner confirms that it has opened.
  * Zones, offices and the map: includes/partials/zones.php (shared with the homepage). Behaviour: assets/js/zones.js (arrow
  * lines, zone highlight, directory search); without JavaScript everything is visible.
@@ -17,6 +17,8 @@ require_once __DIR__ . '/includes/partials/zones.php';
 $group = trim((string) setting('footer_group_text', '')) ?: 'GIMT Group of Institutes';
 $zones = zones_list();
 $stateCount = zones_office_count();
+$open = zones_open_offices();
+$openTag = '<span class="zn-open-tag">Open</span>';
 
 $departments = ['Chairman / MD Office', 'National Operations', 'HR & Talent Management', 'Academic & Training', 'Marketing & Admissions', 'Placement & Recruitment',
     'Finance & Accounts', 'IT & Digital Management', 'Compliance & Quality'];
@@ -30,7 +32,7 @@ $structure = [
     ['Branch Manager / Centre Head', 'Training, admission and placement'],
 ];
 $corporate = [
-    ['landmark', 'National Head Office', 'Noida, Uttar Pradesh', 'National administration, strategy, finance, HR and coordination.'],
+    ['landmark', 'National Head Office', 'Sector 62, Noida, Uttar Pradesh', 'National administration, strategy, finance, HR and coordination.'],
     ['compass', 'Corporate Office, East', 'New Town, Kolkata, West Bengal', 'Eastern regional operations and state coordination.'],
     ['handshake', 'Corporate Support Office', 'Bengaluru, Karnataka', 'Corporate support and institutional coordination.'],
     ['cpu', 'Technology & Development Office', 'Hyderabad, Telangana', 'Technology, digital systems and development support.'],
@@ -47,12 +49,12 @@ $phases = [
 ];
 
 $heroImage = 'assets/images/site/campus-building.jpg';
-$description = "Explore GIMT Group of Institutes' proposed zone-wise office network: six zonal offices on a map of India, 31 state and UT offices, structure and roadmap.";
+$description = "GIMT Group of Institutes' zone-wise network on a map of India: open offices in Sector 62, Noida and New Town, Kolkata, and proposed offices in 31 states and UTs.";
 
 site_header([
     'title' => 'Our Zones',
     'description' => $description,
-    'active' => 'about',
+    'active' => 'office-network',
     'seo' => ['route', '/office-network'],
     'image' => $heroImage,
     'preload' => [site_image($heroImage)],
@@ -65,9 +67,26 @@ site_header([
 
 page_hero("All India Zone-\u{2060}Wise Office Network", 'Education | Skill Development | Training | Placement', ['About' => '/about', 'Our Zones'], $heroImage, // \u{2060}: no line break after the hyphen
     'The office and branch network plan of ' . $group . ' for 2026–2027: one national head office, six zonal offices and an office city for every state and Union Territory in the plan.',
-    [['icon' => 'compass', 'label' => count($zones) . ' zonal offices'], ['icon' => 'map-pin', 'label' => $stateCount . ' state and UT offices'], ['icon' => 'building-2', 'label' => count($corporate) . ' head and corporate offices']],
-    ['eyebrow' => 'Our Zones', 'status' => 'Proposed', 'highlight' => false, 'promo' => false, 'image_alt' => 'GIMT campus building in Noida']);
+    [['icon' => 'building-2', 'label' => 'Open now in ' . implode(' and ', array_keys($open))], ['icon' => 'compass', 'label' => count($zones) . ' zones'], ['icon' => 'map-pin', 'label' => $stateCount . ' state and UT offices proposed']],
+    ['eyebrow' => 'Our Zones', 'highlight' => false, 'promo' => false, 'image_alt' => 'GIMT campus building in Noida']);
 ?>
+
+<!-- Open offices with their full address -->
+<?= section_open(['id' => 'open-offices', 'bg' => 'light', 'class' => 'scroll-mt-20', 'label' => 'Offices that are open']) ?>
+  <?= section_heading('Our Open Offices', 'Two offices are open today. The other offices in the plan are proposed.') ?>
+  <ul class="zn-cards">
+    <?php foreach ($open as $city => $o): ?>
+      <li class="zn-<?= e($o['zone']) ?>">
+        <span class="zn-pin"><?= icon('map-pin', 'h-5 w-5') ?></span>
+        <div class="min-w-0">
+          <h3><?= e($o['name']) ?> <?= $openTag ?></h3>
+          <p class="zn-cards-zone"><?= e($zones[$o['zone']]['name']) ?></p>
+          <?= zones_address($o) ?>
+        </div>
+      </li>
+    <?php endforeach; ?>
+  </ul>
+<?= section_close() ?>
 
 <!-- Map of India with one panel per zone -->
 <?= section_open(['id' => 'zones', 'class' => 'zn-section scroll-mt-20', 'label' => 'Six zones on the map of India']) ?>
@@ -82,6 +101,7 @@ page_hero("All India Zone-\u{2060}Wise Office Network", 'Education | Skill Devel
       <p class="eyebrow mb-3">National Head Office</p>
       <h2 class="section-title">Noida, Uttar Pradesh</h2>
       <p class="section-lead">National management and administration for the whole network.</p>
+      <div class="mt-4"><?= zones_address($open['Noida']) ?></div>
       <h3 class="mt-8 font-display text-lg font-bold text-brand-900">Departments planned at the head office</h3>
       <ul class="zn-depts"><?php foreach ($departments as $d): ?><li><?= e($d) ?></li><?php endforeach; ?></ul>
     </div>
@@ -106,12 +126,12 @@ page_hero("All India Zone-\u{2060}Wise Office Network", 'Education | Skill Devel
 
 <!-- Head + corporate offices -->
 <?= section_open(['id' => 'head-offices', 'class' => 'scroll-mt-20']) ?>
-  <?= section_heading('Head and Corporate Offices', 'Four proposed offices for national administration, regional operations, corporate support and technology.') ?>
+  <?= section_heading('Head and Corporate Offices', 'Noida and Kolkata are open. Bengaluru and Hyderabad are proposed.') ?>
   <ul class="zn-offices">
     <?php foreach ($corporate as [$ic, $office, $location, $role]): ?>
       <li>
         <span class="zn-icon"><?= icon($ic, 'h-5 w-5') ?></span>
-        <h3><?= e($office) ?></h3>
+        <h3><?= e($office) ?> <?= preg_match('/Noida|Kolkata/', $location) ? $openTag : '<span class="zn-plan-tag">Proposed</span>' ?></h3>
         <p class="zn-place"><?= e($location) ?></p>
         <p><?= e($role) ?></p>
       </li>
@@ -150,23 +170,23 @@ page_hero("All India Zone-\u{2060}Wise Office Network", 'Education | Skill Devel
   <div class="grid gap-8 lg:grid-cols-12 lg:gap-16">
     <div class="min-w-0 lg:col-span-4">
       <h2 class="section-title">State and UT Office Directory</h2>
-      <p class="section-lead">The proposed office city for each state and Union Territory in the plan.</p>
+      <p class="section-lead">The office city for each state and Union Territory in the plan. Offices without the “Open” label are proposed.</p>
     </div>
     <div class="min-w-0 lg:col-span-8" data-directory>
       <div class="zn-find" data-directory-tools hidden>
         <label class="finder-search"><span class="sr-only">Search a state or city</span><?= icon('search') ?><input type="search" data-directory-search placeholder="Search a state or city" autocomplete="off"></label>
         <label class="finder-field"><span class="sr-only">Zone</span><select data-directory-zone><option value="">All zones</option><?php foreach ($zones as $key => $z): ?><option value="<?= e($key) ?>"><?= e($z['name']) ?></option><?php endforeach; ?></select></label>
       </div>
-      <p class="zn-count" aria-live="polite" data-directory-count><?= $stateCount ?> proposed offices</p>
+      <p class="zn-count" aria-live="polite" data-directory-count><?= $stateCount ?> offices</p>
       <div class="table-wrap">
         <table class="dir-table">
-          <caption class="sr-only">Proposed state and Union Territory offices by zone</caption>
+          <caption class="sr-only">State and Union Territory offices by zone</caption>
           <thead><tr><th scope="col">State / UT</th><th scope="col">Office city</th><th scope="col">Zone</th></tr></thead>
           <tbody>
             <?php foreach ($zones as $key => $z): foreach ($z['states'] as $state => $city): ?>
               <tr data-directory-row="<?= e($key) ?>">
                 <th scope="row"><?= e($state) ?></th>
-                <td><?= e($city) ?><?= $city === $z['hq'][0] ? ' <span class="zn-hq-tag">Zonal office</span>' : '' ?></td>
+                <td><?= e($city) ?><?= isset($open[$city]) ? ' ' . $openTag : '' ?><?= $city === $z['hq'][0] ? ' <span class="zn-hq-tag">Zonal office</span>' : '' ?></td>
                 <td><span class="zn-tag zn-<?= e($key) ?>"><i aria-hidden="true"></i><?= e(str_replace(' Zone', '', $z['name'])) ?></span></td>
               </tr>
             <?php endforeach; endforeach; ?>
@@ -175,7 +195,7 @@ page_hero("All India Zone-\u{2060}Wise Office Network", 'Education | Skill Devel
       </div>
       <p class="zn-empty" data-directory-empty hidden>No office matches your search. <button type="button" class="link-arrow" data-directory-reset>Show all offices</button></p>
       <div class="mt-5" data-directory-more hidden><button type="button" class="btn btn-outline">Show all <?= $stateCount ?> offices</button></div>
-      <p class="mt-5 text-[14px] leading-relaxed text-slate-600">Noida is the zonal office for North Zone. Coverage of other Union Territories and district offices may be planned later.</p>
+      <p class="mt-5 text-[14px] leading-relaxed text-slate-600">The open Noida office is the zonal office for North Zone. Coverage of other Union Territories and district offices may be planned later.</p>
     </div>
   </div>
 <?= section_close() ?>

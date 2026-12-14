@@ -52,6 +52,7 @@ function permission_modules(): array
         'whatsapp_reports'    => ['label' => 'WhatsApp Reports & Analytics', 'group' => 'WhatsApp', 'actions' => ['view', 'export']],
         'whatsapp_settings'   => ['label' => 'WhatsApp Integration, API, Team & Settings', 'group' => 'WhatsApp', 'actions' => ['view', 'edit', 'manage']],
         'reports'          => ['label' => 'Reports & Analytics', 'group' => 'System', 'actions' => ['view', 'export']],
+        'zones'            => ['label' => 'Zones (manage = change zones, states and move records)', 'group' => 'System', 'actions' => ['view', 'manage']],
         'users'            => ['label' => 'Users', 'group' => 'System', 'actions' => ['view', 'create', 'edit', 'delete', 'export', 'manage']],
         'roles'            => ['label' => 'Roles & Permissions', 'group' => 'System', 'actions' => ['view', 'create', 'edit', 'delete', 'manage']],
         'activity_logs'    => ['label' => 'Activity Logs', 'group' => 'System', 'actions' => ['view', 'export', 'delete']],

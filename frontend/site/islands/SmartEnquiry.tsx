@@ -1,9 +1,9 @@
 import clsx from 'clsx';
 import { ArrowLeft, ArrowRight, Check, CircleAlert, Download, LoaderCircle } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { StateField } from '../forms/AddressFields';
 import { CaptchaNote, EmailSuggestion } from '../forms/FormExtras';
 import { PhoneInput } from '../forms/PhoneInput';
+import { HOME_STATES } from '../forms/address';
 import { emailError, normalizeEmail, suggestEmail } from '../forms/email';
 import { DEFAULT_COUNTRY, loadPhoneLib, phoneError } from '../forms/phone';
 import { fetchSecurity, postSecure, preloadCaptcha, pushLead, type FormSecurity } from '../forms/security';
@@ -67,7 +67,7 @@ function fallbackValues(programs: Option[]): Partial<Values> {
   if (!form) return {};
   const val = (n: string) => (form.elements.namedItem(n) as HTMLInputElement | HTMLSelectElement | null)?.value?.trim() ?? '';
   const out: Partial<Values> = {};
-  (['name', 'email', 'city'] as const).forEach((k) => {
+  (['name', 'email', 'city', 'state'] as const).forEach((k) => {
     if (val(k)) out[k] = val(k);
   });
   const ph = val('phone').replace(/^\+91\s*$/, '');
@@ -80,7 +80,7 @@ function fallbackValues(programs: Option[]): Partial<Values> {
 
 /**
  * Smart Enquiry: compact 3-step lead form — 1) interest (level + program) 2) name, international mobile (country
- * selector, E.164), email (typo suggestions) 3) city, state, preferred callback time, consent — with per-step inline
+ * selector, E.164), email (typo suggestions) 3) home state, city, preferred callback time, consent — with per-step inline
  * validation mirroring the server, a progress indicator, honeypot, CSRF, one-time form token + optional captcha
  * (postSecure), dataLayer conversion and a success state with next steps. Posts to /api/public/enquiry with source/form/utm fields plus
  * level, callback_time and a composed message. Other widgets can pre-fill it via openEnquiry() (islands/home/shared.ts).
@@ -164,8 +164,8 @@ export default function SmartEnquiry({ endpoint, levels, programs, times, office
       if (ee) e.email = ee;
     }
     if (s === 2) {
+      if (!v.state) e.state = 'Home state is required.';
       if (v.city.length > 80) e.city = 'City may not be longer than 80 characters.';
-      if (v.state.length > 80) e.state = 'State may not be longer than 80 characters.';
       if (!v.consent) e.consent = 'Please tick the box to agree to be contacted.';
     }
     return e;
@@ -188,8 +188,11 @@ export default function SmartEnquiry({ endpoint, levels, programs, times, office
     const all = { ...validate(0), ...validate(1), ...validate(2) };
     setErrors(all);
     if (Object.keys(all).length) {
+      const first = Object.keys(all)[0];
+      const target = FIELD_STEP[first] ?? 2;
       moved.current = true;
-      setStep(FIELD_STEP[Object.keys(all)[0]] ?? 2);
+      setStep(target);
+      if (target === step) stepRef.current?.querySelector<HTMLElement>(`[name="${first}"]`)?.focus();
       return;
     }
     const program = programs.find((p) => p.value === v.program);
@@ -203,7 +206,7 @@ export default function SmartEnquiry({ endpoint, levels, programs, times, office
     fd.append('phone_country', v.phoneCountry);
     if (v.email.trim()) fd.append('email', normalizeEmail(v.email));
     if (v.city.trim()) fd.append('city', v.city.trim());
-    if (v.state.trim()) fd.append('state', v.state.trim());
+    fd.append('state', v.state);
     fd.append('program', program ? program.value : level ? `${level.label} program (undecided)` : '');
     fd.append('level', level?.label ?? '');
     if (time) fd.append('callback_time', `${time.label}${time.hint ? ` (${time.hint})` : ''}`);
@@ -422,27 +425,35 @@ export default function SmartEnquiry({ endpoint, levels, programs, times, office
           <fieldset className="grid gap-4">
             <legend className="mb-1 font-display text-[16.5px] font-bold text-brand-900">When should we call?</legend>
             <div>
+              <label htmlFor={`${uid}-state`} className="form-label">
+                Home state<span className="form-required"> *</span>
+              </label>
+              <select
+                id={`${uid}-state`}
+                name="state"
+                value={v.state}
+                onChange={(e) => set('state', e.target.value)}
+                required
+                aria-required="true"
+                autoComplete="address-level1"
+                className={clsx(input, errors.state ? 'border-red-400' : 'border-warm-2')}
+                {...aria('state')}
+              >
+                <option value="">Select your state</option>
+                {HOME_STATES.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+              {err('state')}
+            </div>
+            <div>
               <label htmlFor={`${uid}-city`} className="form-label">
                 City <span className="font-normal text-slate-400">(optional)</span>
               </label>
               <input id={`${uid}-city`} name="city" value={v.city} onChange={(e) => set('city', e.target.value)} autoComplete="address-level2" maxLength={80} className={clsx(input, errors.city ? 'border-red-400' : 'border-warm-2')} {...aria('city')} />
               {err('city')}
-            </div>
-            <div>
-              <label htmlFor={`${uid}-state`} className="form-label">
-                State <span className="font-normal text-slate-400">(optional)</span>
-              </label>
-              <StateField
-                id={`${uid}-state`}
-                country={v.phoneCountry === 'IN' ? 'IN' : 'XX'}
-                value={v.state}
-                onChange={(val) => set('state', val)}
-                invalid={!!errors.state}
-                describedBy={errors.state ? `${uid}-state-err` : undefined}
-                className={clsx('!h-12 !rounded-xl !py-0 !text-[14.5px] !text-brand-900', errors.state ? '!border-red-400' : '!border-warm-2')}
-                placeholder={v.phoneCountry === 'IN' ? 'Select your state' : 'State / province'}
-              />
-              {err('state')}
             </div>
             <div role="radiogroup" aria-label="Preferred callback time">
               <span className="form-label">Preferred callback time</span>

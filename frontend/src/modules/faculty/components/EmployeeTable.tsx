@@ -3,7 +3,8 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import clsx from 'clsx';
 import { CalendarPlus, Eye, KeyRound, Printer } from 'lucide-react';
 import { CrudTable, type CrudBulkAction } from '@/components/crud';
-import { Avatar, StatusBadge } from '@/components/ui';
+import { Avatar, StatusBadge, useToast } from '@/components/ui';
+import { ZoneBadge } from '@/components/zones';
 import { formatDate, formatPhone, labelize, telHref } from '@/lib/format';
 import { useAuth } from '@/lib/auth';
 import { printUrl } from '@/lib/config';
@@ -62,6 +63,7 @@ interface Props {
 export function EmployeeTable({ type, module, tableKey, tableRef, header, bulkActions, onChanged }: Props) {
   const { can } = useAuth();
   const navigate = useNavigate();
+  const toast = useToast();
   const [account, setAccount] = useState<{ acc: NewAccount; name: string } | null>(null);
   const [leaveFor, setLeaveFor] = useState<{ ref: string; label: string; sub?: string } | null>(null);
   const [loginFor, setLoginFor] = useState<Row | null>(null);
@@ -103,6 +105,7 @@ export function EmployeeTable({ type, module, tableKey, tableRef, header, bulkAc
               )}
             </div>
           ),
+          zone_name: (r) => <ZoneBadge plain id={r.zone_id ? Number(r.zone_id) : null} name={r.zone_name as string} color={r.zone_color as string | null} />,
           department_name: (r) => (
             <span className="block max-w-[12rem] truncate" title={String(r.department_name ?? '')}>{r.department_name ? shortDept(String(r.department_name)) : '—'}</span>
           ),
@@ -143,6 +146,7 @@ export function EmployeeTable({ type, module, tableKey, tableRef, header, bulkAc
         emptyText={type === 'faculty' ? 'Add teaching faculty with their department, designation and qualifications.' : 'Add non-teaching staff for administration, accounts, library and support services.'}
         onSaved={(row) => {
           if (row?.new_account) setAccount({ acc: row.new_account as NewAccount, name: String(row.full_name ?? '') });
+          if (row?.zone_notice) toast.info(String(row.zone_notice));
           onChanged?.();
         }}
         rowMenu={(r) => [
@@ -164,6 +168,7 @@ export function EmployeeTable({ type, module, tableKey, tableRef, header, bulkAc
           id={Number(loginFor.id)}
           name={String(loginFor.full_name)}
           email={(loginFor.email as string) ?? null}
+          zone={loginFor.zone_id ? String(loginFor.zone_name) : null}
           onClose={() => setLoginFor(null)}
           onCreated={(acc) => {
             setAccount({ acc, name: String(loginFor.full_name) });

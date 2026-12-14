@@ -6,8 +6,9 @@ import {
 } from 'lucide-react';
 import { Button, Card, PageHeader, Select, Skeleton, StatCard, Stagger, Combobox, toneClasses } from '@/components/ui';
 import { CrudTable } from '@/components/crud';
+import { ZoneViewNotice, useZoneActions, zoneRenderers } from '@/components/zones';
 import { useApi, useInvalidate } from '@/lib/queries';
-import { useAuth } from '@/lib/auth';
+import { useAuth, useZone } from '@/lib/auth';
 import { printUrl } from '@/lib/config';
 import { formatNumber, formatPhone, telHref } from '@/lib/format';
 import type { Row } from '@/lib/types';
@@ -28,6 +29,7 @@ const HIDDEN_BUILTIN = [...FILTER_KEYS, 'course_id', 'is_hosteller', 'uses_trans
 const nowrap = (v: unknown) => (v === null || v === undefined || v === '' ? <span className="text-slate-400">—</span> : <span className="whitespace-nowrap">{String(v)}</span>);
 /** Compact, non-wrapping academic cells. */
 const RENDERERS: Record<string, (r: Row) => ReactNode> = {
+  ...zoneRenderers,
   program_name: (r) => (
     <div className="min-w-0 whitespace-nowrap leading-tight">
       <div className="font-semibold text-slate-900 dark:text-white">{r.program_name}</div>
@@ -53,6 +55,8 @@ const RENDERERS: Record<string, (r: Row) => ReactNode> = {
 
 export default function StudentsPage() {
   const { can } = useAuth();
+  const zone = useZoneActions('students');
+  const { headOffice, own } = useZone();
   const invalidate = useInvalidate();
   const [params, setParams] = useSearchParams();
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -105,6 +109,7 @@ export default function StudentsPage() {
       { label: 'Print profile', icon: Printer, href: printUrl('student-profile.php', { id: r.id }), target: '_blank' },
       { label: 'Print ID card', icon: IdCard, href: printUrl('id-cards.php', { ids: r.id }), target: '_blank' },
       can('certificates', 'create') && { label: 'Generate certificate', icon: Award, to: `/certificates?student_id=${r.id}` },
+      ...zone.rowItems(r),
       can('students', 'edit') && { label: '', divider: true },
       can('students', 'edit') && !inactive && { label: 'Deactivate…', icon: UserX, danger: true, onClick: () => setDialog({ mode: 'deactivate', students: [{ id: Number(r.id), name: String(r.full_name) }] }) },
       can('students', 'edit') && inactive && { label: 'Re-activate', icon: UserCheck, onClick: () => setDialog({ mode: 'activate', students: [{ id: Number(r.id), name: String(r.full_name) }] }) },
@@ -115,7 +120,7 @@ export default function StudentsPage() {
     <>
       <PageHeader
         title="Students"
-        description="Every enrolled student with program, section and status. Filter, export, import or open a profile."
+        description={headOffice ? 'Every enrolled student with program, section and status. Filter, export, import or open a profile.' : own ? 'Students from your leads. Open a profile to see the details.' : 'Students of your zone with program, section and status.'}
         breadcrumbs={[{ label: 'Students' }]}
         actions={
           <>
@@ -135,6 +140,8 @@ export default function StudentsPage() {
           </>
         }
       />
+
+      <ZoneViewNotice />
 
       {/* KPI strip */}
       <Stagger className="mb-5 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4" itemClassName="h-full [&>*]:h-full" step={70}>
@@ -209,6 +216,7 @@ export default function StudentsPage() {
         onSaved={refresh}
         bulkActions={[
           { label: 'Print ID cards', icon: IdCard, onClick: (ids) => void window.open(printUrl('id-cards.php', { ids: ids.join(',') }), '_blank') },
+          ...zone.bulkActions,
           ...(can('students', 'edit')
             ? [{ label: 'Deactivate…', icon: UserX, danger: true, onClick: (ids: number[], clear: () => void) => setDialog({ mode: 'deactivate', students: ids.map((id) => ({ id, name: ids.length === 1 ? 'selected student' : `#${id}` })), clear }) }]
             : []),
@@ -227,6 +235,7 @@ export default function StudentsPage() {
           void stats.refetch();
         }}
       />
+      {zone.dialogs}
     </>
   );
 }

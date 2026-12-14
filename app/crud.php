@@ -346,8 +346,16 @@ function crud_list(array $m, array $req): array
     $total = (int) db_value('SELECT COUNT(*)' . $from, $args);
     $perPage = max(1, min(100, (int) ($req['per_page'] ?? $m['per_page'])));
     $p = paginate($total, max(1, (int) ($req['page'] ?? 1)), $perPage);
-    $sql = 'SELECT ' . $m['select'] . $from . ' ORDER BY ' . crud_order_sql($m, $req) . ' LIMIT ' . $p['per_page'] . ' OFFSET ' . $p['offset'];
-    $rows = db_all($sql, $args);
+    $page = ' ORDER BY ' . crud_order_sql($m, $req) . ' LIMIT ' . $p['per_page'] . ' OFFSET ' . $p['offset'];
+    if (!empty($m['late_rows'])) {
+        // large table with wide rows: choose the rows of the page first, then read only those (no sorting of whole records)
+        $ids = array_map('intval', db_column('SELECT ' . $m['alias'] . '.' . $m['primary'] . $from . $page, $args));
+        $rows = $ids ? db_all('SELECT ' . $m['select'] . crud_base_query($m) . ' WHERE ' . $m['alias'] . '.' . $m['primary'] . ' IN (' . implode(',', $ids) . ')') : [];
+        $place = array_flip($ids);
+        usort($rows, fn ($a, $b) => $place[(int) $a[$m['primary']]] <=> $place[(int) $b[$m['primary']]]);
+    } else {
+        $rows = db_all('SELECT ' . $m['select'] . $from . $page, $args);
+    }
     if ($hook = crud_hook($m, 'transform_row')) {
         $rows = array_map($hook, $rows);
     }
@@ -592,8 +600,8 @@ function crud_validate(array $m, array $input, ?int $id = null, ?array $old = nu
         if (is_string($value) && $value === '') {
             $value = null;
         }
-        // Required
-        if (!empty($f['required']) && ($value === null || $value === '') && $type !== 'password') {
+        // Required ('import_optional': an empty cell of a spreadsheet is fine, the form needs the value)
+        if (!empty($f['required']) && ($value === null || $value === '') && $type !== 'password' && !($importing && !empty($f['import_optional']))) {
             $errors[$name] = "$label is required.";
             continue;
         }
@@ -658,8 +666,9 @@ function crud_validate(array $m, array $input, ?int $id = null, ?array $old = nu
         }
         if (!empty($f['unique'])) {
             $sql = 'SELECT COUNT(*) FROM ' . db_quote_ident($m['table']) . ' WHERE ' . db_quote_ident($name) . ' = ?' . ($id ? ' AND ' . db_quote_ident($m['primary']) . ' <> ?' : '');
-            if ((int) db_value($sql, $id ? [$value, $id] : [$value])) {
-                $errors[$name] = "A record with this $label already exists.";
+            if ((int) zone_unscoped(fn () => db_value($sql, $id ? [$value, $id] : [$value]))) {
+                // another zone has it: say so without naming the record
+                $errors[$name] = zone_restricted() && !(int) db_value($sql, $id ? [$value, $id] : [$value]) ? zone_hidden_text() : "A record with this $label already exists.";
                 continue;
             }
         }
@@ -737,7 +746,10 @@ function crud_save(array $m, array $input, array $files = [], ?int $id = null, b
     $old = null;
     if ($id !== null) {
         $old = db_row('SELECT * FROM ' . db_quote_ident($m['table']) . ' WHERE ' . db_quote_ident($m['primary']) . ' = ?', [$id]);
-        if (!$old) {
+        if (!$old) { // deleted, or a record of another zone
+            if (!$importing && function_exists('api_error')) {
+                api_error($m['singular'] . ' not found. It may have been deleted.', 404);
+            }
             throw new CrudException($m['singular'] . ' not found. It may have been deleted.');
         }
     }
@@ -843,7 +855,8 @@ function crud_delete_upload_if_unused(array $m, string $column, string $path): v
         return;
     }
     try {
-        if ((int) db_value('SELECT COUNT(*) FROM ' . db_quote_ident($m['table']) . ' WHERE ' . db_quote_ident($column) . ' = ?', [$path]) > 0) {
+        // a record of another zone may use the same file
+        if ((int) zone_unscoped(fn () => db_value('SELECT COUNT(*) FROM ' . db_quote_ident($m['table']) . ' WHERE ' . db_quote_ident($column) . ' = ?', [$path])) > 0) {
             return;
         }
     } catch (Throwable $e) {
@@ -1263,7 +1276,13 @@ function crud_import(array $m, array $file, string $mode = 'insert', array $scop
         }
         $existingId = null;
         if ($uniqueField && ($input[$uniqueField] ?? '') !== '') {
-            $existingId = db_value('SELECT ' . db_quote_ident($m['primary']) . ' FROM ' . db_quote_ident($m['table']) . ' WHERE ' . db_quote_ident($uniqueField) . ' = ?', [$input[$uniqueField]]);
+            $find = fn () => db_value('SELECT ' . db_quote_ident($m['primary']) . ' FROM ' . db_quote_ident($m['table']) . ' WHERE ' . db_quote_ident($uniqueField) . ' = ?', [$input[$uniqueField]]);
+            $existingId = $find();
+            if (!$existingId && zone_restricted() && zone_unscoped($find)) { // a record of another zone is neither changed nor named
+                $summary['failed']++;
+                $summary['errors'][] = ['row' => $n + 2, 'message' => zone_hidden_text()];
+                continue;
+            }
             if ($existingId && $mode !== 'upsert') {
                 $summary['skipped']++;
                 $summary['errors'][] = ['row' => $n + 2, 'message' => "Skipped: $uniqueField \"{$input[$uniqueField]}\" already exists."];
@@ -1287,6 +1306,9 @@ function crud_import(array $m, array $file, string $mode = 'insert', array $scop
         if (count($summary['errors']) > 500) {
             break;
         }
+    }
+    if ($hook = crud_hook($m, 'after_import')) {
+        $hook($summary);
     }
     log_activity('import', $m['permission'], null, sprintf('Imported %s: %d added, %d updated, %d skipped, %d failed', strtolower($m['title']), $summary['inserted'], $summary['updated'], $summary['skipped'], $summary['failed']));
     return $summary;

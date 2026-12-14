@@ -3,6 +3,7 @@ import { LoaderCircle, PhoneCall, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { CaptchaNote, EmailSuggestion } from '../../forms/FormExtras';
 import { PhoneInput } from '../../forms/PhoneInput';
+import { HOME_STATES } from '../../forms/address';
 import { emailError, normalizeEmail, suggestEmail } from '../../forms/email';
 import { DEFAULT_COUNTRY, loadPhoneLib, phoneError } from '../../forms/phone';
 import { captchaAnswer, fetchSecurity, preloadCaptcha, pushLead, type FormSecurity } from '../../forms/security';
@@ -21,7 +22,7 @@ interface Props {
 }
 
 /**
- * Inline callback form in the chat (name, international phone with India preselected, optional email + program) →
+ * Inline callback form in the chat (name, international phone with India preselected, optional email, home state + program) →
  * POST /api/chat/lead (→ pf_submit_enquiry(): E.164 phone, 10-minute dedupe). Carries the one-time form token and the
  * captcha answer when one is configured; pushes the dataLayer conversion on success.
  */
@@ -38,6 +39,7 @@ export default function LeadCard({ cfg, conversationId, prefillPhone, onDone, on
   const [phoneCountry, setPhoneCountry] = useState(DEFAULT_COUNTRY);
   const [email, setEmail] = useState('');
   const [emailHint, setEmailHint] = useState<string | null>(null);
+  const [state, setState] = useState('');
   const [program, setProgram] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState('');
@@ -89,6 +91,7 @@ export default function LeadCard({ cfg, conversationId, prefillPhone, onDone, on
       phone_country: phoneCountry,
       email: normalizeEmail(email),
       program_id: program,
+      ...(state ? { state } : {}), // decides the zone and the counsellor; without an answer the Head Office calls
       website: honeypot.current?.value ?? '',
       _ft: sec?.token ?? '',
       captcha_token: captchaToken,
@@ -198,6 +201,16 @@ export default function LeadCard({ cfg, conversationId, prefillPhone, onDone, on
             }}
           />
           {err('email')}
+        </div>
+        <div>
+          <label htmlFor={`${uid}-state`} className="mb-1 block text-[12.5px] font-semibold text-slate-700">Which state are you from? <span className="font-normal text-slate-500">(optional)</span></label>
+          <select id={`${uid}-state`} value={state} disabled={busy} autoComplete="address-level1" onChange={(e) => setState(e.target.value)} className={clsx(field, 'w-full', errors.state ? 'border-red-400' : 'border-slate-200')} {...aria('state')}>
+            <option value="">Select your state</option>
+            {HOME_STATES.map((s) => (
+              <option key={s} value={s}>{s}</option>
+            ))}
+          </select>
+          {err('state')}
         </div>
         {cfg.programs.length > 0 && (
           <div>

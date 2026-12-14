@@ -13,3 +13,8 @@ foreach ($waRouteFiles as $waRouteFile) {
     require $waRouteFile;
 }
 unset($waRouteFiles, $waRouteFile);
+
+// Leads that were given to somebody else or moved since the last request: their contacts and chats follow before a zone login looks at them
+if (zone_restricted()) {
+    wa_sync_zones();
+}

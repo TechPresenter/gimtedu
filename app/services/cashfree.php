@@ -186,14 +186,14 @@ function cashfree_record(array $o, string $txn, array $response): void
         db_update('gateway_orders', ['status' => 'review', 'gateway_txn_id' => $txn, 'paid_at' => date('Y-m-d H:i:s'), 'response' => $json,
             'status_note' => mb_substr('Paid online but not posted automatically: ' . implode(' ', $e->errors ?: [$e->getMessage()]), 0, 255)], "id = ? AND status = 'created'", [(int) $o['id']]);
         $who = db_value("SELECT TRIM(CONCAT(first_name, ' ', last_name, ' (', student_uid, ')')) FROM students WHERE id = ?", [(int) $o['student_id']]);
-        notify('perm:fees', 'fees', 'Online payment needs review', sprintf('%s paid %s online (%s, Cashfree %s) but it could not be posted to the invoice. Record it manually.', $who, money((float) $o['amount'], 2), $o['order_ref'], $txn), 'admin/fees/payments');
+        notify('perm:fees', 'fees', 'Online payment needs review', sprintf('%s paid %s online (%s, Cashfree %s) but it could not be posted to the invoice. Record it manually.', $who, money((float) $o['amount'], 2), $o['order_ref'], $txn), 'admin/fees/payments', 'bell', ['students', (int) $o['student_id']]);
         log_system('warning', 'Cashfree: paid order ' . $o['order_ref'] . ' needs manual posting', ['errors' => $e->errors]);
         return;
     }
     if ($r) {
         fees_email_receipt((int) $r['id']);
         $who = $r['student']['name'] . ' (' . $r['student']['student_uid'] . ')';
-        notify('perm:fees', 'fees', 'Online fee payment received', sprintf('%s paid %s online — receipt %s.', $who, money($r['total'], 2), $r['receipt_no']), 'admin/fees/payments');
+        notify('perm:fees', 'fees', 'Online fee payment received', sprintf('%s paid %s online — receipt %s.', $who, money($r['total'], 2), $r['receipt_no']), 'admin/fees/payments', 'bell', ['payments', (int) $r['id']]);
         try { require_once APP_ROOT . '/app/whatsapp_hook.php'; gimt_wa_event('GIMT_ONLINE_PAYMENT_SUCCESS', ['student_id' => (int) $o['student_id'], 'payment_id' => (int) $r['id'], 'order_ref' => $o['order_ref'], 'receipt_no' => $r['receipt_no'], 'amount' => (float) $r['total'], 'mode' => 'Online (Cashfree)', 'transaction_id' => $txn, 'payment_date' => date('d M Y'), 'receipt_link' => fees_receipt_verify_url($r['receipt_no'])], ['dedupe_key' => 'order:' . $o['id'] . ':paid', 'source' => 'payment']); } catch (\Throwable $waE) { error_log('[GIMT] WhatsApp hook: ' . $waE->getMessage()); }
     }
 }

@@ -229,6 +229,12 @@ export function StepAudience({ draft, patch, errors, meta, campaign }: { draft: 
               <Field label="Admission status" htmlFor="aud-adm">
                 <Combobox id="aud-adm" multiple options={opts(meta.facets.admission_statuses)} value={a.admission_status} onChange={(v) => setA({ admission_status: v.map(String) })} placeholder="Any status" />
               </Field>
+              {!!meta.facets.zones?.length && (
+                <div className="md:col-span-2">
+                  <p className="form-label">Zone</p>
+                  <Chips label="Zone" options={meta.facets.zones} value={a.zones ?? []} onChange={(v) => setA({ zones: v.map(String) })} />
+                </div>
+              )}
               <div className="md:col-span-2">
                 <p className="form-label">Lead stage</p>
                 <Chips label="Lead stage" options={meta.facets.stages} value={a.stages} onChange={(v) => setA({ stages: v.map(String) })} />

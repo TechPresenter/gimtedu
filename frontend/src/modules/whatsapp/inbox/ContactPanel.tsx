@@ -29,7 +29,9 @@ import {
   X,
 } from 'lucide-react';
 import { Alert, Avatar, Badge, Button, EmptyState, Select, Skeleton, Spinner, StatusBadge, Textarea, useConfirm, useToast } from '@/components/ui';
+import { ZoneBadge } from '@/components/zones';
 import { api, ApiError } from '@/lib/api';
+import { useZone } from '@/lib/auth';
 import { formatDateTime, formatMoney, labelize, timeAgo } from '@/lib/format';
 import { BotSessionCard } from '../bot/BotSessionCard';
 import { ENQUIRY_CONTACT_TYPES } from '../contacts/crm';
@@ -37,7 +39,7 @@ import { CreateEnquiryDialog } from '../contacts/CreateEnquiryDialog';
 import { WindowBadge } from '../shared';
 import { inboxKeys, useActivity, useAllTags, useApplyConversation, useNotes } from './hooks';
 import type { ConvStatus, InboxAgent, InboxDetail, InboxNote, InboxSummary, InboxTag } from './types';
-import { TAG_COLORS, TAG_SWATCH, tagClass } from './utils';
+import { agentsForZone, TAG_COLORS, TAG_SWATCH, tagClass } from './utils';
 
 type Tab = 'details' | 'notes' | 'activity';
 
@@ -158,6 +160,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 
 function DetailsTab({ convId, detail, agents, meId, onChanged }: { convId: number; detail: InboxDetail; agents: InboxAgent[]; meId: number; onChanged: Props['onChanged'] }) {
   const toast = useToast();
+  const { zones } = useZone();
   const conv = detail.conversation;
   const p = detail.profile;
   const perms = detail.permissions;
@@ -187,9 +190,9 @@ function DetailsTab({ convId, detail, agents, meId, onChanged }: { convId: numbe
         <div className="space-y-3">
           <div>
             <label htmlFor="cp-assign" className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Assigned to</label>
-            {perms.edit ? (
+            {perms.assign ?? perms.edit ? (
               <div className="flex items-center gap-2">
-                <Select id="cp-assign" inputSize="sm" value={conv.assigned_to ? String(conv.assigned_to) : ''} placeholder="Unassigned" options={agents.map((a) => ({ value: String(a.id), label: a.id === meId ? `${a.name} (you)` : a.name }))} onChange={(e) => void post('assign', `whatsapp/inbox/conversations/${convId}/assign`, { user_id: e.target.value ? Number(e.target.value) : null }, ['agents'])} disabled={busy === 'assign'} />
+                <Select id="cp-assign" inputSize="sm" value={conv.assigned_to ? String(conv.assigned_to) : ''} placeholder="Unassigned" options={agentsForZone(agents, conv.zone, conv.assigned_to).map((a) => ({ value: String(a.id), label: a.id === meId ? `${a.name} (you)` : a.level && a.level !== 'all' ? `${a.name} (${a.zone_names})` : a.name }))} onChange={(e) => void post('assign', `whatsapp/inbox/conversations/${convId}/assign`, { user_id: e.target.value ? Number(e.target.value) : null }, ['agents'])} disabled={busy === 'assign'} />
                 {busy === 'assign' && <Spinner className="h-4 w-4" />}
               </div>
             ) : (
@@ -250,6 +253,7 @@ function DetailsTab({ convId, detail, agents, meId, onChanged }: { convId: numbe
           {p.stage_name || p.stage ? <Row label="Lead stage"><StatusBadge status={p.stage} label={p.stage_name ?? labelize(p.stage)} /></Row> : null}
           {p.admission_status && <Row label="Admission"><StatusBadge status={p.admission_status} /></Row>}
           {p.payment_status && <Row label="Payment"><StatusBadge status={p.payment_status} /></Row>}
+          {zones.length > 0 && <Row label="Zone"><ZoneBadge id={p.zone?.id} name={p.zone?.name} color={p.zone?.color} /></Row>}
           <Row label="Counsellor">{p.counsellor_name ?? <span className="text-slate-400">—</span>}</Row>
           {location && <Row label="Location"><span className="inline-flex items-center gap-1"><MapPin className="h-3 w-3" aria-hidden />{location}</span></Row>}
           <Row label="Language">{p.language === 'hi' ? 'Hindi' : 'English'}</Row>
@@ -282,7 +286,7 @@ function DetailsTab({ convId, detail, agents, meId, onChanged }: { convId: numbe
                   Create admission enquiry
                 </Button>
                 <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">Adds this lead to Admissions › Enquiries (source WhatsApp) — or links the open enquiry of this number.</p>
-                <CreateEnquiryDialog open={enquiryOpen} onClose={() => setEnquiryOpen(false)} contact={p} origin="inbox" onDone={() => onChanged(['activity'])} />
+                <CreateEnquiryDialog open={enquiryOpen} onClose={() => setEnquiryOpen(false)} contact={{ ...p, zone_id: p.zone?.id ?? null }} origin="inbox" onDone={() => onChanged(['activity'])} />
               </>
             )}
           </>

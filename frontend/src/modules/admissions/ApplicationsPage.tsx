@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import clsx from 'clsx';
-import { ArrowRightLeft, FileText, Mail, PhoneCall, Plus, Printer, SquareKanban } from 'lucide-react';
+import { FileText, Mail, PhoneCall, Plus, Printer, SquareKanban } from 'lucide-react';
 import { Avatar, Button, Field, Modal, PageHeader, PersonCell, Select, toneClasses } from '@/components/ui';
 import { CrudTable } from '@/components/crud';
+import { ZoneViewNotice, useZoneActions, zoneRenderers } from '@/components/zones';
 import { useAcademicSession, useAuth } from '@/lib/auth';
 import { printUrl } from '@/lib/config';
 import { formatDate, formatNumber, formatPhone } from '@/lib/format';
@@ -17,6 +18,7 @@ export default function ApplicationsPage() {
   const [bulkIds, setBulkIds] = useState<{ ids: number[]; clear: () => void } | null>(null);
   const [moveReq, setMoveReq] = useState<MoveRequest | null>(null);
   const [followup, setFollowup] = useState<FollowupTarget | null>(null);
+  const zone = useZoneActions('admissions');
   const stageParam = params.get('f.stage') ?? '';
   // Remount the table when a stage chip changes the URL filter so CrudTable re-reads it.
   const [tableKey, setTableKey] = useState(0);
@@ -51,6 +53,7 @@ export default function ApplicationsPage() {
           </>
         }
       />
+      <ZoneViewNotice />
       <CrudTable
         key={`${tableKey}-${navKey}-${sessionId ?? 0}`}
         module="admissions"
@@ -64,6 +67,7 @@ export default function ApplicationsPage() {
         emptyTitle="No applications yet"
         emptyText="Applications submitted online or entered at the admission desk will appear here."
         renderers={{
+          ...zoneRenderers,
           application_no: (r) => (
             <Link to={`/admissions/${r.id}`} className="whitespace-nowrap rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs font-semibold text-slate-700 hover:bg-brand-50 hover:text-brand-800 dark:bg-slate-800 dark:text-slate-200">
               {String(r.application_no)}
@@ -104,16 +108,16 @@ export default function ApplicationsPage() {
         header={({ summary }) => <StageChips counts={(summary?.stages as Record<string, number>) ?? {}} active={stageParam} onPick={pickStage} />}
         rowMenu={(r: Row) => [
           can('admissions', 'edit') && { label: 'Log follow-up', icon: PhoneCall, onClick: () => setFollowup({ kind: 'admission', id: Number(r.id), name: String(r.full_name), sub: String(r.application_no) }) },
+          ...zone.rowItems(r),
           { label: 'Print application form', icon: Printer, onClick: () => window.open(printUrl('admission-form.php', { id: Number(r.id) }), '_blank') },
           (r.stage === 'fee_payment' || r.stage === 'confirmed') && { label: 'Offer letter', icon: FileText, onClick: () => window.open(printUrl('offer-letter.php', { id: Number(r.id) }), '_blank') },
           Number(r.fee_paid) > 0 && { label: 'Admission receipt', icon: Printer, onClick: () => window.open(printUrl('admission-receipt.php', { id: Number(r.id) }), '_blank') },
           r.email && { label: 'Email applicant', icon: Mail, href: `mailto:${r.email}` },
         ]}
-        bulkActions={
-          can('admissions', 'edit')
-            ? [{ label: 'Change stage', icon: ArrowRightLeft, onClick: (ids, clear) => setBulkIds({ ids, clear }) }]
-            : []
-        }
+        bulkActions={[
+          ...(can('admissions', 'edit') ? [{ label: 'Change stage', icon: SquareKanban, onClick: (ids: number[], clear: () => void) => setBulkIds({ ids, clear }) }] : []),
+          ...zone.bulkActions,
+        ]}
       />
       <BulkStageModal
         target={bulkIds}
@@ -127,6 +131,7 @@ export default function ApplicationsPage() {
       />
       <StageMoveModal request={moveReq} onClose={() => setMoveReq(null)} />
       <FollowupModal open={!!followup} target={followup} onClose={() => setFollowup(null)} />
+      {zone.dialogs}
     </>
   );
 }

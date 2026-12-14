@@ -709,7 +709,7 @@ function validate(array $data, array $rules, array $labels = []): array
                         $sql .= ' AND id <> ?';
                         $args[] = (int) $p[2];
                     }
-                    if ((int) db_value($sql, $args) > 0) {
+                    if ((int) zone_unscoped(fn () => db_value($sql, $args)) > 0) { // unique in the whole institute, not only in the own zone
                         $error = "This $label already exists.";
                     }
                     break;
@@ -932,8 +932,10 @@ function log_system(string $level, string $message, array $context = []): void
  *   notify([1, 4], 'system', 'Backup completed', '...');
  *   notify('all', ...)   // every active admin user
  * $target: user id, array of user ids, 'all', or 'perm:<module>' (users who can view that module).
+ * $record: ['enquiries', 12] = the record the text is about. With 'perm:...' people of a zone are told only about records
+ * they may open (app/zones.php); without $record they are left out, because the text may name a person of another zone.
  */
-function notify($target, string $type, string $title, string $message = '', ?string $url = null, string $icon = 'bell'): int
+function notify($target, string $type, string $title, string $message = '', ?string $url = null, string $icon = 'bell', ?array $record = null): int
 {
     try {
         if ($target === 'all') {
@@ -949,6 +951,8 @@ function notify($target, string $type, string $title, string $message = '', ?str
                  WHERE u.status = 'active' AND (r.is_super = 1 OR (p.module = ? AND p.action = 'view'))",
                 [$module]
             );
+            $userIds = array_values(array_filter($userIds, fn ($uid) => zone_login((int) $uid)['level'] === 'all'
+                || ($record && isset(zone_module_limits()[$module]) && zone_can_see((string) $record[0], (int) $record[1], (int) $uid))));
         } else {
             $userIds = array_map('intval', (array) $target);
         }

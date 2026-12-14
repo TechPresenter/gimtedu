@@ -20,6 +20,7 @@ import { routes as chatbot } from '@/modules/chatbot/routes';
 import { routes as portal } from '@/modules/portal/routes';
 import { routes as redirects } from '@/modules/redirects/routes';
 import { routes as whatsapp } from '@/modules/whatsapp/routes';
+import { routes as zones } from '@/modules/zones/routes';
 
 const LoginPage = lazy(() => import('@/pages/auth/LoginPage'));
 const ForgotPasswordPage = lazy(() => import('@/pages/auth/ForgotPasswordPage'));
@@ -27,7 +28,7 @@ const ResetPasswordPage = lazy(() => import('@/pages/auth/ResetPasswordPage'));
 const NotFound = lazy(() => import('@/components/layout/NotFound'));
 
 const appRoutes: RouteObject[] = [
-  ...dashboard, ...system, ...students, ...faculty, ...academics, ...admissions, ...attendance, ...fees, ...exams, ...campus, ...career, ...communication, ...cms, ...reports, ...chatbot, ...portal, ...redirects, ...whatsapp,
+  ...dashboard, ...system, ...students, ...faculty, ...academics, ...admissions, ...attendance, ...fees, ...exams, ...campus, ...career, ...communication, ...cms, ...reports, ...chatbot, ...portal, ...redirects, ...whatsapp, ...zones,
   { path: '*', element: <NotFound /> },
 ];
 

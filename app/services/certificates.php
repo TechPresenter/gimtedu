@@ -1232,12 +1232,13 @@ function cert_notify_issued(array $row, string $studentName): void
              LEFT JOIN role_permissions rp ON rp.role_id = r.id LEFT JOIN permissions p ON p.id = rp.permission_id
              WHERE u.status = 'active' AND (r.is_super = 1 OR (p.module = 'certificates' AND p.action IN ('approve', 'manage')))"
         );
+        $approvers = array_filter($approvers, fn ($id) => zone_login((int) $id)['level'] === 'all'); // zone logins can only look at certificates (app/zones.php)
         if ($approvers) {
-            notify(array_map('intval', $approvers), 'certificate', 'Certificate awaiting approval', cert_type_label($row['type']) . ' ' . $row['certificate_no'] . ' for ' . $studentName . ' needs approval.', $url, 'file-clock');
+            notify(array_map('intval', array_values($approvers)), 'certificate', 'Certificate awaiting approval', cert_type_label($row['type']) . ' ' . $row['certificate_no'] . ' for ' . $studentName . ' needs approval.', $url, 'file-clock');
         }
         return;
     }
-    notify('perm:certificates', 'certificate', 'Certificate generated', cert_type_label($row['type']) . ' ' . $row['certificate_no'] . ' issued to ' . $studentName . '.', $url, 'badge-check');
+    notify('perm:certificates', 'certificate', 'Certificate generated', cert_type_label($row['type']) . ' ' . $row['certificate_no'] . ' issued to ' . $studentName . '.', $url, 'badge-check', ['certificates', (int) $row['id']]);
 }
 
 function cert_email_student(array $row, array $student): bool
@@ -1439,7 +1440,7 @@ function cert_revoke(array $c, ?string $reason, ?int $userId): array
     $name = cert_student_display_name((int) $c['student_id']);
     log_activity('revoke', 'certificates', $c['id'], 'Revoked ' . cert_type_label($c['type']) . ' ' . $c['certificate_no'] . ' of ' . $name . ': ' . $reason);
     try { require_once APP_ROOT . '/app/whatsapp_hook.php'; gimt_wa_event('GIMT_CERTIFICATE_REJECTED', ['certificate_id' => (int) $c['id'], 'student_id' => (int) $c['student_id'], 'reason' => $reason, 'action' => 'revoked'], ['dedupe_key' => 'cert:' . $c['id'] . ':revoked', 'source' => 'admin']); } catch (\Throwable $waE) { error_log('[GIMT] WhatsApp hook: ' . $waE->getMessage()); }
-    notify('perm:certificates', 'certificate', 'Certificate revoked', cert_type_label($c['type']) . ' ' . $c['certificate_no'] . ' of ' . $name . ' was revoked.', 'admin/certificates?view=' . $c['id'], 'ban');
+    notify('perm:certificates', 'certificate', 'Certificate revoked', cert_type_label($c['type']) . ' ' . $c['certificate_no'] . ' of ' . $name . ' was revoked.', 'admin/certificates?view=' . $c['id'], 'ban', ['certificates', (int) $c['id']]);
     return cert_find((int) $c['id']);
 }
 

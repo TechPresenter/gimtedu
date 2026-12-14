@@ -49,7 +49,7 @@ function wa_bot_require_session_access(int $contactId): void
     if (can('whatsapp_automation', 'view') || can('whatsapp_contacts', 'view') || !function_exists('wa_inbox_visible')) {
         return;
     }
-    $conv = db_row('SELECT id, assigned_to FROM wa_conversations WHERE contact_id = ?', [$contactId]);
+    $conv = db_row('SELECT id, contact_id, assigned_to FROM wa_conversations WHERE contact_id = ?', [$contactId]);
     if ($conv && !wa_inbox_visible($conv)) {
         api_error('This conversation is assigned to another team member.', 403);
     }

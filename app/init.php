@@ -62,6 +62,7 @@ set_exception_handler(function (Throwable $e) {
         . '</div>';
 });
 
+require_once __DIR__ . '/zones.php';
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/functions.php';
 require_once __DIR__ . '/icons.php';

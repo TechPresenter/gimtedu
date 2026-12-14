@@ -1,38 +1,38 @@
 {
-  "_AddressFields-BgqymG8I.js": {
-    "file": "js/AddressFields-BgqymG8I.js",
+  "_AddressFields-Bm6a5vDM.js": {
+    "file": "js/AddressFields-Bm6a5vDM.js",
     "name": "AddressFields",
     "imports": [
       "_react-C55SNGXa.js",
       "_ui-DG4RE_NT.js",
-      "_email-CU3rriZG.js"
+      "_email-drlZYazc.js"
     ]
   },
-  "_ChatWidget-BIGjnEzO.js": {
-    "file": "js/ChatWidget-BIGjnEzO.js",
+  "_ChatWidget-CxfCV6IH.js": {
+    "file": "js/ChatWidget-CxfCV6IH.js",
     "name": "ChatWidget",
     "isDynamicEntry": true,
     "imports": [
       "site/main.tsx",
       "_react-C55SNGXa.js",
       "_ui-DG4RE_NT.js",
-      "_hooks-B3emRPzR.js"
+      "_hooks-Bp7bogE0.js"
     ],
     "dynamicImports": [
       "site/islands/chat/ChatWindow.tsx"
     ]
   },
-  "_CountUp-BuoBNTdb.js": {
-    "file": "js/CountUp-BuoBNTdb.js",
+  "_CountUp-Ud7QUjPC.js": {
+    "file": "js/CountUp-Ud7QUjPC.js",
     "name": "CountUp",
     "imports": [
       "_react-C55SNGXa.js",
       "site/main.tsx",
-      "_hooks-B3emRPzR.js"
+      "_hooks-Bp7bogE0.js"
     ]
   },
-  "_Modal-DbXKuWab.js": {
-    "file": "js/Modal-DbXKuWab.js",
+  "_Modal-DUtFLcxh.js": {
+    "file": "js/Modal-DUtFLcxh.js",
     "name": "Modal",
     "imports": [
       "_react-C55SNGXa.js",
@@ -40,8 +40,8 @@
       "site/main.tsx"
     ]
   },
-  "_email-CU3rriZG.js": {
-    "file": "js/email-CU3rriZG.js",
+  "_email-drlZYazc.js": {
+    "file": "js/email-drlZYazc.js",
     "name": "email",
     "imports": [
       "_react-C55SNGXa.js",
@@ -52,8 +52,8 @@
       "node_modules/libphonenumber-js/max/index.js"
     ]
   },
-  "_hooks-B3emRPzR.js": {
-    "file": "js/hooks-B3emRPzR.js",
+  "_hooks-Bp7bogE0.js": {
+    "file": "js/hooks-Bp7bogE0.js",
     "name": "hooks",
     "imports": [
       "_react-C55SNGXa.js",
@@ -65,8 +65,8 @@
     "name": "react",
     "isDynamicEntry": true
   },
-  "_shared-DWXHfqra.js": {
-    "file": "js/shared-DWXHfqra.js",
+  "_shared-BbbRzuw8.js": {
+    "file": "js/shared-BbbRzuw8.js",
     "name": "shared",
     "imports": [
       "site/main.tsx"
@@ -86,7 +86,7 @@
     "isDynamicEntry": true
   },
   "site/forms/security.ts": {
-    "file": "js/security-WE1KVEJH.js",
+    "file": "js/security-CNInHrO4.js",
     "name": "security",
     "src": "site/forms/security.ts",
     "isDynamicEntry": true,
@@ -95,31 +95,31 @@
     ]
   },
   "site/islands/AcademicCalendar.tsx": {
-    "file": "js/AcademicCalendar-Cdg3vM2h.js",
+    "file": "js/AcademicCalendar-BfpE2ud7.js",
     "name": "AcademicCalendar",
     "src": "site/islands/AcademicCalendar.tsx",
     "isDynamicEntry": true,
     "imports": [
       "_react-C55SNGXa.js",
       "_ui-DG4RE_NT.js",
-      "_shared-DWXHfqra.js",
+      "_shared-BbbRzuw8.js",
       "site/main.tsx"
     ]
   },
   "site/islands/Accordion.tsx": {
-    "file": "js/Accordion-m1fNzmIA.js",
+    "file": "js/Accordion-Cnlkjq-K.js",
     "name": "Accordion",
     "src": "site/islands/Accordion.tsx",
     "isDynamicEntry": true,
     "imports": [
       "_react-C55SNGXa.js",
       "_ui-DG4RE_NT.js",
-      "_hooks-B3emRPzR.js",
+      "_hooks-Bp7bogE0.js",
       "site/main.tsx"
     ]
   },
   "site/islands/ApplyWizard.tsx": {
-    "file": "js/ApplyWizard-ClbcnBxy.js",
+    "file": "js/ApplyWizard-BTvVQLMe.js",
     "name": "ApplyWizard",
     "src": "site/islands/ApplyWizard.tsx",
     "isDynamicEntry": true,
@@ -127,38 +127,38 @@
       "_react-C55SNGXa.js",
       "_ui-DG4RE_NT.js",
       "site/main.tsx",
-      "_AddressFields-BgqymG8I.js",
-      "_email-CU3rriZG.js",
+      "_AddressFields-Bm6a5vDM.js",
+      "_email-drlZYazc.js",
       "site/forms/security.ts",
-      "_hooks-B3emRPzR.js"
+      "_hooks-Bp7bogE0.js"
     ]
   },
   "site/islands/AutoScrollCards.tsx": {
-    "file": "js/AutoScrollCards-CaA8ad2m.js",
+    "file": "js/AutoScrollCards-BGwkpQHr.js",
     "name": "AutoScrollCards",
     "src": "site/islands/AutoScrollCards.tsx",
     "isDynamicEntry": true,
     "imports": [
       "_react-C55SNGXa.js",
       "_ui-DG4RE_NT.js",
-      "_hooks-B3emRPzR.js",
+      "_hooks-Bp7bogE0.js",
       "site/main.tsx"
     ]
   },
   "site/islands/CampusExplorer.tsx": {
-    "file": "js/CampusExplorer-BZIxNkI4.js",
+    "file": "js/CampusExplorer-BG5ArslJ.js",
     "name": "CampusExplorer",
     "src": "site/islands/CampusExplorer.tsx",
     "isDynamicEntry": true,
     "imports": [
       "_react-C55SNGXa.js",
       "_ui-DG4RE_NT.js",
-      "_hooks-B3emRPzR.js",
+      "_hooks-Bp7bogE0.js",
       "site/main.tsx"
     ]
   },
   "site/islands/Carousel.tsx": {
-    "file": "js/Carousel-z7PG9ckL.js",
+    "file": "js/Carousel-DoJli3wp.js",
     "name": "Carousel",
     "src": "site/islands/Carousel.tsx",
     "isDynamicEntry": true,
@@ -166,101 +166,101 @@
       "_react-C55SNGXa.js",
       "_ui-DG4RE_NT.js",
       "site/main.tsx",
-      "_hooks-B3emRPzR.js"
+      "_hooks-Bp7bogE0.js"
     ]
   },
   "site/islands/Countdown.tsx": {
-    "file": "js/Countdown-CuNgiWpv.js",
+    "file": "js/Countdown-8eT5SOh5.js",
     "name": "Countdown",
     "src": "site/islands/Countdown.tsx",
     "isDynamicEntry": true,
     "imports": [
       "_react-C55SNGXa.js",
-      "_hooks-B3emRPzR.js",
+      "_hooks-Bp7bogE0.js",
       "site/main.tsx"
     ]
   },
   "site/islands/CourseFinder.tsx": {
-    "file": "js/CourseFinder-BXvvogrO.js",
+    "file": "js/CourseFinder-DGEBVjgt.js",
     "name": "CourseFinder",
     "src": "site/islands/CourseFinder.tsx",
     "isDynamicEntry": true,
     "imports": [
       "_react-C55SNGXa.js",
       "_ui-DG4RE_NT.js",
-      "_hooks-B3emRPzR.js",
-      "_shared-DWXHfqra.js",
+      "_hooks-Bp7bogE0.js",
+      "_shared-BbbRzuw8.js",
       "site/main.tsx"
     ]
   },
   "site/islands/EnquiryForm.tsx": {
-    "file": "js/EnquiryForm-Ba4m7vPR.js",
+    "file": "js/EnquiryForm-DbvB1OFw.js",
     "name": "EnquiryForm",
     "src": "site/islands/EnquiryForm.tsx",
     "isDynamicEntry": true,
     "imports": [
       "_react-C55SNGXa.js",
       "_ui-DG4RE_NT.js",
-      "_AddressFields-BgqymG8I.js",
-      "_email-CU3rriZG.js",
+      "_AddressFields-Bm6a5vDM.js",
+      "_email-drlZYazc.js",
       "site/forms/security.ts",
       "site/main.tsx"
     ]
   },
   "site/islands/GalleryLightbox.tsx": {
-    "file": "js/GalleryLightbox-CFScDGZw.js",
+    "file": "js/GalleryLightbox-Dd3fab2Y.js",
     "name": "GalleryLightbox",
     "src": "site/islands/GalleryLightbox.tsx",
     "isDynamicEntry": true,
     "imports": [
       "_react-C55SNGXa.js",
       "_ui-DG4RE_NT.js",
-      "_hooks-B3emRPzR.js",
-      "_Modal-DbXKuWab.js",
+      "_hooks-Bp7bogE0.js",
+      "_Modal-DUtFLcxh.js",
       "site/main.tsx"
     ]
   },
   "site/islands/HeroSlider.tsx": {
-    "file": "js/HeroSlider-BtrGn6Hd.js",
+    "file": "js/HeroSlider-DwOuiaia.js",
     "name": "HeroSlider",
     "src": "site/islands/HeroSlider.tsx",
     "isDynamicEntry": true,
     "imports": [
       "_react-C55SNGXa.js",
       "_ui-DG4RE_NT.js",
-      "_CountUp-BuoBNTdb.js",
-      "_hooks-B3emRPzR.js",
+      "_CountUp-Ud7QUjPC.js",
+      "_hooks-Bp7bogE0.js",
       "site/islands/VideoLightbox.tsx",
       "site/main.tsx",
-      "_Modal-DbXKuWab.js"
+      "_Modal-DUtFLcxh.js"
     ]
   },
   "site/islands/LogoMarquee.tsx": {
-    "file": "js/LogoMarquee-QiCluPVK.js",
+    "file": "js/LogoMarquee-CqTi5tha.js",
     "name": "LogoMarquee",
     "src": "site/islands/LogoMarquee.tsx",
     "isDynamicEntry": true,
     "imports": [
       "_react-C55SNGXa.js",
       "_ui-DG4RE_NT.js",
-      "_hooks-B3emRPzR.js",
+      "_hooks-Bp7bogE0.js",
       "site/main.tsx"
     ]
   },
   "site/islands/ProgramExplorer.tsx": {
-    "file": "js/ProgramExplorer-CRBoBDPh.js",
+    "file": "js/ProgramExplorer-RwVxtpHX.js",
     "name": "ProgramExplorer",
     "src": "site/islands/ProgramExplorer.tsx",
     "isDynamicEntry": true,
     "imports": [
       "_react-C55SNGXa.js",
       "_ui-DG4RE_NT.js",
-      "_hooks-B3emRPzR.js",
+      "_hooks-Bp7bogE0.js",
       "site/main.tsx"
     ]
   },
   "site/islands/ProgressSteps.tsx": {
-    "file": "js/ProgressSteps-u7Mq0DNO.js",
+    "file": "js/ProgressSteps--957YhvX.js",
     "name": "ProgressSteps",
     "src": "site/islands/ProgressSteps.tsx",
     "isDynamicEntry": true,
@@ -268,19 +268,19 @@
       "_react-C55SNGXa.js",
       "_ui-DG4RE_NT.js",
       "site/main.tsx",
-      "_hooks-B3emRPzR.js"
+      "_hooks-Bp7bogE0.js"
     ]
   },
   "site/islands/ScholarshipAssistant.tsx": {
-    "file": "js/ScholarshipAssistant-DrzpGcCg.js",
+    "file": "js/ScholarshipAssistant-DamCGoQY.js",
     "name": "ScholarshipAssistant",
     "src": "site/islands/ScholarshipAssistant.tsx",
     "isDynamicEntry": true,
     "imports": [
       "_react-C55SNGXa.js",
       "_ui-DG4RE_NT.js",
-      "_hooks-B3emRPzR.js",
-      "_shared-DWXHfqra.js",
+      "_hooks-Bp7bogE0.js",
+      "_shared-BbbRzuw8.js",
       "site/main.tsx"
     ]
   },
@@ -295,43 +295,42 @@
     ]
   },
   "site/islands/SmartEnquiry.tsx": {
-    "file": "js/SmartEnquiry-CgOI8lU8.js",
+    "file": "js/SmartEnquiry-p0tdaAya.js",
     "name": "SmartEnquiry",
     "src": "site/islands/SmartEnquiry.tsx",
     "isDynamicEntry": true,
     "imports": [
       "_react-C55SNGXa.js",
       "_ui-DG4RE_NT.js",
-      "_AddressFields-BgqymG8I.js",
-      "_email-CU3rriZG.js",
+      "_email-drlZYazc.js",
       "site/forms/security.ts",
-      "_hooks-B3emRPzR.js",
-      "_shared-DWXHfqra.js",
+      "_hooks-Bp7bogE0.js",
+      "_shared-BbbRzuw8.js",
       "site/main.tsx"
     ]
   },
   "site/islands/StatCounter.tsx": {
-    "file": "js/StatCounter-BZR5Vlyr.js",
+    "file": "js/StatCounter-CMZYZkU3.js",
     "name": "StatCounter",
     "src": "site/islands/StatCounter.tsx",
     "isDynamicEntry": true,
     "imports": [
       "_react-C55SNGXa.js",
       "_ui-DG4RE_NT.js",
-      "_CountUp-BuoBNTdb.js",
-      "_hooks-B3emRPzR.js",
+      "_CountUp-Ud7QUjPC.js",
+      "_hooks-Bp7bogE0.js",
       "site/main.tsx"
     ]
   },
   "site/islands/StudentLifeSlider.tsx": {
-    "file": "js/StudentLifeSlider-CjgdRWSW.js",
+    "file": "js/StudentLifeSlider-BAo_nCxb.js",
     "name": "StudentLifeSlider",
     "src": "site/islands/StudentLifeSlider.tsx",
     "isDynamicEntry": true,
     "imports": [
       "_react-C55SNGXa.js",
       "_ui-DG4RE_NT.js",
-      "_hooks-B3emRPzR.js",
+      "_hooks-Bp7bogE0.js",
       "site/main.tsx"
     ]
   },
@@ -346,7 +345,7 @@
     ]
   },
   "site/islands/TestimonialSlider.tsx": {
-    "file": "js/TestimonialSlider-DCtSEn0_.js",
+    "file": "js/TestimonialSlider-DoJXzh4X.js",
     "name": "TestimonialSlider",
     "src": "site/islands/TestimonialSlider.tsx",
     "isDynamicEntry": true,
@@ -354,23 +353,23 @@
       "_react-C55SNGXa.js",
       "_ui-DG4RE_NT.js",
       "site/main.tsx",
-      "_hooks-B3emRPzR.js"
+      "_hooks-Bp7bogE0.js"
     ]
   },
   "site/islands/TypingText.tsx": {
-    "file": "js/TypingText-OQor9wC2.js",
+    "file": "js/TypingText-BKz-VECQ.js",
     "name": "TypingText",
     "src": "site/islands/TypingText.tsx",
     "isDynamicEntry": true,
     "imports": [
       "_react-C55SNGXa.js",
       "_ui-DG4RE_NT.js",
-      "_hooks-B3emRPzR.js",
+      "_hooks-Bp7bogE0.js",
       "site/main.tsx"
     ]
   },
   "site/islands/VideoLightbox.tsx": {
-    "file": "js/VideoLightbox-BCzuJyUz.js",
+    "file": "js/VideoLightbox-BqahNWzi.js",
     "name": "VideoLightbox",
     "src": "site/islands/VideoLightbox.tsx",
     "isDynamicEntry": true,
@@ -378,11 +377,11 @@
       "_react-C55SNGXa.js",
       "_ui-DG4RE_NT.js",
       "site/main.tsx",
-      "_Modal-DbXKuWab.js"
+      "_Modal-DUtFLcxh.js"
     ]
   },
   "site/islands/chat/ChatWindow.tsx": {
-    "file": "js/ChatWindow-BDf5MxfD.js",
+    "file": "js/ChatWindow-Ddlga1pH.js",
     "name": "ChatWindow",
     "src": "site/islands/chat/ChatWindow.tsx",
     "isDynamicEntry": true,
@@ -390,14 +389,14 @@
       "_react-C55SNGXa.js",
       "_ui-DG4RE_NT.js",
       "site/main.tsx",
-      "_ChatWidget-BIGjnEzO.js",
-      "_email-CU3rriZG.js",
+      "_ChatWidget-CxfCV6IH.js",
+      "_email-drlZYazc.js",
       "site/forms/security.ts",
-      "_hooks-B3emRPzR.js"
+      "_hooks-Bp7bogE0.js"
     ]
   },
   "site/main.tsx": {
-    "file": "js/main-D7CwFG2-.js",
+    "file": "js/main-DHF2N3Zz.js",
     "name": "main",
     "src": "site/main.tsx",
     "isEntry": true,
@@ -425,7 +424,7 @@
       "site/islands/CampusExplorer.tsx",
       "site/islands/AcademicCalendar.tsx",
       "site/islands/SmartEnquiry.tsx",
-      "_ChatWidget-BIGjnEzO.js",
+      "_ChatWidget-CxfCV6IH.js",
       "_react-C55SNGXa.js",
       "_react-C55SNGXa.js",
       "site/forms/security.ts",

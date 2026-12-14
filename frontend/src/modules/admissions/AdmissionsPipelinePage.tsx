@@ -8,6 +8,7 @@ import {
   Alert, Avatar, Button, Card, CardHeader, CardSkeleton, EmptyState, PageHeader, ProgressBar, Reveal, Skeleton, Stagger, StatCard, Tabs, toneClasses, useToast,
 } from '@/components/ui';
 import { BarChart, DoughnutChart } from '@/components/charts';
+import { ZoneViewNotice } from '@/components/zones';
 import { api, ApiError } from '@/lib/api';
 import { useApi, useInvalidate } from '@/lib/queries';
 import { useAcademicSession, useAuth } from '@/lib/auth';
@@ -41,6 +42,7 @@ export default function AdmissionsPipelinePage() {
   return (
     <>
       <PageHeaderBlock data={data} canCreate={can('admissions', 'create')} canEnquiries={can('enquiries', 'view')} />
+      <ZoneViewNotice />
       {error ? (
         <Alert variant="error" title="Unable to load the admissions dashboard" action={<Button size="sm" variant="secondary" onClick={() => refetch()}>Retry</Button>}>
           {(error as ApiError).message}

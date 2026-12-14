@@ -2,15 +2,16 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import clsx from 'clsx';
 import {
-  Archive, ArchiveRestore, ArrowLeft, CheckCheck, CheckCircle2, ChevronLeft, ChevronRight, Download, FileSpreadsheet, FileText, Inbox, Mail, MailOpen, MessageCircle, Phone,
+  Archive, ArchiveRestore, ArrowLeft, ArrowRightLeft, CheckCheck, CheckCircle2, ChevronLeft, ChevronRight, Download, FileSpreadsheet, FileText, Inbox, Mail, MailOpen, MessageCircle, Phone,
   Printer, RotateCcw, Send, Star, Trash2, UserPlus, Reply, type LucideIcon,
 } from 'lucide-react';
 import {
   Alert, Avatar, Badge, Button, Card, Dropdown, EmptyState, Field, IconButton, Input, PageHeader, SearchInput, Select, Skeleton, StatusBadge, Textarea, useConfirm, useToast,
 } from '@/components/ui';
+import { ZoneBadge, ZoneDot, ZoneViewNotice, rowZone, useZoneActions } from '@/components/zones';
 import { api, ApiError, apiUrl, downloadFile } from '@/lib/api';
 import { useApi, useCrudList, useInvalidate } from '@/lib/queries';
-import { useAuth } from '@/lib/auth';
+import { useAuth, useZone } from '@/lib/auth';
 import { useDebounce } from '@/lib/hooks';
 import { formatDateTime, formatNumber, formatPhone, labelize, telHref, timeAgo, whatsappHref } from '@/lib/format';
 import type { Row } from '@/lib/types';
@@ -125,6 +126,7 @@ export default function ContactMessagesPage() {
           )
         }
       />
+      <ZoneViewNotice />
       <Card className="overflow-hidden">
         <div className="grid grid-cols-1 min-h-[640px] lg:grid-cols-[200px_minmax(300px,380px)_1fr]">
           {/* Folders */}
@@ -215,6 +217,7 @@ export default function ContactMessagesPage() {
 
 function MessageRow({ m, active, checked, onCheck, onOpen, onChanged, canEdit }: { m: Row; active: boolean; checked: boolean; onCheck: (v: boolean) => void; onOpen: () => void; onChanged: () => void; canEdit: boolean }) {
   const toast = useToast();
+  const { zones, view } = useZone();
   const unread = m.status === 'new';
   const star = async () => {
     try {
@@ -242,6 +245,7 @@ function MessageRow({ m, active, checked, onCheck, onOpen, onChanged, canEdit }:
           {m.status === 'replied' && <span className="badge badge-green !px-1.5 !py-0 !text-[10px]">Replied</span>}
           {m.status === 'closed' && <span className="badge badge-purple !px-1.5 !py-0 !text-[10px]">Resolved</span>}
           {m.enquiry_id && <span className="badge badge-blue !px-1.5 !py-0 !text-[10px]">Enquiry #{String(m.enquiry_id)}</span>}
+          {zones.length > 1 && !view && m.zone_name && <span className="inline-flex items-center gap-1 text-[10px] text-slate-500 dark:text-slate-400"><ZoneDot color={m.zone_color as string | null} className="!h-2 !w-2" />{String(m.zone_name)}</span>}
         </div>
       </button>
       <button type="button" onClick={star} disabled={!canEdit} aria-pressed={!!Number(m.is_starred)} aria-label={Number(m.is_starred) ? 'Remove star' : 'Star message'}
@@ -263,6 +267,7 @@ function ReadingPane({ id, onBack, onChanged, onDeleted }: { id: number; onBack:
   const replyRef = useRef<HTMLTextAreaElement>(null);
   const markedRef = useRef<number | null>(null);
   const m = data?.message;
+  const zone = useZoneActions('contact_messages');
 
   useEffect(() => {
     if (!m) return;
@@ -331,6 +336,7 @@ function ReadingPane({ id, onBack, onChanged, onDeleted }: { id: number; onBack:
 
   return (
     <article className="flex h-full flex-col">
+      {zone.dialogs}
       <header className="border-b border-slate-100 p-4 dark:border-slate-800 sm:p-5">
         <div className="flex items-start gap-2">
           <IconButton className="lg:hidden" icon={ArrowLeft} label="Back to messages" onClick={onBack} />
@@ -340,6 +346,7 @@ function ReadingPane({ id, onBack, onChanged, onDeleted }: { id: number; onBack:
               <StatusBadge status={String(m.status)} label={STATUS_LABEL[String(m.status)]} colors={STATUS_COLORS} />
               {m.enquiry_type && <Badge color="slate">{TYPES[String(m.enquiry_type)] ?? labelize(String(m.enquiry_type))}</Badge>}
               {archived && <Badge color="slate">Archived</Badge>}
+              {rowZone(m) !== undefined && <ZoneBadge id={rowZone(m)} />}
             </div>
           </div>
         </div>
@@ -356,6 +363,7 @@ function ReadingPane({ id, onBack, onChanged, onDeleted }: { id: number; onBack:
                 Convert to enquiry
               </Button>
             )}
+            {zone.canMove && <Button size="xs" variant="secondary" icon={ArrowRightLeft} onClick={() => zone.move([zone.toTarget(m)])}>Move to zone</Button>}
             {data.can.delete && <IconButton size="sm" icon={Trash2} tone="danger" label="Delete message" onClick={del} />}
           </div>
         )}

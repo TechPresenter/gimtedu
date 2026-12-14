@@ -182,7 +182,8 @@ route('GET', '/search', function () {
         });
     }
 
-    if (can('academics') || can('admissions') || can('students')) {
+    // results open /academics: a zone login without that module does not get them
+    if (can('academics') || (!zone_restricted() && (can('admissions') || can('students')))) {
         $add('programs', 'Programs & Courses', 'book-open', function () use ($contains, $prefix, $limit) {
             $rows = db_all("SELECT p.id, p.name, p.short_name, p.code, p.level, p.duration_label, p.status, d.code AS dept FROM programs p LEFT JOIN departments d ON d.id = p.department_id
                             WHERE p.name LIKE ? OR p.short_name LIKE ? OR p.code LIKE ? ORDER BY (p.status = 'active') DESC, p.sort_order LIMIT $limit", [$contains, $contains, $prefix]);

@@ -83,6 +83,9 @@ export interface BoardCard {
   program: string;
   counsellor: string | null;
   counsellor_avatar: string | null;
+  /** person and zone of the application (null = nobody / Head Office list) */
+  assigned_to?: number | null;
+  zone_id?: number | null;
   score: number | null;
   percentage: number | null;
   docs_count: number;

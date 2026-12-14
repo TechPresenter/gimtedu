@@ -294,7 +294,7 @@ return function (array $opts): void {
              'potentialAction' => ['@type' => 'SearchAction', 'target' => $site . 'search?q={search_term_string}', 'query-input' => 'required name=search_term_string']]],
         '/about' => ['About GIMT Noida — Our Story, Vision & Mission', 'About Global Institute of Management & Technology (GIMT), Sector 18, Noida: our story, vision and mission, and the programs we offer.',
             'about GIMT Noida, GIMT vision and mission, Global Institute of Management and Technology', 'campus-building.jpg', 'index,follow', 0.8, 'monthly', ['@context' => 'https://schema.org', '@type' => 'AboutPage', 'name' => 'About GIMT', 'url' => $site . 'about']],
-        '/office-network' => ['GIMT Zones: All India Zone-Wise Office Network', "See GIMT Group of Institutes' proposed zone-wise office network on a map of India: six zonal offices, 31 state and UT offices, structure and roadmap.",
+        '/office-network' => ['GIMT Zones: All India Zone-Wise Office Network', "GIMT Group of Institutes' zone-wise network on a map of India: open offices in Sector 62, Noida and New Town, Kolkata, and proposed offices in 31 states and UTs.",
             'GIMT office network, GIMT zonal offices, GIMT state offices, GIMT Group of Institutes', 'assets/images/og/gimt-share.jpg', 'index,follow', 0.6, 'monthly', null],
         '/hostel' => ['GIMT Hostel (Proposed) – Register Your Interest', 'A hostel for GIMT students is proposed. See the current status, register your interest free of charge and check what to look at before you rent a room in Noida.',
             'GIMT hostel, GIMT Noida hostel, student accommodation Sector 18 Noida', 'assets/images/og/gimt-share.jpg', 'index,follow', 0.6, 'monthly', null],

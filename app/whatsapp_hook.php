@@ -9,6 +9,7 @@
  *   ticket — the request only stores ONE background job (wa_event_fanouts) that the WhatsApp worker expands in batches.
  * - Loads the WhatsApp services lazily (app/services/whatsapp.php is otherwise only loaded by /api/whatsapp/*).
  * - Never throws and never breaks the business flow: every failure is caught and written to the PHP error log.
+ * - Works for every zone (zone_unscoped()), whoever caused the event: a zone login must not limit what the engine reads.
  * - Skips spreadsheet imports (adm_is_importing()).
  * - Payloads are enriched from the ids they carry (student_id / admission_id / enquiry_id / counsellor_id → name, phone,
  *   program, guardian, counsellor …) by wa_evt_enrich() before wa_event() logs them.
@@ -59,15 +60,16 @@ if (!function_exists('gimt_wa_event')) {
             if (gimt_wa_importing() || !gimt_wa_boot()) {
                 return;
             }
-            foreach ((array) $codes as $code) {
-                $code = (string) $code;
-                if ($code === '') {
-                    continue;
+            zone_unscoped(function () use ($codes, $payload, $opts): void {
+                foreach ((array) $codes as $code) {
+                    $code = (string) $code;
+                    if ($code === '') {
+                        continue;
+                    }
+                    $p = function_exists('wa_evt_enrich') ? wa_evt_enrich($code, $payload) : $payload;
+                    wa_event($code, $p, $opts); // the core namespaces dedupe_key with the code
                 }
-                $p = function_exists('wa_evt_enrich') ? wa_evt_enrich($code, $payload) : $payload;
-                wa_event($code, $p, $opts); // the core namespaces dedupe_key with the code
-
-            }
+            });
         } catch (Throwable $e) {
             error_log('[GIMT] WhatsApp event ' . implode(',', (array) $codes) . ' failed: ' . $e->getMessage());
         }
@@ -86,7 +88,7 @@ if (!function_exists('gimt_wa_event')) {
             if (!$ids || gimt_wa_importing() || !gimt_wa_boot() || !function_exists('wa_evt_fanout')) {
                 return;
             }
-            wa_evt_fanout($codes, $common, $ids, $dedupe, $opts);
+            zone_unscoped(fn () => wa_evt_fanout($codes, $common, $ids, $dedupe, $opts));
         } catch (Throwable $e) {
             error_log('[GIMT] WhatsApp fan-out event ' . implode(',', (array) $codes) . ' failed: ' . $e->getMessage());
         }
@@ -176,7 +178,7 @@ if (!function_exists('gimt_wa_event')) {
             if (gimt_wa_importing() || !gimt_wa_boot() || !function_exists('wa_evt_crud_saved')) {
                 return;
             }
-            wa_evt_crud_saved($module, $id, $old, $row);
+            zone_unscoped(fn () => wa_evt_crud_saved($module, $id, $old, $row));
         } catch (Throwable $e) {
             error_log('[GIMT] WhatsApp CRUD event (' . $module . ' #' . $id . ') failed: ' . $e->getMessage());
         }

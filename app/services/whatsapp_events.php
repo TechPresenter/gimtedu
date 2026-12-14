@@ -524,6 +524,7 @@ function wa_evt_enrich(string $code, array $p): array
             $set('phone', $e['phone']);
             $set('email', $e['email']);
             $set('city', $e['city']);
+            $set('state', $e['state'] ?? null);
             $set('program_id', $e['program_id']);
             $set('program_name', $e['program_name'] ?: $e['program_interest']);
             $set('course_name', $e['program_name'] ?: $e['program_interest']);

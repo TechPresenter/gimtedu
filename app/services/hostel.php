@@ -571,7 +571,7 @@ function hostel_raise_invoice(int $allocationId, array $input = []): array
         return $feeId;
     });
     log_activity('create', 'hostel', $a['id'], sprintf('Raised hostel fee invoice %s of %s for %s (%s)', $invoiceNo, money($amount), hostel_student_name($a), $a['allocation_no']));
-    notify('perm:fees', 'fee', 'Hostel fee invoice raised', sprintf('%s · %s · %s', $invoiceNo, hostel_student_name($a), money($amount)), 'admin/fees/invoices?q=' . rawurlencode($invoiceNo), 'receipt');
+    notify('perm:fees', 'fee', 'Hostel fee invoice raised', sprintf('%s · %s · %s', $invoiceNo, hostel_student_name($a), money($amount)), 'admin/fees/invoices?q=' . rawurlencode($invoiceNo), 'receipt', ['student_fees', (int) $feeId]);
     return ['id' => (int) $feeId, 'invoice_no' => $invoiceNo, 'amount' => $amount, 'due_date' => $due];
 }
 

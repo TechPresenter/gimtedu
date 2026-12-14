@@ -191,7 +191,7 @@ export function SettingsTab({ query }: { query: UseQueryResult<BotSettings> }) {
             <Field
               label="Counsellors who receive hand-overs"
               error={errors.handover_users}
-              hint={values.handover_users.length ? 'Round-robin over the selected people (a lead’s own counsellor is always preferred).' : `None selected — round-robin over the admission team: ${data.pool.map((p) => p.name).join(', ') || 'nobody found'}.`}
+              hint={values.handover_users.length ? 'For leads without a zone: round-robin over the selected people (a lead’s own counsellor is always preferred). Leads of a zone always go to the counsellors of that zone.' : `None selected — round-robin over the admission team: ${data.pool.map((p) => p.name).join(', ') || 'nobody found'}.`}
             >
               <div className="max-h-48 space-y-2 overflow-y-auto rounded-lg border border-slate-200 p-3 dark:border-slate-700">
                 {userOptions.length === 0 ? (
@@ -217,7 +217,7 @@ export function SettingsTab({ query }: { query: UseQueryResult<BotSettings> }) {
         <Card>
           <CardHeader
             title="Lead qualification"
-            subtitle="Asked to new leads after the first reply — answers update the WhatsApp contact (name, program, city) and move the stage to Interested"
+            subtitle="Asked to new leads after the first reply — answers update the WhatsApp contact (name, program, city, state) and move the stage to Interested"
             icon={ListChecks}
             actions={<Toggle checked={values.qualify_enabled} onChange={(v) => set('qualify_enabled', v)} label={values.qualify_enabled ? 'On' : 'Off'} />}
           />
@@ -255,7 +255,7 @@ export function SettingsTab({ query }: { query: UseQueryResult<BotSettings> }) {
                 onRemove={() => set('qualify_questions', values.qualify_questions.filter((_, j) => j !== i))}
               />
             ))}
-            {values.qualify_questions.length < 8 && (
+            {values.qualify_questions.filter((q) => q.key !== 'state').length < 8 && (
               <Button variant="secondary" size="sm" icon={Plus} onClick={addQ}>
                 Add question
               </Button>
@@ -353,7 +353,7 @@ function QuestionRow({
   onMove: (d: -1 | 1) => void;
   onRemove: () => void;
 }) {
-  const builtIn = ['name', 'program', 'city', 'qualification', 'intake'].includes(q.key);
+  const builtIn = ['name', 'program', 'city', 'state', 'qualification', 'intake'].includes(q.key);
   const [optText, setOptText] = useState(q.options.join(', '));
   useEffect(() => setOptText(q.options.join(', ')), [q.options]);
   return (
@@ -361,7 +361,7 @@ function QuestionRow({
       <div className="flex flex-wrap items-center gap-3">
         <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-50 text-xs font-bold text-brand-700 dark:bg-brand-500/15 dark:text-brand-200">{index + 1}</span>
         <Input aria-label="Label" value={q.label} maxLength={60} onChange={(e) => onChange({ label: e.target.value })} className="w-48" inputSize="sm" />
-        <Badge color={builtIn ? 'navy' : 'slate'}>{builtIn ? (q.key === 'name' || q.key === 'city' || q.key === 'program' ? 'Updates the contact' : 'Saved on the session') : `Custom · ${q.key}`}</Badge>
+        <Badge color={builtIn ? 'navy' : 'slate'}>{builtIn ? (q.key === 'state' ? 'Sets the zone' : q.key === 'name' || q.key === 'city' || q.key === 'program' ? 'Updates the contact' : 'Saved on the session') : `Custom · ${q.key}`}</Badge>
         {!builtIn && (
           <Select aria-label="Answer type" inputSize="sm" value={q.type} onChange={(e) => onChange({ type: e.target.value as BotQuestion['type'] })} options={{ text: 'Free text', choice: 'Choice (buttons / list)' }} className="w-48" />
         )}
@@ -393,6 +393,7 @@ function QuestionRow({
           />
         </Field>
       )}
+      {q.key === 'state' && <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Asked only when the state is not known. The answer gives the lead to the next counsellor of that zone. An answer that is no Indian state goes to the Head Office list.</p>}
       {q.type === 'program' && <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Sent as a list of the main programs (from Course information); typed program names are recognised too.</p>}
       {error && <p className="mt-2 text-xs text-red-600 dark:text-red-400">{error}</p>}
     </div>
