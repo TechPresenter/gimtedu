@@ -1,9 +1,10 @@
 <?php
 /**
- * Academic Programs (/programs) — hero, "Find Your Program" (ProgramExplorer island: category tiles + search over
- * every active program, ?category= deep links; Grid / List / Compact / Detailed view modes for the cards — view_mode_toggle(
- * 'programs'), remembered per visitor, SSR default view_mode_programs → view_mode_default), sticky counselling sidebar (EnquiryForm → /api/public/enquiry,
- * WhatsApp, brochure), programs at a glance (Tabs), Why Study at GIMT, recruiters (LogoMarquee), FAQs, CTA.
+ * Academic programs (/programs) — hero, "Find your program" (ProgramExplorer island: category chips + search + count over
+ * the degree and diploma programs, ?category= deep links; Grid / List / Compact / Detailed view modes — view_mode_toggle(
+ * 'programs'), remembered per visitor, SSR default view_mode_programs → view_mode_default, compact rows on phones),
+ * counselling sidebar (EnquiryForm → /api/public/enquiry, WhatsApp, brochure), comparison table, certificate course
+ * groups, why GIMT + placement assistance (recruiter logos when there are any), FAQs, CTA.
  *
  * /programs?brochure=1[&program=slug] renders the printable brochure (all programs, or one with its curriculum).
  */
@@ -66,21 +67,6 @@ if (!$faqs) {
     ];
 }
 
-// Programs at a glance tables (Tabs island)
-$table = function (array $rows): string {
-    if (!$rows) {
-        return '<div class="empty-state rounded-2xl border border-dashed border-slate-200 bg-white"><p class="font-semibold text-brand-900">No programs in this category yet.</p></div>';
-    }
-    $h = '<div class="relative overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm"><table class="data-table min-w-[560px] md:min-w-[720px]"><thead><tr><th scope="col">Program</th><th scope="col">Duration</th><th scope="col" class="hidden md:table-cell">Eligibility</th><th scope="col" class="text-right">Intake</th><th scope="col" class="text-right">Fee</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>';
-    foreach ($rows as $p) {
-        $h .= '<tr class="transition hover:bg-brand-50/40"><td><a href="' . e(site_url('programs/' . $p['slug'])) . '" class="font-semibold text-brand-900 hover:text-accent-800">' . e($p['name']) . '</a><span class="block text-xs text-slate-500">' . e($p['department_name'] ?? '') . '</span></td>'
-            . '<td class="whitespace-nowrap">' . e($p['duration_label'] ?: $p['duration_years'] . ' Years') . '</td><td class="hidden max-w-xs text-slate-600 md:table-cell"><span class="line-clamp-2" title="' . e((string) $p['eligibility']) . '">' . e((string) $p['eligibility']) . '</span></td>'
-            . '<td class="text-right">' . ($p['intake_capacity'] ? (int) $p['intake_capacity'] : '—') . '</td><td class="whitespace-nowrap text-right font-semibold text-brand-900">' . e(sa_program_fee($p) ?: '—') . '</td>'
-            . '<td class="whitespace-nowrap text-right"><a href="' . e(site_url('apply?program=' . rawurlencode($p['slug']))) . '" class="link-arrow text-sm">Apply' . icon('arrow-right', 'h-4 w-4') . '</a></td></tr>';
-    }
-    return $h . '</tbody></table></div>';
-};
-
 $heroImg = 'assets/images/site/students-laptop.jpg';
 site_header([
     'title' => 'Academic Programs — UG, PG, Diploma & Certificate Courses',
@@ -97,131 +83,119 @@ site_header([
     ])),
 ]);
 
-page_hero('Academic Programs', 'Future-Ready Programs for a Brighter Tomorrow', ['Programs'], $heroImg,
-    'Explore our undergraduate, postgraduate, diploma and certificate programs in Noida, designed to build industry-ready skills. ' . sa_admission_window() . '.',
-    [
-        ['icon' => 'presentation', 'label' => 'Industry Relevant Curriculum'],
-        ['icon' => 'user-round', 'label' => 'Experienced Faculty'],
-        ['icon' => 'award', 'label' => 'Scholarships up to 50%'],
-        ['icon' => 'handshake', 'label' => 'Placement Assistance'],
-    ],
-    ['script' => 'Learn Grow Innovate Succeed', 'image_alt' => 'GIMT students collaborating on a laptop on campus']);
+page_hero('Academic programs', 'Undergraduate, postgraduate, diploma and certificate programs in Noida', ['Programs'], $heroImg,
+    'Compare duration, eligibility and fees, then apply online. ' . str_replace(' —', "\u{00A0}—", sa_admission_window()) . '.',
+    array_values(array_filter([
+        $byLevel['UG'] ? ['icon' => 'graduation-cap', 'label' => count($byLevel['UG']) . ' undergraduate'] : null,
+        $byLevel['PG'] ? ['icon' => 'school', 'label' => count($byLevel['PG']) . ' postgraduate'] : null,
+        $byLevel['Diploma'] ? ['icon' => 'file-text', 'label' => count($byLevel['Diploma']) . ' diploma'] : null,
+        $certs ? ['icon' => 'badge-check', 'label' => count($certs) . ' certificate courses'] : null,
+    ])),
+    ['image_alt' => 'Students working together on a laptop', 'actions' => button_link('Find your program', '#find', 'explore', ['icon' => 'arrow-down']) . button_link('Compare fees', '#compare', 'outline')]);
+
+$phone = (string) setting('phone', '+91 9955446477');
+$viewToggle = view_mode_toggle('programs', ['grid', 'list', 'compact', 'detailed'], view_mode_default('programs')) . (function_exists('site_view_sync_script') ? site_view_sync_script('programs') : '');
 ?>
 
-<!-- Find your program: explorer + sticky counselling sidebar -->
-<?= section_open(['id' => 'find', 'bg' => 'brand-soft', 'class' => 'scroll-mt-20 !pt-12 sm:!pt-14']) ?>
-  <?= section_heading('Find Your Program', 'Choose from our diverse range of programs across multiple disciplines.', '', 'left', '<a href="#compare" class="link-arrow">Compare All Programs' . icon('arrow-right', 'h-4 w-4') . '</a>') ?>
-  <?php if ($landings = sa_landing_pages()): ?>
-    <nav class="-mt-4 mb-8" aria-label="Programs by level and department">
-      <p class="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">Browse by level &amp; department</p>
-      <ul class="flex flex-wrap gap-2">
-        <?php foreach ($landings as $lp): ?><li><a href="<?= e(site_url('programs/' . $lp['slug'])) ?>" class="chip"><?= icon($lp['type'] === 'level' ? 'graduation-cap' : 'school', 'h-4 w-4') ?><?= e($lp['title']) ?> <span class="chip-count"><?= count($lp['programs']) ?></span></a></li><?php endforeach; ?>
-        <?php if ($certs): ?><li><a href="<?= e(site_url('certifications')) ?>" class="chip"><?= icon('badge-check', 'h-4 w-4') ?>Certificate Courses <span class="chip-count"><?= count($certs) ?></span></a></li><?php endif; ?>
-      </ul>
-    </nav>
-  <?php endif; ?>
-  <?php if ($programs): ?>
-    <div class="program-views flex flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_auto_auto_1fr] lg:gap-x-8 xl:grid-cols-[minmax(0,1fr)_340px]
-                [&>[data-island]]:contents [&_.program-explorer]:contents
-                [&_.program-explorer>div:first-child]:order-1 lg:[&_.program-explorer>div:first-child]:col-span-2 lg:[&_.program-explorer>div:first-child]:row-start-1
-                [&_.program-explorer>div.grid]:order-3 lg:[&_.program-explorer>div.grid]:col-start-1 lg:[&_.program-explorer>div.grid]:row-start-3
-                [&_.program-explorer>.empty-state]:order-4 lg:[&_.program-explorer>.empty-state]:col-start-1 lg:[&_.program-explorer>.empty-state]:row-start-4 lg:[&_.program-explorer>.empty-state]:self-start
-                lg:[&_[role=toolbar]]:grid-cols-4 xl:[&_[role=toolbar]]:grid-cols-8 xl:[&_.filter-tile]:flex-col xl:[&_.filter-tile]:gap-2 xl:[&_.filter-tile]:px-2"<?= sa_view_scope_attrs('programs') ?>>
-      <?= sa_view_scope_script('programs') ?>
-      <?= sa_program_explorer($programs, ['initial' => $category, 'categories' => array_map(fn ($c) => $c['key'] === 'certificate' && $certs ? $c + ['href' => site_url('certifications') . '#courses'] : $c, sa_program_categories())]) ?>
-      <div class="order-2 mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between lg:col-start-1 lg:row-start-2">
-        <div>
-          <h2 class="font-display text-2xl font-extrabold tracking-tight text-brand-900 sm:text-3xl">Featured Programs</h2>
-          <p class="mt-1 text-slate-600">Our most popular programs designed for industry success — filter by category or search to find yours.</p>
+<!-- Find your program: explorer + counselling sidebar -->
+<?= section_open(['id' => 'find', 'class' => 'scroll-mt-20']) ?>
+  <?= section_heading('Find your program', 'Filter by level or subject, or search by name.') ?>
+  <div class="grid gap-x-10 gap-y-12 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_340px]">
+    <div class="min-w-0">
+      <?php if ($programs): ?>
+        <div class="program-views pg-cards"<?= sa_view_scope_attrs('programs') ?>>
+          <?= sa_view_scope_script('programs') ?>
+          <?= sa_program_explorer($programs, ['initial' => $category, 'categories' => array_map(fn ($c) => $c['key'] === 'certificate' && $certs ? ['label' => 'All certificate courses', 'href' => site_url('certifications') . '#courses'] + $c : $c, sa_program_categories())], $viewToggle) ?>
         </div>
-        <div class="hidden shrink-0 [.js_&]:block"><?= view_mode_toggle('programs', ['grid', 'list', 'compact', 'detailed'], view_mode_default('programs')) ?><?= function_exists('site_view_sync_script') ? site_view_sync_script('programs') : '' ?></div>
-      </div>
-      <aside class="order-5 mt-12 lg:col-start-2 lg:row-span-3 lg:row-start-2 lg:mt-0" aria-label="Admission counselling">
-        <div class="space-y-4 lg:sticky lg:top-28">
-          <?= sa_counselling_form(['source' => 'programs-page']) ?>
-          <?= sa_sidebar_cards() ?>
+      <?php else: ?>
+        <div class="empty-state rounded-2xl border border-dashed border-slate-200 bg-white">
+          <span class="empty-state-icon"><?= icon('graduation-cap', 'h-6 w-6') ?></span>
+          <p class="mt-3 font-semibold text-brand-900">Program details for the new session are being updated.</p>
+          <p class="mt-1 text-[15px] text-slate-600">Request a call back and we will share the complete program list with you.</p>
         </div>
-      </aside>
+      <?php endif; ?>
+      <?php if ($landings = sa_landing_pages()): ?>
+        <nav class="pg-browse" aria-label="Programs by level and department">
+          <p>Browse by level or department</p>
+          <ul><?php foreach ($landings as $lp): ?><li><a href="<?= e(site_url('programs/' . $lp['slug'])) ?>"><?= e(str_replace(' Programs', ' programs', $lp['title'])) ?></a></li><?php endforeach; ?></ul>
+        </nav>
+      <?php endif; ?>
     </div>
-  <?php else: ?>
-    <div class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
-      <div class="empty-state rounded-2xl border border-dashed border-slate-200 bg-white">
-        <span class="empty-state-icon"><?= icon('graduation-cap', 'h-6 w-6') ?></span>
-        <p class="mt-3 font-semibold text-brand-900">Program details for the new session are being updated.</p>
-        <p class="mt-1 text-sm text-slate-500">Request a counselling call and we will share the complete program list with you.</p>
-        <a href="<?= e(site_url('contact')) ?>" class="btn btn-secondary btn-sm mt-4">Contact Admissions</a>
-      </div>
-      <aside class="space-y-4" aria-label="Admission counselling"><?= sa_counselling_form(['source' => 'programs-page']) ?><?= sa_sidebar_cards() ?></aside>
-    </div>
-  <?php endif; ?>
+    <aside aria-label="Admission counselling">
+      <div class="space-y-6 lg:sticky lg:top-24"><?= sa_counselling_form(['source' => 'programs-page']) ?><?= sa_sidebar_cards() ?></div>
+    </aside>
+  </div>
 <?= section_close() ?>
+
+<!-- Compare -->
+<?php if ($degreeCount): ?>
+<?= section_open(['id' => 'compare', 'bg' => 'light', 'class' => 'scroll-mt-20']) ?>
+  <?= section_heading('Compare programs', 'Duration, eligibility, seats and tuition fee' . ($session ? ' for ' . $session['name'] : '') . '.') ?>
+  <?= sa_compare_table(['Undergraduate' => $byLevel['UG'], 'Postgraduate' => $byLevel['PG'], 'Diploma' => $byLevel['Diploma']], 'Degree and diploma programs compared') ?>
+  <p class="mt-4 max-w-4xl text-[14.5px] leading-relaxed text-slate-600">Examination fees are charged separately. Application (registration) fee <?= e(sa_application_fee()) ?>. <a href="<?= e(site_url('admissions') . '#fees') ?>" class="font-semibold text-brand-900 underline decoration-brand-200 underline-offset-4 hover:text-accent-700">Fees and scholarships</a></p>
+<?= section_close() ?>
+<?php endif; ?>
 
 <?php if ($certs): ?>
-<!-- Certificate courses: one card per group → /certifications -->
+<!-- Certificate courses: one row per group → /certifications -->
 <?= section_open(['id' => 'certificates', 'class' => 'scroll-mt-20']) ?>
-  <?= section_heading('Short Certificate Courses', count($certs) . ' practical courses of a few months each, with a GIMT certificate — for students, graduates and working professionals.', 'Upskill', 'left', '<a href="' . e(site_url('certifications')) . '" class="link-arrow">All certificate courses' . icon('arrow-right', 'h-4 w-4') . '</a>') ?>
-  <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-stagger="60"><?= cert_group_cards($certs) ?></div>
+  <div class="grid gap-8 lg:grid-cols-12 lg:gap-12">
+    <div class="lg:col-span-5">
+      <h2 class="section-title">Short certificate courses</h2>
+      <p class="section-lead"><?= count($certs) ?> practical courses of a few months each, with a GIMT certificate, for students, graduates and working professionals.</p>
+      <div class="mt-6"><?= button_link('See all ' . count($certs) . ' courses', '/certifications', 'outline', ['icon' => 'arrow-right']) ?></div>
+    </div>
+    <div class="lg:col-span-7"><?= cert_group_list($certs) ?></div>
+  </div>
 <?= section_close() ?>
 <?php endif; ?>
 
-<!-- Programs at a glance -->
-<?php if ($programs): ?>
-<?= section_open(['id' => 'compare', 'class' => 'scroll-mt-20']) ?>
-  <?= section_heading('Programs at a Glance', 'Compare duration, eligibility, intake and fees' . ($session ? ' for the ' . $session['name'] . ' session' : '') . ' — then dive into the program that fits you.', 'Compare') ?>
-  <?= content_tabs(
-      array_values(array_filter([
-          $byLevel['UG'] ? ['key' => 'ug', 'label' => 'Undergraduate (' . count($byLevel['UG']) . ')', 'icon' => 'graduation-cap'] : null,
-          $byLevel['PG'] ? ['key' => 'pg', 'label' => 'Postgraduate (' . count($byLevel['PG']) . ')', 'icon' => 'school'] : null,
-          $byLevel['Diploma'] ? ['key' => 'diploma', 'label' => 'Diploma (' . count($byLevel['Diploma']) . ')', 'icon' => 'file-text'] : null,
-          $certs ? ['key' => 'certificate', 'label' => 'Certificate Courses (' . count($certs) . ')', 'icon' => 'award'] : null,
-      ])),
-      array_values(array_filter([$byLevel['UG'] ? $table($byLevel['UG']) : null, $byLevel['PG'] ? $table($byLevel['PG']) : null, $byLevel['Diploma'] ? $table($byLevel['Diploma']) : null,
-          $certs ? $table($certs) . '<p class="mt-3 text-sm"><a href="' . e(site_url('certifications')) . '" class="link-arrow">Browse certificate courses by group' . icon('arrow-right', 'h-4 w-4') . '</a></p>' : null])),
-      ['variant' => 'pills']
-  ) ?>
-  <p class="mt-4 flex items-start gap-2 text-sm text-slate-500"><?= icon('info', 'mt-0.5 h-4 w-4 shrink-0 text-brand-500') ?>Tuition fees<?= $session ? ' for ' . e($session['name']) : '' ?> are per year (certificate programs per course); examination fees are charged separately. Application (registration) fee <?= e(sa_application_fee()) ?>. <?= e(sa_scholarship_statement()) ?>.</p>
-<?= section_close() ?>
-<?php endif; ?>
-
-<!-- Why study at GIMT -->
-<?= section_open(['id' => 'why', 'bg' => 'light', 'pattern' => 'dots']) ?>
-  <?= section_heading('Why Study at GIMT?', 'Discover the advantages that make our programs unique and career-focused.') ?>
-  <div class="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8" data-stagger="60">
-    <?php foreach ([
-        ['graduation-cap', 'Industry-Aligned Curriculum', 'blue'], ['users', 'Expert Faculty & Mentorship', 'green'], ['presentation', 'Practical Learning', 'cyan'],
-        ['briefcase-business', 'Internship Opportunities', 'violet'], ['handshake', 'Placement Assistance', 'blue'], ['award', 'Merit Scholarships', 'violet'],
-        ['map-pin', 'Sector 18, Noida', 'cyan'], ['lightbulb', 'Holistic Development', 'green'],
-    ] as [$ic, $label, $tint]): ?><?= sa_icon_tile($ic, $label, $tint) ?><?php endforeach; ?>
+<!-- Why GIMT + placement assistance (recruiter logos only when there are recruiters) -->
+<?= section_open(['id' => 'why', 'bg' => 'light']) ?>
+  <div class="grid gap-10 lg:grid-cols-12 lg:gap-12">
+    <div class="lg:col-span-5">
+      <h2 class="section-title">Why study at GIMT?</h2>
+      <ul class="pg-reasons mt-6">
+        <?php foreach ([
+            ['graduation-cap', 'Industry-aligned curriculum'], ['users', 'Expert faculty and mentorship'], ['presentation', 'Practical learning'], ['briefcase-business', 'Internship opportunities'],
+            ['lightbulb', 'Holistic development'], ['map-pin', 'Classes in Sector 18, Noida'],
+        ] as [$ic, $label]): ?><li><?= icon($ic, 'h-5 w-5') ?><?= e($label) ?></li><?php endforeach; ?>
+      </ul>
+    </div>
+    <div class="grid gap-6 sm:grid-cols-2 lg:col-span-7">
+      <div class="pg-panel" id="careers">
+        <h3>Placement assistance</h3>
+        <p>Career guidance, CV and interview preparation, and help applying to recruiters. It is support, not a job guarantee.</p>
+        <?php if (is_file(__DIR__ . '/placement.php')): ?><a href="<?= e(site_url('placement')) ?>" class="link-arrow">How placement assistance works<?= icon('arrow-right', 'h-4 w-4') ?></a><?php endif; ?>
+      </div>
+      <div class="pg-panel">
+        <h3>Scholarships</h3>
+        <p><?= e(sa_scholarship_statement()) ?>.</p>
+        <a href="<?= e(site_url('admissions') . '#scholarships') ?>" class="link-arrow">Scholarship details<?= icon('arrow-right', 'h-4 w-4') ?></a>
+      </div>
+    </div>
   </div>
-<?= section_close() ?>
-
-<!-- Career opportunities: recruiters -->
-<?= section_open(['id' => 'careers']) ?>
-  <?= section_heading('Placement Assistance', 'Career guidance, CV and interview preparation, and help applying to recruiters — support, not a job guarantee.', '', 'left', is_file(__DIR__ . '/placement.php') ? '<a href="' . e(site_url('placement')) . '" class="link-arrow">View Placement Details' . icon('arrow-right', 'h-4 w-4') . '</a>' : '') ?>
-  <div class="rounded-3xl border border-slate-100 bg-slate-50/80 px-2 py-5 sm:px-4"<?= reveal_attr() ?>>
-    <?= logo_marquee($recruiters, ['rows' => 1, 'ariaLabel' => 'Recruiter companies']) ?>
-  </div>
+  <?php if ($recruiters): ?><div class="mt-12"><?= logo_marquee($recruiters, ['rows' => 1, 'ariaLabel' => 'Recruiter companies']) ?></div><?php endif; ?>
 <?= section_close() ?>
 
 <!-- FAQs -->
-<?= section_open(['id' => 'faq', 'bg' => 'brand-soft']) ?>
-  <div class="grid gap-10 lg:grid-cols-12">
-    <div class="lg:col-span-4"<?= reveal_attr('slide-left') ?>>
-      <p class="eyebrow mb-2">Admissions Help</p>
-      <h2 class="section-title">Questions About Our Programs?</h2>
-      <p class="section-lead">Answers to what students and parents ask us most. Still unsure? Our counsellors are a call away.</p>
+<?= section_open(['id' => 'faq']) ?>
+  <div class="grid gap-8 lg:grid-cols-12 lg:gap-12">
+    <div class="lg:col-span-4">
+      <h2 class="section-title">Questions about our programs</h2>
+      <p class="section-lead">Not answered here? Our counsellors are a call away.</p>
       <div class="mt-6 flex flex-wrap gap-3">
-        <?= button_link('Talk to a Counsellor', '#find', 'accent', ['icon' => 'arrow-right']) ?>
-        <a href="tel:<?= e(preg_replace('/\s+/', '', (string) setting('phone', '+91 9955446477'))) ?>" class="btn btn-outline"><?= icon('phone', 'h-4 w-4') ?><?= e(setting('phone', '+91 9955446477')) ?></a>
+        <a href="tel:<?= e(preg_replace('/\s+/', '', $phone)) ?>" class="btn btn-outline"><?= icon('phone', 'h-4 w-4') ?><?= e($phone) ?></a>
       </div>
+      <p class="mt-4"><a href="#enquire" class="link-arrow">Or request a call back</a></p>
     </div>
-    <div class="lg:col-span-8"><?= faq_accordion($faqs, ['mode' => 'single', 'defaultOpen' => 0]) ?></div>
+    <div class="lg:col-span-8"><?= faq_accordion(sa_plain_faqs($faqs), ['mode' => 'single', 'defaultOpen' => -1]) ?></div>
   </div>
 <?= section_close() ?>
 
 <?php site_footer([
-    'cta_title' => 'Start Your Academic Journey at GIMT',
-    'cta_text' => 'Join a community of learners, innovators and future leaders.',
-    'cta_primary' => ['label' => 'Apply for Admission', 'url' => '/apply'],
-    'cta_secondary' => ['label' => 'Explore All Programs', 'url' => '/programs#find', 'icon' => 'graduation-cap'],
+    'cta_title' => 'Start your academic journey at GIMT',
+    'cta_text' => sa_admission_window() . '. Application fee ' . sa_application_fee() . '.',
+    'cta_primary' => ['label' => 'Apply Now', 'url' => '/apply'],
+    'cta_secondary' => ['label' => 'Download brochure', 'url' => '/' . sa_brochure_path(), 'icon' => 'download'],
 ]);

@@ -63,7 +63,10 @@ export interface EnquiryFormProps extends IslandBaseProps {
   consentError?: string;
   /** light (white card) · dark (navy mesh) · glass · lead (campaign lead card) · plain (no card chrome). */
   theme?: 'light' | 'dark' | 'glass' | 'lead' | 'plain';
+  /** Tighter fields. Labels become placeholders (screen readers still get them) unless showLabels is set. */
   compact?: boolean;
+  /** Keep the visible label and the required mark above every field, also in compact forms. */
+  showLabels?: boolean;
   /** Part of the title rendered in orange-red (lead card). */
   titleHighlight?: string;
   /** heading level of the form title (h2 when the form is the first section heading after the page H1) */
@@ -186,6 +189,7 @@ export default function EnquiryForm({
   consentError,
   theme = 'light',
   compact = false,
+  showLabels = false,
   titleHighlight,
   titleTag = 'h3',
   tags = [],
@@ -219,7 +223,8 @@ export default function EnquiryForm({
   const [status, setStatus] = useState<'idle' | 'sending' | 'success' | 'error'>(() => (initial ? (initial.ok ? 'success' : 'error') : 'idle'));
   const [message, setMessage] = useState(initial?.message ?? '');
   const [suggest, setSuggest] = useState<Record<string, string | null>>({});
-  const dark = theme === 'dark' || theme === 'lead';
+  const dark = theme === 'dark'; // "lead" is a white card: dark text, like "light"
+  const hideLabels = compact && !showLabels; // the server fallback enquiry_form() follows the same rule
   const formName = formKey || 'enquiry';
   // same wording as the server (pf_submit_contact) / the no-JS fallback
   const consentMsg = consentError || (formKey === 'contact' ? 'Please accept the terms and privacy policy to send your message.' : 'Please tick the box to agree to be contacted.');
@@ -404,7 +409,7 @@ export default function EnquiryForm({
             const id = `${uid}-${f.name}`;
             const err = errors[f.name];
             const describedBy = [err && `${id}-err`, f.help && `${id}-help`, f.type === 'email' && suggest[f.name] && `${id}-sug`].filter(Boolean).join(' ') || undefined;
-            const placeholder = f.placeholder ?? (compact ? `${f.label}${f.required ? ' *' : ''}` : undefined);
+            const placeholder = f.placeholder ?? (hideLabels ? `${f.label}${f.required ? ' *' : ''}` : undefined);
             const common = {
               id,
               name: f.name,
@@ -431,7 +436,7 @@ export default function EnquiryForm({
                   </div>
                 ) : (
                   <>
-                    <label htmlFor={id} className={clsx('form-label', compact && 'sr-only')}>
+                    <label htmlFor={id} className={clsx('form-label', hideLabels && 'sr-only')}>
                       {f.label}
                       {f.required && <span className="form-required"> *</span>}
                     </label>
@@ -469,7 +474,7 @@ export default function EnquiryForm({
                         disabled={sending}
                         invalid={!!err}
                         describedBy={describedBy}
-                        placeholder={compact ? placeholder : f.placeholder}
+                        placeholder={hideLabels ? placeholder : f.placeholder}
                         autoComplete={f.autocomplete && f.autocomplete !== 'tel-national' ? f.autocomplete : 'tel'}
                         inputClassName={clsx(compact && 'py-2.5', theme === 'lead' && 'text-[15px]')}
                         onChange={() => err && window.setTimeout(() => validateField(f), 0)}
@@ -517,7 +522,7 @@ export default function EnquiryForm({
                         invalid={!!err}
                         disabled={sending}
                         describedBy={describedBy}
-                        placeholder={compact ? placeholder : f.placeholder}
+                        placeholder={hideLabels ? placeholder : f.placeholder}
                         onChange={(v) => {
                           setAddr((p) => ({ ...p, [f.name]: v }));
                           if (err) window.setTimeout(() => validateField(f), 0);

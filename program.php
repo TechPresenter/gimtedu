@@ -1,10 +1,11 @@
 <?php
 /**
- * Program detail (/programs/{slug}) — hero, key facts, overview + eligibility + specializations, highlights,
- * semester-wise curriculum (Tabs island over the subjects table), fee structure (fee_structures of the current session
- * or the program fee), career opportunities + recruiters, department faculty (public fields), FAQs, sticky apply /
- * counselling sidebar (EnquiryForm with the program preselected), related programs carousel, JSON-LD Course +
- * BreadcrumbList. Unknown slugs get a helpful 404 page.
+ * Program detail (/programs/{slug}) — hero (course poster shown whole), key facts, overview (eligibility,
+ * specialisations, department), highlights, semester-wise curriculum (Tabs island over the subjects table) or course
+ * modules, fees (fee_structures of the current session or the program fee), careers, long-form details, department
+ * faculty (public fields), questions (the data-driven answers + FAQs, also as FAQPage JSON-LD), sticky apply card,
+ * call-back form (EnquiryForm with the program preselected), related programs, JSON-LD Course + BreadcrumbList.
+ * Unknown slugs get a helpful 404 page.
  */
 require __DIR__ . '/includes/config.php';
 require_once __DIR__ . '/includes/partials/certifications.php';
@@ -28,7 +29,7 @@ if (!$program && ($lp = sa_landing_pages()[$slug] ?? null)) {
     $f = sa_institute_facts();
     $isLevel = $lp['type'] === 'level';
     $label = $lp['label'];
-    $h1 = $isLevel ? $label . ' Programs in ' . $f['city'] . ($sName ? ' (' . $sName . ')' : '') : $label . ' Programs at ' . $f['short'] . ' ' . $f['city'];
+    $h1 = $isLevel ? $label . ' programs in ' . $f['city'] . ($sName ? ' (' . $sName . ')' : '') : $label . ' programs at ' . $f['short'] . ' ' . $f['city'];
     $shorts = array_map(fn ($p) => ($p['short_name'] ?? '') ?: $p['name'], $list);
     $byYears = $list;
     usort($byYears, fn ($a, $b) => (float) $a['duration_years'] <=> (float) $b['duration_years']);
@@ -88,7 +89,7 @@ if (!$program && ($lp = sa_landing_pages()[$slug] ?? null)) {
     $qa = array_slice($qa, 0, 8);
 
     $path = 'programs/' . $lp['slug'];
-    $image = $isLevel ? 'assets/images/site/students-laptop.jpg' : sa_department_image($lp['department']);
+    $image = $isLevel ? 'assets/images/site/students-laptop.jpg' : (trim((string) ($lp['department']['image'] ?? '')) ?: 'assets/images/site/students-lawn.jpg'); // not a course poster: it would be cropped
     $others = array_filter(sa_landing_pages(), fn ($o) => $o['slug'] !== $lp['slug']);
     site_header([
         'title' => site_fit_title($isLevel
@@ -107,66 +108,50 @@ if (!$program && ($lp = sa_landing_pages()[$slug] ?? null)) {
             seo_ld_faq($qa),
         ])),
     ]);
-    page_hero($h1, $isLevel ? implode(' · ', array_slice($shorts, 0, 4)) . (count($shorts) > 4 ? ' and more' : '') : ($lp['department']['name'] ?? $label), ['Programs' => '/programs', $lp['title']], $image, $intro, [
+    page_hero($h1, $isLevel ? implode(' · ', array_slice($shorts, 0, 4)) . (count($shorts) > 4 ? ' and more' : '') : ($lp['department']['name'] ?? $label), ['Programs' => '/programs', str_replace(' Programs', ' programs', $lp['title'])], $image, $intro, array_filter([
         ['icon' => 'graduation-cap', 'label' => count($list) . ' program' . (count($list) === 1 ? '' : 's')],
         $durText !== '' ? ['icon' => 'clock', 'label' => ucfirst($durText)] : null,
-        $seats ? ['icon' => 'users', 'label' => $seats . ' seats' . ($sName ? ' · ' . $sName : '')] : null,
-        ['icon' => 'file-check', 'label' => sa_admission_window()],
-    ], ['image_alt' => $h1, 'size' => 'md',
-        'actions' => button_link('Apply Now', 'apply', 'accent', ['shine' => true]) . button_link('Compare Programs', '#compare', 'outline-light', ['icon' => ''])]);
+        $seats ? ['icon' => 'users', 'label' => $seats . ' seats' . ($sName ? ' for ' . $sName : '')] : null,
+    ]), ['image_alt' => $isLevel ? 'Students working together on a laptop' : 'Students studying together outdoors',
+        'actions' => button_link('Apply Now', 'apply', 'apply') . button_link('Compare programs', '#compare', 'outline')]);
+    $cols = count($list) % 3 === 0 || count($list) > 4 ? 'sm:grid-cols-2 lg:grid-cols-3' : 'sm:grid-cols-2';
     ?>
-    <?= section_open(['id' => 'programs-list', 'class' => 'scroll-mt-24']) ?>
-      <?= section_heading($lp['title'], ($isLevel ? 'Every ' . strtolower($label) . ' program' : 'Every program of ' . ($lp['department']['name'] ?? $label)) . ($sName ? ' open for ' . $sName : '') . '.', 'Explore', 'left', '<a href="' . e(site_url('programs')) . '" class="link-arrow">All programs' . icon('arrow-right', 'h-4 w-4') . '</a>') ?>
-      <?php if (!$isLevel && trim((string) ($lp['department']['description'] ?? '')) !== ''): ?><p class="-mt-4 mb-8 max-w-3xl text-[15px] leading-relaxed text-slate-600"><?= e((string) $lp['department']['description']) ?></p><?php endif; ?>
-      <div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3" data-stagger="80">
+    <?= section_open(['id' => 'programs-list', 'class' => 'scroll-mt-20']) ?>
+      <?= section_heading($isLevel ? 'All ' . strtolower($label) . ' programs' : 'Choose your program', $isLevel ? '' : trim((string) ($lp['department']['description'] ?? '')), '', 'left', '<a href="' . e(site_url('programs')) . '" class="link-arrow">All programs' . icon('arrow-right', 'h-4 w-4') . '</a>') ?>
+      <div class="pg-cards grid gap-6 <?= $cols ?>">
         <?php foreach ($list as $p): ?><?= $p['level'] === 'Certificate' && function_exists('cert_card') ? cert_card($p) : sa_program_card($p) ?><?php endforeach; ?>
       </div>
     <?= section_close() ?>
 
-    <?= section_open(['id' => 'compare', 'bg' => 'light', 'class' => 'scroll-mt-24']) ?>
-      <?= section_heading('Compare ' . $lp['title'], 'Duration, eligibility, annual tuition and seats' . ($sName ? ' for ' . $sName : '') . '.', 'At a glance') ?>
-      <div class="relative overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <table class="data-table min-w-[720px]">
-          <caption class="sr-only"><?= e($lp['title']) ?> compared</caption>
-          <thead><tr><th scope="col">Program</th><th scope="col">Duration</th><th scope="col">Eligibility</th><th scope="col" class="text-right">Fee</th><th scope="col" class="text-right">Seats</th></tr></thead>
-          <tbody>
-            <?php foreach ($list as $p): ?>
-              <tr class="align-top">
-                <th scope="row" class="font-semibold"><a href="<?= e(site_url('programs/' . $p['slug'])) ?>" class="text-brand-900 underline decoration-brand-200 underline-offset-4 hover:text-accent-800"><?= e(sa_program_label($p)) ?></a></th>
-                <td class="whitespace-nowrap"><?= e((string) ($p['duration_label'] ?: sa_duration_text($p))) ?><?= (int) $p['total_semesters'] > 1 ? '<span class="block text-xs text-slate-500">' . (int) $p['total_semesters'] . ' semesters</span>' : '' ?></td>
-                <td class="text-[13px] leading-relaxed text-slate-600"><?= e((string) $p['eligibility']) ?></td>
-                <td class="whitespace-nowrap text-right font-semibold text-brand-900"><?= e(sa_program_fee($p) ?: 'On request') ?></td>
-                <td class="text-right"><?= (int) $p['intake_capacity'] ?: '—' ?></td>
-              </tr>
-            <?php endforeach; ?>
-          </tbody>
-        </table>
-      </div>
-      <p class="mt-4 flex items-start gap-2 text-sm text-slate-500"><?= icon('info', 'mt-0.5 h-4 w-4 shrink-0 text-brand-500') ?>Tuition fees<?= $sName ? ' for ' . e($sName) : '' ?>. Application (registration) fee <?= e(sa_application_fee()) ?>. <?= e(sa_scholarship_statement()) ?>.</p>
+    <?= section_open(['id' => 'compare', 'bg' => 'light', 'class' => 'scroll-mt-20']) ?>
+      <?= section_heading('Compare the programs', 'Duration, eligibility, seats and tuition fee' . ($sName ? ' for ' . $sName : '') . '.') ?>
+      <?= sa_compare_table(['' => $list], $lp['title'] . ' compared') ?>
+      <p class="mt-4 max-w-4xl text-[14.5px] leading-relaxed text-slate-600">Application (registration) fee <?= e(sa_application_fee()) ?>. <?= e(sa_scholarship_statement()) ?>.</p>
     <?= section_close() ?>
 
-    <?= section_open(['id' => 'faqs', 'class' => 'scroll-mt-24']) ?>
-      <div class="grid gap-10 lg:grid-cols-12">
-        <div class="min-w-0 lg:col-span-8"><?= sa_quick_answers_html($qa, 'Questions about ' . $lp['title'] . ' at ' . $f['short'], 'quick-answers') ?></div>
+    <?= section_open(['id' => 'faqs', 'class' => 'scroll-mt-20']) ?>
+      <div class="grid gap-10 lg:grid-cols-12 lg:gap-12">
+        <div class="min-w-0 lg:col-span-8" id="quick-answers">
+          <h2 class="section-title mb-6">Questions about <?= e($isLevel ? strtolower($label) . ' programs' : $label . ' programs') ?></h2>
+          <?= faq_accordion(sa_plain_faqs($qa), ['mode' => 'single', 'defaultOpen' => -1]) ?>
+          <?php if ($others): ?>
+            <nav class="pg-browse" aria-label="More program groups">
+              <p>More program groups</p>
+              <ul>
+                <?php foreach ($others as $o): ?><li><a href="<?= e(site_url('programs/' . $o['slug'])) ?>"><?= e(str_replace(' Programs', ' programs', $o['title'])) ?></a></li><?php endforeach; ?>
+                <?php if (is_file(__DIR__ . '/certifications.php')): ?><li><a href="<?= e(site_url('certifications')) ?>">Certificate courses</a></li><?php endif; ?>
+              </ul>
+            </nav>
+          <?php endif; ?>
+        </div>
         <aside class="lg:col-span-4" aria-label="Get counselling">
-          <div class="space-y-4 lg:sticky lg:top-24">
-            <?= sa_counselling_form(['source' => 'program-landing', 'title' => 'Need Help Choosing?', 'subtitle' => 'Compare ' . strtolower($lp['title']) . ' with an admission counsellor.', 'options' => site_program_select_options($list, true)]) ?>
-            <?php if ($others): ?>
-              <nav class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm" aria-label="More program groups">
-                <p class="font-display text-[15px] font-bold text-brand-900">Explore more</p>
-                <ul class="mt-3 flex flex-wrap gap-2">
-                  <?php foreach ($others as $o): ?><li><a href="<?= e(site_url('programs/' . $o['slug'])) ?>" class="chip"><?= e($o['title']) ?></a></li><?php endforeach; ?>
-                  <?php if (is_file(__DIR__ . '/certifications.php')): ?><li><a href="<?= e(site_url('certifications')) ?>" class="chip">Certificate Courses</a></li><?php endif; ?>
-                </ul>
-              </nav>
-            <?php endif; ?>
-          </div>
+          <?= sa_counselling_form(['source' => 'program-landing', 'subtitle' => 'Compare ' . ($isLevel ? strtolower($lp['title']) : $label . ' programs') . ' with an admission counsellor.', 'options' => site_program_select_options($list, true)]) ?>
         </aside>
       </div>
     <?= section_close() ?>
     <?php
-    site_footer(['cta_title' => 'Find Your ' . ($isLevel ? $label : $label) . ' Program', 'cta_text' => sa_admission_window() . '. Application (registration) fee ' . sa_application_fee() . '.',
-        'cta_primary' => ['label' => 'Apply Now', 'url' => '/apply'], 'cta_secondary' => ['label' => 'Talk to a Counsellor', 'url' => '/contact?type=program#message', 'icon' => 'phone']]);
+    site_footer(['cta_title' => 'Find your ' . ($isLevel ? strtolower($label) : $label) . ' program', 'cta_text' => sa_admission_window() . '. Application fee ' . sa_application_fee() . '.',
+        'cta_primary' => ['label' => 'Apply Now', 'url' => '/apply'], 'cta_secondary' => ['label' => 'Talk to a counsellor', 'url' => '/contact?type=program#message', 'icon' => 'phone']]);
     exit;
 }
 
@@ -195,30 +180,26 @@ if (!$program) {
     }
     site_header(['title' => 'Program Not Found', 'description' => 'The program you are looking for could not be found. Explore all programs offered at GIMT, Noida.',
         'active' => 'programs', 'robots' => 'noindex,follow', 'canonical' => absolute_url('programs')]);
-    page_hero('Program Not Found', 'Let’s find the right program for you', ['Programs' => '/programs', 'Not Found'], 'assets/images/site/students-laptop.jpg',
+    page_hero('Program not found', 'Let’s find the right program for you', ['Programs' => '/programs', 'Not found'], 'assets/images/site/students-laptop.jpg',
         'The program you are looking for may have been renamed or is no longer offered. Browse our current programs or ask a counsellor for guidance.', [],
-        ['actions' => button_link('Browse All Programs', '/programs', 'accent', ['shine' => true]) . button_link('Talk to a Counsellor', '/contact?type=program#message', 'outline-light', ['icon' => '']), 'size' => 'md']);
+        ['actions' => button_link('Browse all programs', '/programs', 'explore') . button_link('Talk to a counsellor', '/contact?type=program#message', 'outline')]);
     ?>
-    <?= section_open(['bg' => 'brand-soft']) ?>
+    <?= section_open() ?>
       <?php if ($best && $bestScore >= 55): ?>
-        <div class="mb-10 flex flex-col items-start gap-4 rounded-2xl border border-brand-100 bg-white p-5 shadow-sm sm:flex-row sm:items-center"<?= reveal_attr() ?>>
-          <span class="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl tint-navy"><?= icon('search-check', 'h-6 w-6') ?></span>
-          <p class="flex-1 text-slate-700">Were you looking for <a href="<?= e(site_url('programs/' . $best['slug'])) ?>" class="font-semibold text-brand-800 underline decoration-brand-200 underline-offset-4 hover:text-accent-800"><?= e($best['name']) ?></a>?</p>
-          <?= button_link('View Program', '/programs/' . $best['slug'], 'primary', ['size' => 'sm']) ?>
-        </div>
+        <p class="pg-panel mb-10 text-[16px] text-slate-700">Were you looking for <a href="<?= e(site_url('programs/' . $best['slug'])) ?>" class="font-semibold text-brand-900 underline decoration-brand-200 underline-offset-4 hover:text-accent-700"><?= e($best['name']) ?></a>?</p>
       <?php endif; ?>
-      <?= section_heading('Popular Programs', 'Industry-focused programs with admissions open for the ' . (sa_session()['name'] ?? 'current') . ' session.', 'Explore', 'left', '<a href="' . e(site_url('programs')) . '" class="link-arrow">All ' . count($all) . ' programs' . icon('arrow-right', 'h-4 w-4') . '</a>') ?>
+      <?= section_heading('Popular programs', 'Admissions are open for the ' . (sa_session()['name'] ?? 'current') . ' session.', '', 'left', '<a href="' . e(site_url('programs')) . '" class="link-arrow">All ' . count($all) . ' programs' . icon('arrow-right', 'h-4 w-4') . '</a>') ?>
       <?php if ($all): ?>
-        <div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3" data-stagger="80">
+        <div class="pg-cards grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           <?php foreach (array_slice($all, 0, 6) as $p): ?><?= sa_program_card($p) ?><?php endforeach; ?>
         </div>
       <?php else: ?>
-        <div class="empty-state rounded-2xl border border-dashed border-slate-200 bg-white"><span class="empty-state-icon"><?= icon('graduation-cap', 'h-6 w-6') ?></span><p class="mt-3 font-semibold text-brand-900">Program details are being updated.</p><a href="<?= e(site_url('contact')) ?>" class="btn btn-secondary btn-sm mt-4">Contact Admissions</a></div>
+        <div class="empty-state rounded-2xl border border-dashed border-slate-200 bg-white"><span class="empty-state-icon"><?= icon('graduation-cap', 'h-6 w-6') ?></span><p class="mt-3 font-semibold text-brand-900">Program details are being updated.</p><a href="<?= e(site_url('contact')) ?>" class="btn btn-secondary btn-sm mt-4">Contact admissions</a></div>
       <?php endif; ?>
     <?= section_close() ?>
     <?php
-    site_footer(['cta_title' => 'Not Sure Which Program Fits You?', 'cta_text' => 'Our admission counsellors will help you compare programs, eligibility and careers.',
-        'cta_primary' => ['label' => 'Talk to a Counsellor', 'url' => '/contact?type=program#message'], 'cta_secondary' => ['label' => 'All Programs', 'url' => '/programs', 'icon' => 'graduation-cap']]);
+    site_footer(['cta_title' => 'Not sure which program fits you?', 'cta_text' => 'Our admission counsellors will help you compare programs, eligibility and careers.',
+        'cta_primary' => ['label' => 'Talk to a counsellor', 'url' => '/contact?type=program#message'], 'cta_secondary' => ['label' => 'All programs', 'url' => '/programs', 'icon' => 'graduation-cap']]);
     exit;
 }
 
@@ -252,15 +233,15 @@ $isCert = $p['level'] === 'Certificate' && is_file(__DIR__ . '/certifications.ph
 $certGroup = $isCert ? (site_cert_groups()[site_cert_group_key($p)] ?? null) : null;
 $moduleCount = array_sum(array_map('count', $curriculum));
 // certificate courses whose highlights say they also run online (e.g. BFSI & Soft Skills: "Online & offline classes") show both modes
-$mode = $isCert ? (preg_match('/\bonline\b/i', (string) ($p['highlights'] ?? '')) ? 'Online & Offline' : 'Classroom · On Campus') : 'Full-Time · On Campus';
+$mode = $isCert ? (preg_match('/\bonline\b/i', (string) ($p['highlights'] ?? '')) ? 'Online and offline' : 'Classroom, on campus') : 'Full-time, on campus';
 
 // short eligibility for the facts strip
 $elig = trim((string) $p['eligibility']);
 $eligShort = sa_eligibility_short($elig);
-// modules of a certificate course: the listed modules, the final project counted separately ("6 modules + final project")
+// modules of a certificate course, counted as on the cards and posters (the final project is one of them)
 $certMods = $isCert && $curriculum ? array_merge(...array_values($curriculum)) : [];
 $certProjects = count(array_filter($certMods, fn ($m) => ($m['type'] ?? '') === 'project'));
-$certModText = $certMods ? (count($certMods) - $certProjects) . ' module' . (count($certMods) - $certProjects === 1 ? '' : 's') . ($certProjects ? ' + final project' : '') : '';
+$certModText = $certMods ? count($certMods) . ' module' . (count($certMods) === 1 ? '' : 's') . ($certProjects ? ' with final project' : '') : '';
 
 // related programs: same category / department first, then same level
 $related = [];
@@ -271,7 +252,7 @@ foreach ([
     fn ($r) => true,
 ] as $test) {
     foreach ($all as $r) {
-        if (count($related) >= 6) {
+        if (count($related) >= 3) {
             break 2;
         }
         if ((int) $r['id'] !== $id && $test($r)) {
@@ -339,9 +320,10 @@ site_header([
         . $feeShort . ($eligShort !== '' ? 'Eligibility: ' . $eligShort . '. ' : '') . (string) $p['overview']),
     'active' => 'programs',
     'seo' => ['program', $id],
+    'header_cta' => ['label' => setting('header_cta_text', 'Apply Now'), 'url' => '/' . $applyPath], // every Apply button of the page opens the form with this program
     'image' => $image,
     'image_alt' => $name . ' students at GIMT',
-    'preload' => [site_image('assets/images/site/campus-building.jpg'), $image],
+    'preload' => [$image],
     'og_type' => 'website',
     'schema' => array_values(array_filter([
         sa_breadcrumb_ld($isCert ? [['Home', ''], ['Certificate Courses', 'certifications'], [$short, null]] : [['Home', ''], ['Programs', 'programs'], [$short, null]]),
@@ -350,264 +332,186 @@ site_header([
     ])),
 ]);
 
-sa_program_hero($p, [
-    'title' => $name . ($suffix !== '' ? ' (' . $suffix . ')' : ''),
-    'subtitle' => $isCert ? 'Certificate Course' . ($certGroup ? ' · ' . $certGroup['label'] : '') : $level . ' Program' . ($p['category'] && !in_array($p['category'], ['Diploma', 'Certificate'], true) ? ' in ' . $p['category'] : ''),
-    'crumbs' => $isCert ? ['Programs' => '/programs', 'Certificate Courses' => '/certifications', $short] : ['Programs' => '/programs', $short],
-    'text' => (string) $p['overview'],
-    'eyebrow' => ($p['department_name'] ?? '') . ($session && (int) ($session['admissions_open'] ?? 0) ? ' · Admissions Open ' . $session['name'] : ''),
-    'actions' => button_link('Apply Now', $applyPath, 'accent', ['gleam' => true, 'magnetic' => true, 'size' => 'lg'])
-        . '<a href="' . e(sa_brochure_url($p)) . '" target="_blank" rel="noopener" class="btn btn-outline-light btn-lg">' . icon('download', 'h-4 w-4') . 'Download Brochure<span class="sr-only"> (opens in a new tab)</span></a>',
-    'chips' => [['clock', $duration . ' · ' . ($isCert && $certModText !== '' ? ucfirst($certModText) : (int) $p['total_semesters'] . ' Semester' . ((int) $p['total_semesters'] === 1 ? '' : 's'))], ['users', $p['intake_capacity'] ? (int) $p['intake_capacity'] . ' seats · ' . ($session['name'] ?? '') : $level]],
-    'image_alt' => $name . ' students at GIMT',
-]);
+$facts = array_values(array_filter([
+    ['Duration', $duration . (!$isCert && (int) $p['total_semesters'] > 1 ? ', ' . (int) $p['total_semesters'] . ' semesters' : '')],
+    $isCert ? ($certModText !== '' ? ['Course', ucfirst($certModText)] : null) : ['Level', $level],
+    $isCert ? ['Certificate', 'GIMT, with QR code'] : ['Seats', $p['intake_capacity'] ? (int) $p['intake_capacity'] . ' a year' : 'Limited seats'],
+    [$isCert ? 'Course fee' : 'Tuition fee', $fee !== '' ? $fee : 'On request'],
+    ['Classes', $mode],
+]));
+// phones and tablets: the bottom bar holds the Apply button of this program, so the hero does not repeat it
+$applyBar = setting('site_mobile_cta', '1') === '1';
+// the course poster is a finished 16:9 graphic: shown whole, nothing on top of it (#program-hero in refine-programs.css)
+page_hero($label, $isCert ? 'Certificate course' . ($certGroup ? ' · ' . $certGroup['label'] : '') : $level . ' program' . ($p['category'] && !in_array($p['category'], ['Diploma', 'Certificate'], true) ? ' in ' . lcfirst((string) $p['category']) : ''),
+    $isCert ? ['Programs' => '/programs', 'Certificate courses' => '/certifications', $short] : ['Programs' => '/programs', $short],
+    ($p['image'] ?? '') ?: 'assets/images/site/campus-building.jpg', (string) $p['overview'], [],
+    ['id' => 'program-hero', 'image_alt' => $name . ' at GIMT', 'promo' => false] + ($suffix !== '' ? ['highlight' => '(' . $suffix . ')'] : []) + [
+        'actions' => button_link('Apply Now', $applyPath, 'apply', $applyBar ? ['class' => 'hidden lg:inline-flex'] : [])
+            . '<a href="' . e(sa_brochure_url($p)) . '" target="_blank" rel="noopener" class="btn btn-outline">' . icon('download', 'h-4 w-4') . 'Download brochure<span class="sr-only"> (opens in a new tab)</span></a>']);
 
-$facts = [
-    ['clock', 'Duration', $duration],
-    ['graduation-cap', 'Level', $level],
-    $isCert ? ['layers', 'Modules', $certModText !== '' ? ucfirst($certModText) : '—'] : ['layers', 'Semesters', (string) (int) $p['total_semesters']],
-    $isCert ? ['award', 'Certificate', 'GIMT · QR verified'] : ['users', 'Intake', $p['intake_capacity'] ? (int) $p['intake_capacity'] . ' Seats' : 'Limited seats'],
-    ['wallet', 'Fee ' . trim((string) ($p['fee_label'] ?: '/ Year')), $fee !== '' ? money($p['fee_per_year']) : 'On request'],
-    ['clipboard-check', 'Eligibility', $eligShort ?: 'See below'],
-    ['building-2', 'Mode', $mode],
-];
 // optional long-form details (calendar, timetable, assessment …) — admin rich text, cleaned like every CMS field
 $details = trim((string) ($p['details_html'] ?? '')) !== '' ? sanitize_html((string) $p['details_html']) : '';
 $nav = array_filter([
     'overview' => 'Overview',
-    'quick-answers' => $quick ? 'Quick Answers' : null,
     'curriculum' => $curriculum ? ($isCert ? 'Modules' : 'Curriculum') : null,
     'fees' => 'Fees',
-    'careers' => $careers ? 'Careers' : null,
+    'careers' => $careers ? ($isCert ? 'Where it helps' : 'Careers') : null,
     'details' => $details !== '' ? 'Details' : null,
     'faculty' => $faculty ? 'Faculty' : null,
-    'faqs' => 'FAQs',
+    'faqs' => 'Questions',
 ]);
+$address = (string) preg_replace('/\s+-\s+(\d{6})$/', "\u{00A0}-\u{00A0}$1", sa_institute_facts()['address']); // the PIN code stays on the line of the state
+$phone = (string) setting('phone', '+91 9955446477');
+$wa = sa_whatsapp_url('Hello GIMT, I would like to know more about ' . $short . '.');
 ?>
 
 <!-- Key facts -->
-<div class="relative z-10 -mt-8 sm:-mt-10">
+<div class="pg-facts">
   <div class="container-site">
-    <dl class="grid grid-flow-dense grid-cols-2 gap-px overflow-hidden rounded-2xl border border-slate-100 bg-slate-100 shadow-pop sm:grid-cols-4 lg:grid-cols-7">
-      <?php foreach ($facts as $i => [$ic, $label, $val]): ?>
-        <div class="flex items-center gap-3 bg-white p-4 <?= $label === 'Eligibility' ? 'col-span-2 lg:col-span-1' : '' ?>">
-          <span class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl tint-navy"><?= icon($ic, 'h-5 w-5') ?></span>
-          <div class="min-w-0"><dt class="text-[11px] font-bold uppercase tracking-wider text-slate-500"><?= e($label) ?></dt><dd class="text-sm font-bold leading-snug text-brand-900"><?= e($val) ?></dd></div>
-        </div>
-      <?php endforeach; ?>
+    <dl style="--cols:<?= count($facts) ?>">
+      <?php foreach ($facts as [$dt, $dd]): ?><div><dt><?= e($dt) ?></dt><dd><?= e($dd) ?></dd></div><?php endforeach; ?>
     </dl>
   </div>
 </div>
 
-<?= section_open(['id' => 'program', 'class' => '!pt-12 sm:!pt-14']) ?>
-  <div class="grid gap-10 lg:grid-cols-12">
-    <div class="min-w-0 lg:col-span-8">
-      <nav aria-label="On this page" class="pill-row scrollbar-none mb-10">
-        <?php foreach ($nav as $anchor => $label): ?><a href="#<?= e($anchor) ?>" class="chip"><?= e($label) ?></a><?php endforeach; ?>
+<?= section_open(['id' => 'program', 'class' => 'pg-program']) ?>
+  <div class="grid gap-10 lg:grid-cols-12 lg:gap-12">
+    <div class="pg-main min-w-0 lg:col-span-8">
+      <nav aria-label="On this page" class="pill-row scrollbar-none">
+        <?php foreach ($nav as $anchor => $text): ?><a href="#<?= e($anchor) ?>" class="chip"><?= e($text) ?></a><?php endforeach; ?>
       </nav>
 
       <!-- Overview -->
-      <section id="overview" class="scroll-mt-28" aria-labelledby="overview-title"<?= reveal_attr() ?>>
-        <p class="eyebrow mb-2">Program Overview</p>
-        <h2 id="overview-title" class="section-title">About the <?= e($short) ?> Program</h2>
-        <div class="mt-4 space-y-4 text-[15.5px] leading-relaxed text-slate-600">
-          <p><?= e((string) $p['overview']) ?></p>
-          <?php if ($isCert): ?>
-          <p>The course runs for <?= e(strtolower($duration)) ?><?= $certModText !== '' ? ' and covers ' . e($certModText) : '' ?><?= $mode === 'Online & Offline' ? ', with online and offline classes' : '' ?>.</p>
-          <?php else: ?>
-          <p>The program is offered by the <?= e($p['department_name'] ?? 'GIMT faculty') ?> over <?= (int) $p['total_semesters'] ?> semester<?= (int) $p['total_semesters'] === 1 ? '' : 's' ?><?= $totalCredits ? ' (' . e(sa_num($totalCredits)) . ' credits)' : '' ?>, combining classroom learning with projects and case studies.</p>
-          <?php endif; ?>
-          <?php if ($p['department_description']): ?><p class="flex gap-2 text-sm text-slate-500"><?= icon('school', 'mt-0.5 h-4 w-4 shrink-0 text-brand-500') ?><span><strong class="font-semibold text-brand-900">Offered by <?= e($p['department_name']) ?>:</strong> <?= e($p['department_description']) ?></span></p><?php endif; ?>
-        </div>
-        <?php if ($elig !== ''): ?>
-          <div id="eligibility" class="mt-6 flex gap-4 rounded-2xl border border-accent-100 bg-accent-50/60 p-5">
-            <span class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-accent-800 shadow-sm"><?= icon('clipboard-check', 'h-5 w-5') ?></span>
-            <div><h3 class="font-display font-bold text-brand-900">Eligibility</h3><p class="mt-1 text-sm leading-relaxed text-slate-700"><?= e($elig) ?></p></div>
-          </div>
-        <?php endif; ?>
-        <?php if ($courses): ?>
-          <div id="specializations" class="mt-6 scroll-mt-28">
-            <h3 class="font-display font-bold text-brand-900">Specializations offered</h3>
-            <ul class="mt-3 flex flex-wrap gap-2">
-              <?php foreach ($courses as $c): ?><li class="inline-flex items-center gap-1.5 rounded-full border border-brand-100 bg-brand-50 px-3.5 py-1.5 text-sm font-semibold text-brand-800"><?= icon('sparkles', 'h-3.5 w-3.5 text-accent-600') ?><?= e(preg_replace('/^.*?\s[-–]\s/', '', $c['name'])) ?></li><?php endforeach; ?>
-            </ul>
+      <section id="overview" aria-labelledby="overview-title">
+        <h2 id="overview-title">About the <?= e($short) ?> <?= $isCert ? 'course' : 'program' ?></h2>
+        <?php if (!$isCert): ?><p class="pg-lead">Classroom learning with projects and case studies<?= $totalCredits ? ', ' . e(sa_num($totalCredits)) . ' credits in all' : '' ?>.</p><?php endif; ?>
+        <dl class="facts mt-6">
+          <?php if ($elig !== ''): ?><div id="eligibility"><dt>Eligibility</dt><dd><?= e($elig) ?></dd></div><?php endif; ?>
+          <?php if ($courses): ?><div id="specializations"><dt>Specialisations</dt><dd><?= e(implode(', ', array_map(fn ($c) => preg_replace('/^.*?\s[-–]\s/', '', (string) $c['name']), $courses))) ?></dd></div><?php endif; ?>
+          <?php if (trim((string) ($p['department_name'] ?? '')) !== ''): ?><div><dt>Department</dt><dd><?= e($p['department_name']) ?><?php if (!$isCert && trim((string) ($p['department_description'] ?? '')) !== ''): ?><span class="pg-fact-text"><?= e($p['department_description']) ?></span><?php endif; ?></dd></div><?php endif; ?>
+          <?php if ($address !== ''): ?><div><dt>Address</dt><dd><?= e($address) ?></dd></div><?php endif; ?>
+        </dl>
+        <?php if ($highlights): ?>
+          <div id="highlights">
+            <h3><?= $isCert ? 'What the course includes' : 'What the program includes' ?></h3>
+            <?= check_list($highlights, 'pg-checks') ?>
           </div>
         <?php endif; ?>
       </section>
 
-      <?php if ($quick): ?>
-        <!-- Quick answers (data-driven; also in the FAQPage JSON-LD) -->
-        <div class="mt-14"><?= sa_quick_answers_html($quick, 'Quick answers about ' . $short, 'quick-answers') ?></div>
-      <?php endif; ?>
-
-      <?php if ($highlights): ?>
-        <!-- Highlights -->
-        <section id="highlights" class="mt-14 scroll-mt-28" aria-labelledby="highlights-title">
-          <h2 id="highlights-title" class="font-display text-2xl font-extrabold text-brand-900">Program Highlights</h2>
-          <ul class="mt-5 grid gap-3 sm:grid-cols-2" data-stagger="60">
-            <?php foreach ($highlights as $i => $h): ?>
-              <li class="flex items-start gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
-                <span class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg <?= ['tint-blue', 'tint-green', 'tint-violet', 'tint-amber', 'tint-cyan', 'tint-rose'][$i % 6] ?>"><?= icon(['briefcase-business', 'presentation', 'award', 'handshake', 'laptop', 'users'][$i % 6], 'h-4 w-4') ?></span>
-                <span class="pt-1.5 text-sm font-medium text-slate-700"><?= e($h) ?></span>
-              </li>
-            <?php endforeach; ?>
-          </ul>
-        </section>
-      <?php endif; ?>
-
-      <?php if ($curriculum && $isCert): $mods = array_merge(...array_values($curriculum)); ?>
-        <!-- Course modules (certificate courses: a numbered list, no semesters / credits) -->
-        <section id="curriculum" class="mt-14 scroll-mt-28" aria-labelledby="curriculum-title">
-          <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h2 id="curriculum-title" class="font-display text-2xl font-extrabold text-brand-900">Course Modules</h2>
-              <p class="mt-1 text-sm text-slate-500"><?= e(ucfirst($certModText)) ?> · <?= e($duration) ?></p>
-            </div>
-            <a href="<?= e(sa_brochure_url($p)) ?>" target="_blank" rel="noopener" class="link-arrow text-sm"><?= icon('printer', 'h-4 w-4') ?>Printable syllabus<span class="sr-only"> (opens in a new tab)</span></a>
+      <?php if ($curriculum): ?>
+      <!-- Curriculum (certificate courses: a numbered module list, no semesters / credits) -->
+      <section id="curriculum" aria-labelledby="curriculum-title">
+        <div class="pg-head">
+          <div>
+            <h2 id="curriculum-title"><?= $isCert ? 'Course modules' : 'Curriculum and subjects' ?></h2>
+            <p class="pg-lead"><?= $isCert ? e(ucfirst($certModText) . ', ' . $duration) : count($curriculum) . ' semester' . (count($curriculum) === 1 ? '' : 's') . ', ' . $moduleCount . ' subjects, ' . e(sa_num($totalCredits)) . ' credits' ?></p>
           </div>
-          <ol class="grid gap-3 sm:grid-cols-2" data-stagger="50">
-            <?php foreach ($mods as $i => $s): $final = $s['type'] === 'project';
-                // module topics (subjects.description, "a; b; c"): the first 4 as chips, the rest behind "+N more topics"
+          <a href="<?= e(sa_brochure_url($p)) ?>" target="_blank" rel="noopener" class="link-arrow"><?= icon('printer', 'h-4 w-4') ?>Printable syllabus<span class="sr-only"> (opens in a new tab)</span></a>
+        </div>
+        <?php if ($isCert): ?>
+          <ol class="numlist is-two">
+            <?php foreach ($certMods as $s):
+                // module topics (subjects.description, "a; b; c"): up to 4 in one line, a longer list behind "N topics"
                 $topics = array_values(array_filter(array_map('trim', preg_split('/;\s*/', rtrim(trim((string) ($s['description'] ?? '')), '.')) ?: [])));
-                $chip = fn (string $t) => '<li class="rounded-full bg-slate-100 px-2.5 py-1 text-[12px] leading-tight text-slate-700 dark:bg-white/10 dark:text-slate-200">' . e(ucfirst($t)) . '</li>'; ?>
-              <li class="flex items-start gap-3.5 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
-                <span class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-display text-sm font-extrabold <?= $final ? 'bg-accent-600 text-white' : 'tint-navy' ?>"><?= $final ? icon('award', 'h-4 w-4') : $i + 1 ?></span>
-                <div class="min-w-0 flex-1 pt-1.5">
-                  <p class="text-[15px] font-semibold leading-snug text-brand-900"><?= e($s['name']) ?></p>
-                  <?php if ($final): ?><p class="mt-0.5 text-xs text-slate-500">Final project / assessment</p><?php endif; ?>
-                  <?php if ($topics): ?>
-                    <ul class="mt-2.5 flex flex-wrap gap-1.5" aria-label="Topics"><?= implode('', array_map($chip, array_slice($topics, 0, 4))) ?></ul>
-                    <?php if (count($topics) > 4): ?>
-                      <details class="module-more mt-2">
-                        <summary class="inline-flex cursor-pointer list-none items-center gap-1 text-[12.5px] font-semibold text-accent-700 hover:text-accent-800"><span class="module-more-open">+<?= count($topics) - 4 ?> more topics</span><span class="module-more-close">Show fewer</span><?= icon('chevron-down', 'h-3.5 w-3.5 transition-transform') ?></summary>
-                        <ul class="mt-2 flex flex-wrap gap-1.5"><?= implode('', array_map($chip, array_slice($topics, 4))) ?></ul>
-                      </details>
-                    <?php endif; ?>
-                  <?php endif; ?>
-                </div>
+                $topicText = implode(' · ', array_map('ucfirst', $topics)); ?>
+              <li>
+                <h3><?= e($s['name']) ?></h3>
+                <?php if ($s['type'] === 'project'): ?><p>Final project or assessment</p><?php endif; ?>
+                <?php if ($topics && count($topics) <= 4): ?><p><?= e($topicText) ?></p>
+                <?php elseif ($topics): ?>
+                  <details class="module-more">
+                    <summary><span class="module-more-open"><?= count($topics) ?> topics</span><span class="module-more-close">Hide topics</span><?= icon('chevron-down', 'h-4 w-4') ?></summary>
+                    <p><?= e($topicText) ?></p>
+                  </details>
+                <?php endif; ?>
               </li>
             <?php endforeach; ?>
           </ol>
-        </section>
-      <?php elseif ($curriculum): ?>
-        <!-- Curriculum -->
-        <section id="curriculum" class="mt-14 scroll-mt-28" aria-labelledby="curriculum-title">
-          <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h2 id="curriculum-title" class="font-display text-2xl font-extrabold text-brand-900">Curriculum &amp; Subjects</h2>
-              <p class="mt-1 text-sm text-slate-500"><?= count($curriculum) ?> semester<?= count($curriculum) === 1 ? '' : 's' ?> · <?= array_sum(array_map('count', $curriculum)) ?> subjects · <?= e(sa_num($totalCredits)) ?> credits</p>
-            </div>
-            <a href="<?= e(sa_brochure_url($p)) ?>" target="_blank" rel="noopener" class="link-arrow text-sm"><?= icon('printer', 'h-4 w-4') ?>Printable syllabus<span class="sr-only"> (opens in a new tab)</span></a>
-          </div>
-          <?php
-          $panels = [];
-          $tabs = [];
-          foreach ($curriculum as $sem => $subjects) {
-              $credits = array_sum(array_column($subjects, 'credits'));
-              $rows = '';
-              foreach ($subjects as $s) {
-                  $rows .= '<tr><td class="whitespace-nowrap font-mono text-xs text-slate-500">' . e($s['code']) . '</td><td class="font-medium text-slate-800">' . e($s['name']) . '</td><td>' . sa_subject_type($s) . '</td><td class="text-right font-semibold text-brand-900">' . e(rtrim(rtrim((string) $s['credits'], '0'), '.')) . '</td></tr>';
-              }
-              $panels[] = '<div class="relative overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm"><table class="data-table min-w-[520px]"><caption class="sr-only">Semester ' . (int) $sem . ' subjects</caption><thead><tr><th scope="col">Code</th><th scope="col">Subject</th><th scope="col">Type</th><th scope="col" class="text-right">Credits</th></tr></thead><tbody>' . $rows
-                  . '</tbody><tfoot><tr><td colspan="3" class="px-4 py-3 text-sm font-semibold text-slate-600">Total — ' . count($subjects) . ' subjects</td><td class="px-4 py-3 text-right font-display font-extrabold text-brand-900">' . e(rtrim(rtrim(number_format($credits, 1), '0'), '.')) . '</td></tr></tfoot></table></div>';
-              $tabs[] = ['key' => 'sem-' . (int) $sem, 'label' => (count($curriculum) > 4 ? 'Sem ' : 'Semester ') . (int) $sem];
-          }
-          echo count($panels) > 1 ? content_tabs($tabs, $panels, ['variant' => 'pills']) : $panels[0];
-          ?>
-        </section>
+        <?php else:
+            $panels = [];
+            $tabs = [];
+            foreach ($curriculum as $sem => $subjects) {
+                $rows = '';
+                foreach ($subjects as $s) {
+                    $type = sa_subject_type($s);
+                    $rows .= '<tr><th scope="row">' . e($s['name']) . '<span class="pg-narrow">' . e($s['code'] . ' · ' . $type) . '</span></th><td class="pg-wide whitespace-nowrap">' . e($s['code']) . '</td><td class="pg-wide">' . e($type) . '</td><td class="num text-right">' . e(sa_num((float) $s['credits'])) . '</td></tr>';
+                }
+                $panels[] = '<div class="table-wrap"><table class="dir-table pg-compare"><caption class="sr-only">Semester ' . (int) $sem . ' subjects</caption><thead><tr><th scope="col">Subject</th><th scope="col" class="pg-wide">Code</th><th scope="col" class="pg-wide">Type</th><th scope="col" class="text-right">Credits</th></tr></thead><tbody>' . $rows
+                    . '</tbody><tfoot><tr><th scope="row">' . count($subjects) . ' subjects</th><td class="pg-wide"></td><td class="pg-wide"></td><td class="num text-right">' . e(sa_num((float) array_sum(array_column($subjects, 'credits')))) . '</td></tr></tfoot></table></div>';
+                $tabs[] = ['key' => 'sem-' . (int) $sem, 'label' => (count($curriculum) > 4 ? 'Sem ' : 'Semester ') . (int) $sem];
+            }
+            echo count($panels) > 1 ? content_tabs($tabs, $panels, ['variant' => 'pills']) : $panels[0];
+        endif; ?>
+      </section>
       <?php endif; ?>
 
       <!-- Fees -->
-      <section id="fees" class="mt-14 scroll-mt-28" aria-labelledby="fees-title">
-        <h2 id="fees-title" class="font-display text-2xl font-extrabold text-brand-900">Fee Structure<?= $session ? ' ' . e($session['name']) : '' ?></h2>
+      <section id="fees" aria-labelledby="fees-title">
+        <h2 id="fees-title">Fees<?= $session ? ' ' . e($session['name']) : '' ?></h2>
         <?php if ($feeStructures): $fsum = sa_fee_summary($feeStructures); $maxInst = max(array_column($fsum['rows'], 'installments')); ?>
-          <?php $oneYear = abs($fsum['first_year'] - $fsum['total']) < 0.01; ?>
-          <div class="mt-5 grid gap-3 <?= $oneYear ? 'sm:grid-cols-2' : 'sm:grid-cols-3' ?>">
-            <?php if (!$oneYear): ?><div class="rounded-2xl bg-brand-900 p-4 text-white"><p class="text-[11px] font-bold uppercase tracking-wider text-white/60">First-year fee</p><p class="mt-1 font-display text-2xl font-extrabold"><?= e(money($fsum['first_year'])) ?></p></div><?php endif; ?>
-            <div class="rounded-2xl p-4 <?= $oneYear ? 'bg-brand-900 text-white' : 'border border-slate-200 bg-white' ?>"><p class="text-[11px] font-bold uppercase tracking-wider <?= $oneYear ? 'text-white/75' : 'text-slate-500' ?>">Total program fee</p><p class="mt-1 font-display text-2xl font-extrabold <?= $oneYear ? '' : 'text-brand-900' ?>"><?= e(money($fsum['total'])) ?></p></div>
-            <div class="rounded-2xl border border-slate-200 bg-white p-4"><p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Payment</p><p class="mt-1 text-sm font-semibold text-brand-900"><?= $maxInst > 1 ? 'Up to ' . (int) $maxInst . ' instalments per term' : 'Per term, before the due date' ?></p></div>
-          </div>
-          <div class="relative mt-4 overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <table class="data-table min-w-[600px]">
+          <div class="table-wrap mt-5">
+            <table class="dir-table pg-compare">
               <caption class="sr-only">Fee structure for <?= e($name) ?>, <?= e($session['name'] ?? '') ?></caption>
-              <thead><tr><th scope="col">Term</th><th scope="col">Fee components</th><th scope="col" class="text-right">Total</th></tr></thead>
+              <thead><tr><th scope="col">Term</th><th scope="col" class="pg-wide">Includes</th><th scope="col" class="text-right">Fee</th></tr></thead>
               <tbody>
-                <?php foreach ($fsum['rows'] as $r): ?>
-                  <tr class="align-top">
-                    <td class="whitespace-nowrap"><span class="font-semibold text-brand-900"><?= e($r['label']) ?></span><?php if ($r['year'] !== '' && !str_starts_with($r['label'], 'Year')): ?><span class="block text-xs text-slate-500"><?= e($r['year']) ?></span><?php endif; ?></td>
-                    <td class="text-[13px] leading-relaxed text-slate-600"><?= e(implode(' · ', array_map(fn ($it) => $it['name'] . ' ' . money($it['amount']) . ($it['is_optional'] ? ' (optional)' : ''), $r['items'])) ?: '—') ?></td>
-                    <td class="whitespace-nowrap text-right font-display font-extrabold text-brand-900"><?= e(money($r['total'])) ?></td>
+                <?php foreach ($fsum['rows'] as $r): $items = implode(' · ', array_map(fn ($it) => $it['name'] . ' ' . money($it['amount']) . ($it['is_optional'] ? ' (optional)' : ''), $r['items'])); ?>
+                  <tr>
+                    <th scope="row"><?= e($r['label']) ?><?= $r['year'] !== '' && !str_starts_with($r['label'], 'Year') ? ', ' . e(lcfirst($r['year'])) : '' ?><span class="pg-narrow"><?= e($items) ?></span></th>
+                    <td class="pg-wide"><?= e($items ?: '–') ?></td>
+                    <td class="num whitespace-nowrap text-right"><?= e(money($r['total'])) ?></td>
                   </tr>
                 <?php endforeach; ?>
               </tbody>
-              <tfoot><tr><td colspan="2" class="px-4 py-3 font-semibold text-slate-700">Total program fee (<?= e($session['name'] ?? '') ?> rates)</td><td class="px-4 py-3 text-right font-display text-lg font-extrabold text-brand-900"><?= e(money($fsum['total'])) ?></td></tr></tfoot>
+              <tfoot><tr><th scope="row">Total fee at <?= e($session['name'] ?? 'current') ?> rates</th><td class="pg-wide"></td><td class="num whitespace-nowrap text-right"><?= e(money($fsum['total'])) ?></td></tr></tfoot>
             </table>
           </div>
-        <?php elseif ((float) $p['fee_per_year'] > 0): ?>
-          <?php $yearsN = max(1, (int) ceil($years)); $perCourse = stripos((string) $p['fee_label'], 'course') !== false || $years < 1; ?>
-          <div class="relative mt-5 overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <table class="data-table">
-              <caption class="sr-only">Tuition fee for <?= e($name) ?></caption>
-              <thead><tr><th scope="col"><?= $perCourse ? 'Component' : 'Academic Year' ?></th><th scope="col">Semesters</th><th scope="col" class="text-right">Tuition Fee</th></tr></thead>
+          <?php if (abs($fsum['first_year'] - $fsum['total']) >= 0.01): ?><p class="pg-note">First-year fee: <?= e(money($fsum['first_year'])) ?>.</p><?php endif; ?>
+          <?php if ($maxInst > 1): ?><p class="pg-note">You can pay in up to <?= (int) $maxInst ?> instalments per term.</p><?php endif; ?>
+        <?php elseif ((float) $p['fee_per_year'] > 0): $yearsN = max(1, (int) ceil($years)); $perCourse = stripos((string) $p['fee_label'], 'course') !== false || $years < 1; ?>
+          <div class="table-wrap mt-5">
+            <table class="dir-table pg-compare">
+              <caption class="sr-only"><?= $isCert ? 'Course' : 'Tuition' ?> fee for <?= e($name) ?></caption>
+              <thead><tr><th scope="col"><?= $perCourse ? 'Course' : 'Year' ?></th><?php if (!$perCourse): ?><th scope="col">Semesters</th><?php endif; ?><th scope="col" class="text-right"><?= $isCert ? 'Course fee' : 'Tuition fee' ?></th></tr></thead>
               <tbody>
                 <?php if ($perCourse): ?>
-                  <tr><td class="font-medium text-slate-800">Complete program (<?= e($duration) ?>)</td><td><?= (int) $p['total_semesters'] ?></td><td class="text-right font-semibold text-brand-900"><?= e(money($p['fee_per_year'])) ?></td></tr>
-                <?php else: for ($y = 1; $y <= $yearsN; $y++): ?>
-                  <tr><td class="font-medium text-slate-800">Year <?= $y ?></td><td><?= e(implode(' & ', array_filter([($y * 2 - 1) <= (int) $p['total_semesters'] ? 'Sem ' . ($y * 2 - 1) : null, ($y * 2) <= (int) $p['total_semesters'] ? 'Sem ' . ($y * 2) : null]))) ?></td><td class="text-right font-semibold text-brand-900"><?= e(money($p['fee_per_year'])) ?></td></tr>
+                  <tr><th scope="row">Complete <?= $isCert ? 'course' : 'program' ?>, <?= e($duration) ?></th><td class="num whitespace-nowrap text-right"><?= e(money($p['fee_per_year'])) ?></td></tr>
+                <?php else: for ($y = 1; $y <= $yearsN; $y++): $sems = array_filter([$y * 2 - 1, $y * 2], fn ($n) => $n <= (int) $p['total_semesters']); ?>
+                  <tr><th scope="row">Year <?= $y ?></th><td class="whitespace-nowrap"><?= e(implode(' and ', $sems) ?: '–') ?></td><td class="num whitespace-nowrap text-right"><?= e(money($p['fee_per_year'])) ?></td></tr>
                 <?php endfor; endif; ?>
               </tbody>
-              <tfoot><tr><td colspan="2" class="px-4 py-3 font-semibold text-slate-700">Total program tuition</td><td class="px-4 py-3 text-right font-display text-lg font-extrabold text-brand-900"><?= e(money($perCourse ? $p['fee_per_year'] : $p['fee_per_year'] * $yearsN)) ?></td></tr></tfoot>
+              <?php if (!$perCourse && $yearsN > 1): ?><tfoot><tr><th scope="row" colspan="2">Total tuition</th><td class="num whitespace-nowrap text-right"><?= e(money($p['fee_per_year'] * $yearsN)) ?></td></tr></tfoot><?php endif; ?>
             </table>
           </div>
         <?php else: ?>
-          <p class="mt-4 text-slate-600">Fee details for this program are shared during counselling. Request a call back and our team will send you the complete fee structure.</p>
+          <p class="pg-lead">Our counsellors share the current fee when you <a href="#enquire" class="font-semibold text-brand-900 underline decoration-brand-200 underline-offset-4 hover:text-accent-700">request a call back</a>.</p>
         <?php endif; ?>
-        <?php if ($isCert): ?>
-        <ul class="mt-4 grid gap-2 text-sm text-slate-600 sm:grid-cols-2">
-          <li class="flex gap-2"><?= icon('award', 'mt-0.5 h-4 w-4 shrink-0 text-accent-600') ?>GIMT course completion certificate included</li>
-          <li class="flex gap-2"><?= icon('file-check', 'mt-0.5 h-4 w-4 shrink-0 text-accent-600') ?>Application (registration) fee <?= e(sa_application_fee()) ?></li>
-          <li class="flex gap-2"><?= icon('indian-rupee', 'mt-0.5 h-4 w-4 shrink-0 text-accent-600') ?>Pay online by UPI, card or net banking</li>
-        </ul>
-        <?php else: ?>
-        <ul class="mt-4 grid gap-2 text-sm text-slate-600 sm:grid-cols-2">
-          <li class="flex gap-2 sm:col-span-2"><?= icon('award', 'mt-0.5 h-4 w-4 shrink-0 text-accent-600') ?><?= e(sa_scholarship_statement()) ?></li>
-          <li class="flex gap-2"><?= icon('calendar-check', 'mt-0.5 h-4 w-4 shrink-0 text-accent-600') ?>Semester-wise payment and education-loan assistance</li>
-          <li class="flex gap-2"><?= icon('file-check', 'mt-0.5 h-4 w-4 shrink-0 text-accent-600') ?>Application (registration) fee <?= e(sa_application_fee()) ?></li>
-          <li class="flex gap-2"><?= icon('indian-rupee', 'mt-0.5 h-4 w-4 shrink-0 text-accent-600') ?>Pay online by UPI, card or net banking</li>
-        </ul>
-        <?php endif; ?>
+        <?= check_list(array_merge($isCert ? ['GIMT course completion certificate included'] : [sa_scholarship_statement(), 'Semester-wise payment and education-loan assistance'],
+            ['Application (registration) fee ' . sa_application_fee(), 'Pay online by UPI, card or net banking']), 'pg-checks is-one') ?>
       </section>
 
       <?php if ($careers): ?>
         <!-- Careers -->
-        <section id="careers" class="mt-14 scroll-mt-28" aria-labelledby="careers-title">
-          <h2 id="careers-title" class="font-display text-2xl font-extrabold text-brand-900"><?= $isCert ? 'Where These Skills Help' : 'Career Opportunities' ?></h2>
-          <p class="mt-1 text-slate-600"><?= $isCert ? 'Roles and goals this course prepares you for.' : 'Roles this program prepares you for.' ?></p>
-          <ul class="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3" data-stagger="60">
-            <?php foreach ($careers as $i => $c): ?>
-              <li class="group flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-card">
-                <span class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl <?= ['tint-blue', 'tint-green', 'tint-violet', 'tint-amber', 'tint-cyan', 'tint-rose'][$i % 6] ?> transition group-hover:scale-110"><?= icon(['briefcase-business', 'trending-up', 'target', 'rocket', 'chart-column', 'users'][$i % 6], 'h-5 w-5') ?></span>
-                <span class="text-sm font-semibold text-brand-900"><?= e($c) ?></span>
-              </li>
-            <?php endforeach; ?>
-          </ul>
+        <section id="careers" aria-labelledby="careers-title">
+          <h2 id="careers-title"><?= $isCert ? 'Where these skills help' : 'Career opportunities' ?></h2>
+          <p class="pg-lead"><?= $isCert ? 'Roles and goals this course prepares you for.' : 'Roles this program prepares you for.' ?></p>
+          <ul class="pg-roles"><?php foreach ($careers as $c): ?><li><?= e($c) ?></li><?php endforeach; ?></ul>
+          <?php if (is_file(__DIR__ . '/placement.php')): ?><p class="pg-note">GIMT gives placement assistance, not a job guarantee. <a href="<?= e(site_url('placement')) ?>" class="link-arrow">How it works<?= icon('arrow-right', 'h-4 w-4') ?></a></p><?php endif; ?>
           <?php if ($recruiters): ?>
-            <div class="mt-8 rounded-2xl border border-slate-100 bg-slate-50/80 p-5">
-              <div class="flex flex-wrap items-center justify-between gap-2"><h3 class="font-display font-bold text-brand-900">Top Recruiters</h3><?php if (is_file(__DIR__ . '/placement.php')): ?><a href="<?= e(site_url('placement')) ?>" class="link-arrow text-sm">Placement assistance<?= icon('arrow-right', 'h-4 w-4') ?></a><?php endif; ?></div>
-              <ul class="mt-4 flex flex-wrap gap-2">
-                <?php foreach ($recruiters as $r): ?><li class="flex h-14 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2 transition hover:-translate-y-0.5 hover:shadow-card"><?php if (!empty($r['logo'])): ?><img src="<?= e($r['logo']) ?>" alt="<?= e($r['name']) ?>" title="<?= e($r['name']) ?>"<?= seo_ld_img_dims($r['logo']) ?> class="h-7 w-auto max-w-[8.5rem] object-contain" loading="lazy" decoding="async"><?php else: ?><span class="font-display text-sm font-extrabold tracking-tight text-slate-700"><?= e($r['name']) ?></span><?php endif; ?></li><?php endforeach; ?>
-              </ul>
-            </div>
+            <h3>Recruiters</h3>
+            <ul class="mt-4 flex flex-wrap gap-2">
+              <?php foreach ($recruiters as $r): ?><li class="flex h-14 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2"><?php if (!empty($r['logo'])): ?><img src="<?= e($r['logo']) ?>" alt="<?= e($r['name']) ?>" title="<?= e($r['name']) ?>"<?= seo_ld_img_dims($r['logo']) ?> class="h-7 w-auto max-w-[8.5rem] object-contain" loading="lazy" decoding="async"><?php else: ?><span class="font-display text-sm font-extrabold tracking-tight text-slate-700"><?= e($r['name']) ?></span><?php endif; ?></li><?php endforeach; ?>
+            </ul>
           <?php endif; ?>
         </section>
       <?php endif; ?>
 
       <?php if ($details !== ''): ?>
-        <!-- Complete program details (Academics › Programs › "Complete program details", rich text) -->
-        <section id="details" class="mt-14 scroll-mt-28" aria-labelledby="details-title">
-          <h2 id="details-title" class="font-display text-2xl font-extrabold text-brand-900">Complete Program Details</h2>
+        <!-- Complete details (Academics › Programs › "Complete program details", rich text) -->
+        <section id="details" aria-labelledby="details-title">
+          <h2 id="details-title">Complete <?= $isCert ? 'course' : 'program' ?> details</h2>
           <?php
-          // one collapsible panel per <h3> heading of the rich text (the first one open); text before the first heading stays on top
+          // one closed panel per <h3> heading of the rich text; text before the first heading stays on top
           $intro = $details;
           $parts = [];
           if (preg_match_all('~<h3[^>]*>(.*?)</h3>(.*?)(?=<h3[\s>]|\z)~s', $details, $dm, PREG_SET_ORDER)) {
@@ -617,18 +521,13 @@ $nav = array_filter([
               }
           }
           ?>
-          <?php if (!$parts): ?>
-            <div class="prose-site program-details mt-5"><?= $details ?></div>
-          <?php else: ?>
-            <?php if ($intro !== ''): ?><div class="prose-site program-details mt-5"><?= $intro ?></div><?php endif; ?>
+          <?php if ($intro !== ''): ?><div class="prose-site program-details mt-5"><?= $intro ?></div><?php endif; ?>
+          <?php if ($parts): ?>
             <div class="mt-5 space-y-3">
-              <?php foreach ($parts as $k => [$ptitle, $pbody]): ?>
-                <details class="detail-panel group overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm"<?= $k === 0 ? ' open' : '' ?>>
-                  <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 font-display text-[16px] font-bold text-brand-900 hover:bg-slate-50/70">
-                    <span class="flex items-center gap-3"><span class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg tint-navy text-xs font-extrabold"><?= $k + 1 ?></span><?= e($ptitle) ?></span>
-                    <?= icon('chevron-down', 'h-5 w-5 shrink-0 text-slate-400 transition-transform group-open:rotate-180') ?>
-                  </summary>
-                  <div class="prose-site program-details border-t border-slate-100 px-5 pb-5 pt-1"><?= $pbody ?></div>
+              <?php foreach ($parts as [$ptitle, $pbody]): ?>
+                <details class="acc-item">
+                  <summary><?= e($ptitle) ?></summary>
+                  <div class="prose-site program-details px-5 pb-5"><?= $pbody ?></div>
                 </details>
               <?php endforeach; ?>
             </div>
@@ -638,83 +537,85 @@ $nav = array_filter([
 
       <?php if ($faculty): ?>
         <!-- Faculty -->
-        <section id="faculty" class="mt-14 scroll-mt-28" aria-labelledby="faculty-title">
-          <div class="flex flex-wrap items-end justify-between gap-3">
-            <div><h2 id="faculty-title" class="font-display text-2xl font-extrabold text-brand-900">Learn From Our Faculty</h2><p class="mt-1 text-slate-600"><?= e($p['department_name'] ?? '') ?></p></div>
-            <a href="<?= e(site_url('faculty?department=' . strtolower((string) $p['department_code'])) . '#directory') ?>" class="link-arrow text-sm">All department faculty<?= icon('arrow-right', 'h-4 w-4') ?></a>
+        <section id="faculty" aria-labelledby="faculty-title">
+          <div class="pg-head">
+            <div><h2 id="faculty-title">Faculty</h2><p class="pg-lead"><?= e($p['department_name'] ?? '') ?></p></div>
+            <a href="<?= e(site_url('faculty?department=' . strtolower((string) $p['department_code'])) . '#directory') ?>" class="link-arrow">All department faculty<?= icon('arrow-right', 'h-4 w-4') ?></a>
           </div>
-          <ul class="mt-5 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4" data-stagger="60">
+          <ul class="grid gap-x-8 gap-y-5 sm:grid-cols-2">
             <?php foreach ($faculty as $f): $fn = sa_person_name($f); ?>
-              <li class="flex flex-col items-center rounded-2xl border border-slate-200/80 bg-white p-4 text-center shadow-sm transition hover:-translate-y-0.5 hover:shadow-card sm:p-5">
-                <?= sa_avatar($f['photo'], $fn, (int) $f['id'], 'h-16 w-16 text-lg shadow-soft') ?>
-                <p class="mt-3 font-display text-[15px] font-bold leading-snug text-brand-900"><?= e($fn) ?></p>
-                <p class="text-xs font-semibold text-accent-800"><?= e($f['designation']) ?></p>
-                <?php if ($f['qualification']): ?><p class="mt-1.5 text-xs leading-relaxed text-slate-500"><?= e(str_limit($f['qualification'], 60)) ?></p><?php endif; ?>
+              <li class="flex items-center gap-4">
+                <?= sa_avatar($f['photo'], $fn, (int) $f['id'], 'h-16 w-16 text-lg') ?>
+                <div class="min-w-0">
+                  <p class="text-[16px] font-semibold leading-snug text-brand-900"><?= e($fn) ?></p>
+                  <p class="text-[14.5px] text-slate-600"><?= e($f['designation']) ?><?= $f['qualification'] ? ', ' . e(str_limit($f['qualification'], 60)) : '' ?></p>
+                </div>
               </li>
             <?php endforeach; ?>
           </ul>
         </section>
       <?php endif; ?>
 
-      <!-- FAQs -->
-      <section id="faqs" class="mt-14 scroll-mt-28" aria-labelledby="faqs-title">
-        <h2 id="faqs-title" class="mb-5 font-display text-2xl font-extrabold text-brand-900">Frequently Asked Questions</h2>
-        <?= faq_accordion($faqs, ['mode' => 'single', 'defaultOpen' => 0]) ?>
+      <!-- Questions (the same items as the FAQPage JSON-LD) -->
+      <section id="faqs" aria-labelledby="faqs-title">
+        <span id="quick-answers" class="pg-anchor"></span>
+        <h2 id="faqs-title" class="mb-6">Questions about <?= e($short) ?></h2>
+        <?= faq_accordion(sa_plain_faqs(array_merge($quick, $faqs)), ['mode' => 'single', 'defaultOpen' => -1]) ?>
       </section>
     </div>
 
-    <!-- Sidebar -->
-    <aside class="lg:col-span-4" aria-label="Apply for <?= e($short) ?>">
-      <div class="space-y-4 lg:sticky lg:top-24">
-        <div class="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-card">
-          <p class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-accent-800"><span class="live-dot pulse-ring" aria-hidden="true"></span><?= e($session && (int) ($session['admissions_open'] ?? 0) ? 'Admissions Open ' . $session['name'] : 'Admissions ' . ($session['name'] ?? '')) ?></p>
-          <?php if ($fee !== ''): ?>
-            <p class="mt-3 font-display text-3xl font-extrabold text-brand-900"><?= e(money($p['fee_per_year'])) ?> <span class="text-base font-semibold text-slate-500"><?= e(trim((string) ($p['fee_label'] ?: '/ Year'))) ?></span></p>
-          <?php endif; ?>
-          <p class="mt-1 text-sm text-slate-500"><?= e($duration) ?> · <?= e($level) ?><?= $p['intake_capacity'] ? ' · ' . (int) $p['intake_capacity'] . ' seats' : '' ?></p>
-          <div class="mt-5 grid gap-2.5">
-            <?= button_link('Apply Now', $applyPath, 'accent', ['shine' => true, 'class' => 'w-full']) ?>
-            <a href="<?= e(sa_brochure_url($p)) ?>" target="_blank" rel="noopener" class="btn btn-outline w-full"><?= icon('download', 'h-4 w-4') ?>Download Brochure<span class="sr-only"> (opens in a new tab)</span></a>
-          </div>
+    <!-- Apply card: follows the page on wide screens (phones have the hero buttons and the bottom bar). Its button is indigo:
+         the orange Apply button of the header or the hero is always in the same view -->
+    <aside class="hidden lg:col-span-4 lg:block" aria-label="Apply for <?= e($short) ?>">
+      <div class="pg-apply lg:sticky lg:top-24">
+        <p class="pg-apply-title"><?= e($short) ?></p>
+        <?php if ($fee !== ''): ?><p class="pg-apply-fee"><?= e(money($p['fee_per_year'])) ?> <span><?= e(trim((string) ($p['fee_label'] ?: '/ Year'))) ?></span></p><?php endif; ?>
+        <p class="pg-apply-text"><?= e(sa_admission_window()) ?>.</p>
+        <div class="mt-5 grid gap-3">
+          <?= button_link('Apply Now', $applyPath, 'explore', ['class' => 'w-full']) ?>
+          <?= button_link('Request a call back', '#enquire', 'outline', ['class' => 'w-full', 'icon' => '']) ?>
         </div>
-        <?= sa_counselling_form(['program_id' => $id, 'source' => 'program-page', 'title' => 'Have Questions About ' . $short . '?', 'subtitle' => 'Get a free call back from our admission counsellors.', 'submit' => 'Request a Call Back']) ?>
-        <?php if ($wa = sa_whatsapp_url('Hello GIMT, I would like to know more about ' . $short . '.')): ?>
-          <a href="<?= e($wa) ?>" target="_blank" rel="noopener" class="group flex items-center gap-3.5 rounded-2xl border border-emerald-100 bg-emerald-50/70 p-4 transition hover:-translate-y-0.5 hover:border-emerald-200 hover:shadow-card">
-            <span class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#25D366] text-white shadow-sm"><?= icon('whatsapp-brand', 'h-6 w-6') ?></span>
-            <span class="min-w-0 flex-1"><span class="block font-display text-[15px] font-bold text-brand-900">Chat on WhatsApp</span><span class="block text-xs text-slate-600">Quick answers about <?= e($short) ?></span></span>
-            <?= icon('chevron-right', 'h-4 w-4 text-slate-400 transition group-hover:translate-x-1') ?><span class="sr-only">(opens in a new tab)</span>
-          </a>
-        <?php endif; ?>
+        <?php if ($wa): ?><a href="<?= e($wa) ?>" target="_blank" rel="noopener" class="pg-apply-link"><?= icon('whatsapp-brand', 'h-5 w-5') ?>Chat on WhatsApp<span class="sr-only"> about <?= e($short) ?> (opens in a new tab)</span></a><?php endif; ?>
       </div>
     </aside>
   </div>
 <?= section_close() ?>
 
 <?php if ($testimonials): ?>
-<?= section_open(['bg' => 'gradient', 'pattern' => 'grid', 'label' => 'Student stories']) ?>
-  <div class="mb-10 max-w-2xl"<?= reveal_attr('fade-up') ?>>
-    <p class="eyebrow mb-2">Student Stories</p>
-    <h2 class="section-title !text-white">What Our <?= e($short) ?> Students Say</h2>
-  </div>
-  <?= testimonial_slider($testimonials, ['theme' => 'dark', 'ariaLabel' => $short . ' student stories', 'perView' => ['base' => 1.1, 'sm' => 2, 'lg' => 3, 'xl' => 3]]) ?>
+<?= section_open(['bg' => 'surface', 'label' => 'Student stories']) ?>
+  <?= section_heading('What our ' . $short . ' students say') ?>
+  <?= testimonial_slider($testimonials, ['ariaLabel' => $short . ' student stories', 'perView' => ['base' => 1.1, 'sm' => 2, 'lg' => 3, 'xl' => 3]]) ?>
 <?= section_close() ?>
 <?php endif; ?>
 
+<!-- Call-back form -->
+<?= section_open(['bg' => 'light', 'label' => 'Request a call back']) ?>
+  <div class="grid gap-8 lg:grid-cols-12 lg:gap-12">
+    <div class="lg:col-span-5">
+      <h2 class="section-title">Talk to a counsellor about <?= e($short) ?></h2>
+      <p class="section-lead">Ask about eligibility, fees<?= $isCert ? ' or the next start date' : ', scholarships or your application' ?>. The call is free.</p>
+      <ul class="linklist mt-6">
+        <li><a href="tel:<?= e(preg_replace('/\s+/', '', $phone)) ?>"><?= icon('phone', 'pg-link-icon') ?><span><span class="linklist-title"><?= e($phone) ?></span><?php if ($hours !== ''): ?><span class="linklist-text"><?= e($hours) ?></span><?php endif; ?></span></a></li>
+        <?php if ($wa): ?><li><a href="<?= e($wa) ?>" target="_blank" rel="noopener"><?= icon('whatsapp-brand', 'pg-link-icon is-wa') ?><span class="linklist-title">Chat on WhatsApp</span><span class="sr-only">(opens in a new tab)</span></a></li><?php endif; ?>
+      </ul>
+    </div>
+    <div class="lg:col-span-7"><?= sa_counselling_form(['program_id' => $id, 'source' => 'program-page', 'title' => 'Request a call back', 'title_tag' => 'h3', 'wide' => true]) ?></div>
+  </div>
+<?= section_close() ?>
+
 <?php if ($related): ?>
-<?= section_open(['id' => 'related', 'bg' => 'light']) ?>
-  <?php if ($isCert): ?>
-    <?= section_heading('Related Courses', 'Other certificate courses learners interested in ' . $short . ' also take.', 'You may also like', 'left', '<a href="' . e(site_url('certifications')) . '" class="link-arrow">All certificate courses' . icon('arrow-right', 'h-4 w-4') . '</a>') ?>
-    <?= carousel(array_map(fn ($r) => $r['level'] === 'Certificate' ? cert_card($r) : sa_program_card($r), $related), ['ariaLabel' => 'Related courses', 'perView' => ['base' => 1.1, 'sm' => 2, 'lg' => 3], 'gap' => 24]) ?>
-  <?php else: ?>
-    <?= section_heading('Related Programs', 'Explore other programs students interested in ' . $short . ' also consider.', 'You may also like', 'left', '<a href="' . e(site_url('programs')) . '" class="link-arrow">All programs' . icon('arrow-right', 'h-4 w-4') . '</a>') ?>
-    <?= carousel(array_map(fn ($r) => sa_program_card($r), $related), ['ariaLabel' => 'Related programs', 'perView' => ['base' => 1.1, 'sm' => 2, 'lg' => 3], 'gap' => 24]) ?>
-  <?php endif; ?>
+<?= section_open(['id' => 'related']) ?>
+  <?= $isCert
+      ? section_heading('Related courses', '', '', 'left', '<a href="' . e(site_url('certifications')) . '" class="link-arrow">All certificate courses' . icon('arrow-right', 'h-4 w-4') . '</a>')
+      : section_heading('Related programs', '', '', 'left', '<a href="' . e(site_url('programs')) . '" class="link-arrow">All programs' . icon('arrow-right', 'h-4 w-4') . '</a>') ?>
+  <div class="pg-cards grid gap-6 sm:grid-cols-2 lg:grid-cols-3"><?php foreach ($related as $r): ?><?= $r['level'] === 'Certificate' ? cert_card($r) : sa_program_card($r) ?><?php endforeach; ?></div>
 <?= section_close() ?>
 <?php endif; ?>
 
 <?php site_footer([
-    'cta_title' => 'Ready to Join ' . $short . ' at GIMT?',
-    'cta_text' => $isCert ? 'Learn practical skills in ' . strtolower($duration) . ' and earn a GIMT course completion certificate.' : 'Admissions ' . ($session['name'] ?? '') . ': ' . lcfirst(sa_admission_window()) . '. Application (registration) fee ' . sa_application_fee() . '.',
+    'cta_title' => $isCert ? 'Start the ' . $short . ' course' : 'Study ' . $short . ' at GIMT',
+    'cta_text' => $isCert ? 'Learn practical skills in ' . strtolower($duration) . ' and earn a GIMT course completion certificate.' : 'Admissions ' . ($session['name'] ?? '') . ': ' . lcfirst(sa_admission_window()) . '. Application fee ' . sa_application_fee() . '.',
     'cta_primary' => ['label' => 'Apply for ' . $short, 'url' => $applyPath],
-    'cta_secondary' => ['label' => 'Download Brochure', 'url' => sa_brochure_path($p), 'icon' => 'download'],
-]);
+    'cta_secondary' => ['label' => 'Download brochure', 'url' => sa_brochure_path($p), 'icon' => 'download'],
+    'mobile_cta' => $applyBar ? ['apply' => ['label' => 'Apply Now', 'url' => $applyPath]] : false,
+] + ($isCert ? ['cta_image' => 'assets/images/site/facility-classroom.jpg'] : []));

@@ -1,0 +1,63 @@
+/* ============================================================================ Number cards under the hero (hm_stat_cards() in includes/partials/home.php) */
+.nx { position: relative; z-index: 10; padding-top: 3rem; }
+.nx.is-overlap { margin-top: -3.5rem; padding-top: 0; background: linear-gradient(to bottom, transparent 3.5rem, var(--c-warm) 3.5rem); }
+.nx-cards { display: grid; gap: 1rem; }
+.nx-card { --k1: #1D4ED8; --k2: #4F8DFF; position: relative; display: flex; min-width: 0; flex-direction: column; overflow: hidden; border: 1px solid var(--c-border); border-radius: 20px; background: radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--k2) 17%, transparent), transparent 62%), var(--c-surface); padding: 1.35rem 1.4rem 1.2rem; box-shadow: 0 18px 40px -26px rgb(11 21 84 / .5); transition: box-shadow .25s ease, border-color .25s ease; }
+.nx-teal { --k1: #0A6E6B; --k2: #17B8A6; }
+.nx-orange { --k1: #C2410C; --k2: #FF8A3D; }
+.nx-pink { --k1: #B81C63; --k2: #FF5C9A; }
+.nx-violet { --k1: #5B3CC4; --k2: #9B7BFF; }
+.nx-green { --k1: #0B7A45; --k2: #2FC27A; }
+.nx-card::before { content: ''; position: absolute; inset: 0 0 auto; height: 5px; background: linear-gradient(90deg, var(--k1), var(--k2)); }
+.nx-card:hover { border-color: color-mix(in srgb, var(--k1) 45%, transparent); box-shadow: 0 26px 48px -24px color-mix(in srgb, var(--k1) 60%, transparent); }
+.nx-top { display: flex; align-items: center; gap: 1.1rem; padding: .35rem 0 0 .35rem; }
+.nx-icon { position: relative; display: inline-flex; height: 60px; width: 60px; flex: none; align-items: center; justify-content: center; border-radius: 50%; color: #fff; background: linear-gradient(140deg, var(--k2), var(--k1) 70%); box-shadow: 0 12px 22px -10px var(--k1); transition: transform .35s cubic-bezier(.2, 1.4, .4, 1); }
+.nx-icon::after { content: ''; position: absolute; inset: -7px; border-radius: 50%; border: 2px dashed color-mix(in srgb, var(--k1) 45%, transparent); }
+.nx-icon svg { height: 28px; width: 28px; }
+.nx-card:hover .nx-icon { transform: rotate(-6deg) scale(1.05); }
+.nx-figure { min-width: 0; }
+.nx-value { display: block; font-family: theme('fontFamily.display'); font-size: clamp(2.5rem, 2rem + 1.4vw, 3.25rem); font-weight: 800; line-height: 1; letter-spacing: -.02em; color: var(--k1); font-variant-numeric: tabular-nums; }
+.nx-label { display: block; margin-top: .25rem; font-size: 16px; font-weight: 700; color: var(--c-heading); }
+.nx-text { margin-top: 1rem; font-size: 15px; line-height: 1.55; color: var(--c-body); }
+.nx-bar { display: flex; gap: 4px; height: 10px; margin-top: .95rem; }
+.nx-bar span { min-width: 10px; border-radius: 6px; background: var(--part, var(--k1)); }
+.nx-card :is(.nx-bar span, .nx-legend li):nth-child(2) { --part: #12A594; }
+.nx-card :is(.nx-bar span, .nx-legend li):nth-child(3) { --part: #F0762B; }
+.nx-card :is(.nx-bar span, .nx-legend li):nth-child(4) { --part: #E0387F; }
+.nx-legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .1rem .9rem; margin-top: .6rem; font-size: 14px; }
+.nx-legend :is(a, span) { display: flex; min-height: 30px; align-items: center; gap: .4rem; color: var(--c-body); }
+.nx-legend a:hover { color: var(--k1); text-decoration: underline; text-underline-offset: 3px; }
+.nx-legend i { height: 10px; width: 10px; flex: none; border-radius: 3px; background: var(--part, var(--k1)); }
+.nx-legend b { font-weight: 700; color: var(--c-heading); }
+.nx-tags { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .9rem; }
+.nx-tags li { border-radius: 8px; background: color-mix(in srgb, var(--k1) 9%, transparent); padding: .25rem .6rem; font-size: 13.5px; font-weight: 600; line-height: 1.4; color: color-mix(in srgb, var(--k1) 82%, #000); }
+.nx-tags .is-more { background: none; padding-left: .2rem; color: var(--c-body); }
+.nx-link { display: inline-flex; min-height: 40px; align-items: center; gap: .45rem; align-self: flex-start; margin-top: auto; padding-top: .9rem; font-size: 15px; font-weight: 700; color: var(--k1); }
+.nx-link svg { transition: transform .25s ease; }
+.nx-link:hover { text-decoration: underline; text-underline-offset: 4px; }
+.nx-link:hover svg { transform: translateX(4px); }
+@media (min-width: 640px) and (max-width: 1023.98px) {
+  .nx-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .nx-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@media (min-width: 1024px) {
+  .nx-cards { grid-template-columns: repeat(min(var(--cols, 3), 4), minmax(0, 1fr)); gap: 1.25rem; }
+  .nx-cards:has(> :nth-child(5)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media screen and (prefers-reduced-motion: no-preference) {
+  html.js:not(.no-motion) .nx-card .nx-bar span { transform-origin: 0 50%; transition: transform .9s cubic-bezier(.2, .8, .2, 1) calc(.35s + var(--t) * .12s); }
+  html.js:not(.no-motion) .nx-card:not(.is-visible) .nx-bar span { transform: scaleX(0); }
+  html.js:not(.no-motion) .nx-card .nx-tags li { transition: opacity .4s ease .4s, transform .5s cubic-bezier(.2, 1.3, .4, 1) .4s; }
+  html.js:not(.no-motion) .nx-card:not(.is-visible) .nx-tags li { opacity: 0; transform: scale(.8); }
+  .nx-card.is-visible .nx-icon::after { animation: hx-turn 22s linear infinite; }
+}
+@media screen {
+  [data-theme="dark"] .nx-card { --k1: #8FB4FF; --k2: #3D7BFF; }
+  [data-theme="dark"] .nx-teal { --k1: #5FE3D2; --k2: #12907F; }
+  [data-theme="dark"] .nx-orange { --k1: #FFB07A; --k2: #E0591B; }
+  [data-theme="dark"] .nx-pink { --k1: #FF9CC3; --k2: #D62B78; }
+  [data-theme="dark"] .nx-violet { --k1: #C0AEFF; --k2: #7352E8; }
+  [data-theme="dark"] .nx-green { --k1: #7BE3AB; --k2: #14935A; }
+  [data-theme="dark"] .nx-icon { color: #0B1426; background: linear-gradient(140deg, var(--k1), color-mix(in srgb, var(--k1) 70%, var(--k2))); }
+  [data-theme="dark"] .nx-tags li { color: var(--k1); }
+}

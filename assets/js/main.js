@@ -49,6 +49,20 @@
   if (openBtn) openBtn.addEventListener('click', function () { setMenu(true); });
   $$('[data-menu-close]').forEach(function (el) { el.addEventListener('click', function () { setMenu(false); }); });
 
+  /* Desktop menus and the Login menu: the buttons open / close their panel (CSS: .nav-item[data-open]) */
+  var setNav = function (item) {
+    $$('[data-nav-toggle]').forEach(function (b) {
+      var it = b.closest('.nav-item'), on = it === item;
+      if (it) it.toggleAttribute('data-open', on);
+      b.setAttribute('aria-expanded', on ? 'true' : 'false');
+    });
+  };
+  $$('[data-nav-toggle]').forEach(function (b) {
+    b.addEventListener('click', function () { var it = b.closest('.nav-item'); setNav(it && it.hasAttribute('data-open') ? null : it); });
+  });
+  document.addEventListener('click', function (e) { if (!e.target.closest('.nav-item')) setNav(null); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setNav(null); });
+
   /* Search overlay */
   var search = $('#site-search');
   var setSearch = function (open) {

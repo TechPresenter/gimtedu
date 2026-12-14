@@ -48,7 +48,7 @@ export function emptyValue(f: ShapeField): unknown {
 export function emptyItem(fields: ShapeField[] = []): Data {
   const out: Data = {};
   fields.forEach((f) => {
-    out[f.name] = emptyValue(f);
+    if (f.type !== 'group') out[f.name] = emptyValue(f);
   });
   return out;
 }

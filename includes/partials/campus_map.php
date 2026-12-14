@@ -149,7 +149,7 @@ function hm_campus_map(): array
                 array_slice(array_values($amenities), 0, 5)
             ))),
             'image' => $img('campus-hostel.jpg'), 'image_alt' => 'On-campus hostel building for students',
-            'link' => ['label' => 'Hostel details', 'url' => site_url('campus') . '#hostel'],
+            'link' => ['label' => 'Hostel details', 'url' => site_url('hostel')],
         ],
         [
             'id' => 'sports', 'name' => 'Sports Complex', 'category' => 'sports', 'icon' => 'trophy', 'x' => 910, 'y' => 205,
@@ -173,7 +173,7 @@ function hm_campus_map(): array
             'description' => 'Visitor and student parking near the main gate, and the bay where the college buses pick up and drop students.',
             'facts' => array_values(array_filter([$routes ? $plural($routes, 'bus route', 'bus routes') : 'College bus service', 'Visitor parking', 'Near the main gate'])),
             'image' => null, 'image_alt' => '',
-            'link' => ['label' => 'Transport', 'url' => site_url('campus') . '#transport'],
+            'link' => ['label' => 'Transport', 'url' => site_url('campus')],
         ],
         [
             'id' => 'lawn', 'name' => 'Central Lawn & Green Zones', 'category' => 'green', 'icon' => 'trees', 'x' => 600, 'y' => 446,

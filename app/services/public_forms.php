@@ -808,9 +808,9 @@ function pf_submit_contact(array $in): array
         if (trim((string) $recent['message']) !== $data['message'] && !str_contains((string) $recent['message'], $data['message'])) {
             db_update('contact_messages', ['message' => mb_substr($recent['message'] . "\n\n— Added " . date('d M Y, g:i A') . " —\n" . $data['message'], 0, 65000)], 'id = ?', [(int) $recent['id']]);
             log_activity('update', 'contact_messages', (int) $recent['id'], sprintf('Website contact message from %s: follow-up added to the earlier message', $data['name']));
-            return ['id' => (int) $recent['id'], 'duplicate' => true, 'message' => 'Thank you, ' . pf_first_name($data['name']) . '! We have added this to your earlier message — our team will reply within 24 hours.'];
+            return ['id' => (int) $recent['id'], 'duplicate' => true, 'message' => 'Thank you, ' . pf_first_name($data['name']) . '! We have added this to your earlier message — our team will reply within one working day.'];
         }
-        return ['id' => (int) $recent['id'], 'duplicate' => true, 'message' => 'Thank you, ' . pf_first_name($data['name']) . '! We already have your message and will reply within 24 hours.'];
+        return ['id' => (int) $recent['id'], 'duplicate' => true, 'message' => 'Thank you, ' . pf_first_name($data['name']) . '! We already have your message and will reply within one working day.'];
     }
     $id = db_insert('contact_messages', [
         'name' => mb_substr($data['name'], 0, 150), 'email' => $data['email'], 'phone' => mb_substr((string) $data['phone'], 0, 20),
@@ -822,7 +822,7 @@ function pf_submit_contact(array $in): array
     try { require_once APP_ROOT . '/app/whatsapp_hook.php'; gimt_wa_event('GIMT_CONTACT_FORM', ['contact_message_id' => $id, 'name' => $data['name'], 'phone' => $data['phone'], 'email' => $data['email'], 'subject' => $data['subject'] ?: $type['subject'], 'enquiry_type' => $type['type'], 'source' => 'website'], ['dedupe_key' => 'cm:' . $id, 'source' => 'website']); } catch (\Throwable $waE) { error_log('[GIMT] WhatsApp hook: ' . $waE->getMessage()); }
     $mailed = pf_send_ack('contact_received', $data['email'], ['name' => $data['name'], 'subject' => $data['subject'] ?: $type['subject'], 'message' => $data['message']],
         ['related_type' => 'contact_message', 'related_id' => $id]);
-    return ['id' => $id, 'message' => 'Thank you, ' . pf_first_name($data['name']) . '! Your message has been received. Our team will get back to you within 24 hours'
+    return ['id' => $id, 'message' => 'Thank you, ' . pf_first_name($data['name']) . '! Your message has been received. Our team will get back to you within one working day'
         . ($mailed ? ' — a copy has been sent to your email.' : '.')];
 }
 
@@ -978,7 +978,7 @@ function pf_submit_enquiry(array $in): array
     log_activity('create', 'enquiries', $id, sprintf('Website enquiry from %s for %s (%s)', $data['name'], $what, $pageLabel));
     try { require_once APP_ROOT . '/app/whatsapp_hook.php'; gimt_wa_event(gimt_wa_enquiry_code($form, !empty($program)), ['enquiry_id' => $id, 'name' => $data['name'], 'phone' => $data['phone'], 'email' => $data['email'], 'city' => $data['city'], 'state' => $data['state'] ?? null, 'program_id' => $program['id'] ?? null, 'program_name' => $program['name'] ?? $interest, 'form' => $form, 'page' => $page, 'message' => $data['message'], 'callback_time' => is_string($in['callback_time'] ?? null) ? mb_substr($in['callback_time'], 0, 60) : null, 'consent' => pf_truthy($in['consent'] ?? ''), 'utm_source' => $data['utm_source'], 'utm_campaign' => $data['utm_campaign'], 'source' => 'website'], ['dedupe_key' => 'enq:' . $id, 'source' => 'website']); } catch (\Throwable $waE) { error_log('[GIMT] WhatsApp hook: ' . $waE->getMessage()); }
     pf_send_ack('enquiry_received', $data['email'], ['name' => $data['name'], 'program' => $program ? $program['name'] : ($interest ?: 'our programs')], ['related_type' => 'enquiry', 'related_id' => $id]);
-    return ['id' => $id, 'message' => 'Thank you, ' . pf_first_name($data['name']) . '! Our admission counsellor will call you within 24 hours.'];
+    return ['id' => $id, 'message' => 'Thank you, ' . pf_first_name($data['name']) . '! Our admission counsellor will call you within one working day.'];
 }
 
 /* ------------------------------------------------------------------
@@ -1305,6 +1305,9 @@ function pf_validate_application(array $in, array $files): array
     }
     // Address: country (default India) -> state (India: a state / UT) -> city -> postal code (per-country format)
     $countryIso = pf_check_address($errors, $data, ['postal_required' => true, 'postal_label' => null]);
+    if ($countryIso !== 'IN' && $data['pincode'] === null) {
+        unset($errors['pincode']);   // outside India the postal code is optional, like in the browser check (sf_apply_script)
+    }
     if ($countryIso === 'IN' && $data['state'] === null && !isset($errors['state'])) {
         $errors['state'] = 'State is required.';
     }

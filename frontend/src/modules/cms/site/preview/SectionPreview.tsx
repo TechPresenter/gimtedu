@@ -1,10 +1,12 @@
+import { useState } from 'react';
 import clsx from 'clsx';
 import { ArrowRight, CalendarDays, ChevronDown, CircleCheck, CirclePlay, Quote, Star } from 'lucide-react';
 import { formatDate, formatNumber } from '@/lib/format';
+import { useCmsSchema } from '../api';
 import { CmsIcon } from '../icons';
 import type { Data, HomeSection } from '../types';
 import { CtaBlock, PlacementBlock, StatsRow } from './BlockPreview';
-import { Band, Heading, Img, Pill, ProgramCard, RecruiterLogo, hasLink, paragraphs, spotlightSlides, tintFor, useCols, usePreview } from './kit';
+import { Band, Heading, Img, Pill, ProgramCard, RecruiterLogo, hasLink, paragraphs, spotlightSlides, statText, tintFor, useCols, usePreview } from './kit';
 
 const arr = (v: unknown): Data[] => (Array.isArray(v) ? (v as Data[]) : []);
 const categoryLabel: Record<string, string> = { all: 'All Programs', ug: 'Undergraduate', pg: 'Postgraduate', management: 'Management', technology: 'Technology', commerce: 'Commerce', diploma: 'Diploma', certificate: 'Certificate' };
@@ -15,7 +17,7 @@ export function SectionPreview({ section }: { section: Pick<HomeSection, 'key' |
   const c = section.content ?? {};
   switch (key) {
     case 'hero':
-      return <HeroSection title={title} subtitle={subtitle} c={c} />;
+      return c.layout === 'layered' ? <HeroSection title={title} subtitle={subtitle} c={c} /> : <HeroSlider title={title} subtitle={subtitle} c={c} />;
     case 'stats':
       return <StatsSection title={title} subtitle={subtitle} c={c} />;
     case 'features':
@@ -30,6 +32,8 @@ export function SectionPreview({ section }: { section: Pick<HomeSection, 'key' |
       return <JourneySection title={title} subtitle={subtitle} c={c} />;
     case 'campus_life':
       return <CampusSection title={title} subtitle={subtitle} c={c} />;
+    case 'zones':
+      return <ZonesSection title={title} subtitle={subtitle} c={c} />;
     case 'placements':
       return <PlacementBlock d={{ ...c, heading: title, subheading: subtitle, show_offers: c.show_top_offers, show_recruiters: false }} bg="light" pad="normal" />;
     case 'recruiters':
@@ -137,8 +141,107 @@ function HeroSection({ title, subtitle, c }: P) {
   );
 }
 
+/** Slider (and the navy split layout, which has one slide): text, enquiry form and person photo. The dots change the slide. */
+function HeroSlider({ title, subtitle, c }: P) {
+  const { mobile } = usePreview();
+  const { data: schema } = useCmsSchema();
+  const [at, setAt] = useState(0);
+  const split = c.layout === 'split';
+  const first: Data = { eyebrow: c.badge, title, highlight: c.highlight, text: subtitle, cta: c.primary_cta, cta2: c.secondary_cta, photo: c.person_image, photo_size: c.photo_size, photo_shift: c.photo_shift, theme: c.theme, color1: c.color1, color2: c.color2, color3: c.color3 };
+  const slides = split ? [first] : [first, ...arr(c.slides)];
+  const s = slides[Math.min(at, slides.length - 1)];
+  const themes = schema?.sections.find((x) => x.key === 'hero')?.fields.find((f) => f.name === 'theme')?.options;
+  const own = [s.color1 || '#0B1554', s.color2 || '#5B34C8', s.color3 || '#FFD166', s.color3 || '#FFD166'];
+  const [from, to, line, button] = split ? ['#071A3B', '#0B2A5B', '#FF9A70', '#D03E16'] : s.theme === 'custom' ? own : themes?.find((o) => o.value === (s.theme || 'royal'))?.colors ?? ['#0B1554', '#5B34C8', '#FFD166', '#D9360B'];
+  const radius = { rounded: '14px', square: '6px' }[String(c.button_style)] ?? '999px';
+  const darkText = !split && s.theme !== 'royal' && s.theme !== 'ink' && s.theme !== undefined;
+  const showForm = split || c.show_form !== false;
+  const figure = (
+    <div className={clsx('relative mx-auto w-full overflow-hidden', mobile ? 'h-[300px] max-w-[240px]' : 'h-[430px] max-w-[280px]')}>
+      {c.photo_shape !== 'none' && <span className="absolute inset-x-0 bottom-0 top-[16%]" style={{ background: `color-mix(in srgb, ${to} 55%, #fff)`, borderRadius: c.photo_shape === 'card' ? 24 : '160px 160px 20px 20px' }} />}
+      {!!s.photo && <Img src={s.photo} alt="" className="absolute bottom-0 left-1/2 !object-contain object-bottom" style={{ height: `${0.98 * (Number(s.photo_size) || 100)}%`, width: '170%', maxWidth: 'none', transform: `translateX(calc(-50% + ${Number(s.photo_shift) || 0}%))` }} />}
+    </div>
+  );
+  return (
+    <section className="relative overflow-hidden text-white" style={{ background: `linear-gradient(105deg, ${from} 4%, ${to})` }}>
+      <div className={clsx('mx-auto grid items-center gap-8', mobile ? 'grid-cols-1 px-5 pb-12 pt-8' : clsx('max-w-[1160px] px-8 pb-16 pt-10', showForm ? 'grid-cols-[40fr_30fr_30fr]' : 'grid-cols-[7fr_5fr]'))}>
+        <div>
+          {!!s.eyebrow && <p className="inline-flex items-center gap-2 rounded-full border border-white/30 bg-white/10 px-3.5 py-1.5 text-[13px] font-bold"><span className="h-2 w-2 rounded-full" style={{ background: line }} />{s.eyebrow}</p>}
+          <h1 className={clsx('mt-4 font-display font-extrabold leading-[1.1] tracking-[-0.02em] text-white', mobile ? 'text-[34px]' : 'text-[44px]')}>
+            <span className="block">{s.title || 'Headline'}</span>
+            {!!s.highlight && <span className="block" style={{ color: line }}>{s.highlight}</span>}
+          </h1>
+          {!!s.text && <p className="mt-4 text-[16px] leading-relaxed text-white/85">{s.text}</p>}
+          <div className="mt-6 flex flex-wrap gap-3">
+            {hasLink(s.cta) && <span className="inline-flex items-center gap-2 px-5 py-3 text-sm font-bold" style={{ background: button, color: darkText ? '#1F1300' : '#fff', borderRadius: radius }}>{s.cta.label}<ArrowRight className="h-4 w-4" /></span>}
+            {hasLink(s.cta2) && <span className="inline-flex items-center gap-2 border border-white/60 px-5 py-3 text-sm font-bold" style={{ borderRadius: radius }}>{s.cta2.label}</span>}
+          </div>
+          {slides.length > 1 && (
+            <div className="mt-6 flex items-center gap-2">
+              {slides.map((x, i) => (
+                <button key={i} type="button" onClick={() => setAt(i)} aria-label={`Show slide ${i + 1}: ${String(x.title ?? '')}`} aria-current={x === s} className="py-2">
+                  <span className={clsx('block h-2 rounded-full', x === s ? 'w-12' : 'w-6 bg-white/35')} style={x === s ? { background: line } : undefined} />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        {!mobile && c.photo_side === 'middle' && figure}
+        {showForm && (
+          <div className={clsx('overflow-hidden rounded-2xl bg-white text-[#17224D] shadow-xl', mobile && 'order-last')}>
+            <div className="px-5 py-4" style={c.form_style === 'color' || c.form_style === undefined ? { background: to, color: '#fff' } : undefined}>
+              <p className="font-display text-lg font-bold">{c.form_title || 'Talk to an Admission Expert'}</p>
+              <p className="text-xs opacity-90">{c.form_subtitle || 'Get a Free Career Counselling Session'}</p>
+            </div>
+            <div className="space-y-3 px-5 pb-5 pt-4">
+              {['Full name', 'Mobile number', 'Email address', 'Program'].map((l) => (
+                <div key={l}>
+                  <p className="text-xs font-semibold">{l}</p>
+                  <div className="mt-1 h-9 rounded-lg border border-[#D9DEEE] bg-[#F8F9FE]" />
+                </div>
+              ))}
+              <p className="bg-[#D03E16] py-3 text-center text-sm font-bold text-white" style={{ borderRadius: radius }}>{c.form_button || 'Request a free call'}</p>
+            </div>
+          </div>
+        )}
+        {(mobile || c.photo_side !== 'middle') && figure}
+      </div>
+    </section>
+  );
+}
+
+const statTone: Record<string, string> = { blue: '#1D4ED8', teal: '#0A6E6B', orange: '#C2410C', pink: '#B81C63', violet: '#5B3CC4', green: '#0B7A45' };
+
+/** Colourful number cards; the live breakdown under each number is added by the website. */
+function StatCards({ items }: { items: Data[] }) {
+  const { mobile, data } = usePreview();
+  const tones = Object.keys(statTone);
+  return (
+    <div className={clsx('grid gap-4', mobile ? 'grid-cols-1' : items.length === 2 ? 'grid-cols-2' : items.length === 4 ? 'grid-cols-4' : 'grid-cols-3')}>
+      {items.map((s, i) => {
+        const tone = statTone[String(s.color)] ?? statTone[tones[i % tones.length]];
+        return (
+          <div key={i} className="rounded-[20px] border border-[#E3E7F3] bg-white p-5 shadow-sm" style={{ borderTop: `5px solid ${tone}` }}>
+            <div className="flex items-center gap-4">
+              <span className="inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-white" style={{ background: tone }}><CmsIcon name={s.icon} className="h-6 w-6" /></span>
+              <div>
+                <p className="font-display text-[40px] font-extrabold leading-none" style={{ color: tone }}>{statText(s, data?.stats)}</p>
+                <p className="mt-1 text-sm font-bold text-[#0B2A5B]">{s.label}</p>
+              </div>
+            </div>
+            <p className="mt-3 text-[13px] leading-relaxed text-[#4A5568]">{s.detail || (s.source ? 'The website adds the live details here.' : '')}</p>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function StatsSection({ title, subtitle, c }: P) {
   const items = arr(c.items);
+  if ((c.variant ?? 'details') === 'details') {
+    return <section className="bg-[#F5F2EE] px-6 py-8"><div className="mx-auto max-w-[1160px]"><StatCards items={items} /></div></section>;
+  }
   if (c.variant === 'band') {
     return (
       <Band bg="dark" grid>
@@ -409,6 +512,33 @@ function EventsSection({ title, subtitle, c }: P) {
           </div>
         )}
       </div>
+    </Band>
+  );
+}
+
+/** Zones and office counts mirror zones_list() in includes/partials/zones.php; the real map shows in the "website" preview. */
+const ZONES: [string, string, number, string][] = [
+  ['North Zone', 'Noida', 9, '#5B4B8A'], ['Central Zone', 'Bhopal', 2, '#94700F'], ['West Zone', 'Mumbai', 3, '#B0552A'],
+  ['North-East Zone', 'Guwahati', 8, '#3A7650'], ['East Zone', 'Patna', 4, '#2C6AA3'], ['South Zone', 'Bengaluru', 5, '#9C3D5E'],
+];
+
+function ZonesSection({ title, subtitle, c }: P) {
+  const cols = useCols(3);
+  return (
+    <Band>
+      <Heading eyebrow={c.eyebrow} title={title} sub={subtitle} />
+      <div className={clsx('grid gap-3', cols)}>
+        {ZONES.map(([name, hq, offices, color]) => (
+          <div key={name} className="flex items-center gap-3 rounded-2xl border border-[#E5DED6] bg-white px-4 py-3">
+            <span className="h-8 w-8 shrink-0 rounded-lg" style={{ background: color }} />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-bold text-[#0B2A5B]">{name}</span>
+              <span className="block text-xs text-[#4A5568]">{hq} · {offices} offices</span>
+            </span>
+          </div>
+        ))}
+      </div>
+      <p className="mt-4 text-xs text-slate-500">The website shows these zones on a map of India.{c.view_all?.label ? ` Button: ${String(c.view_all.label)}` : ''}</p>
     </Band>
   );
 }

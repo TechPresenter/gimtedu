@@ -201,7 +201,7 @@ return function (array $opts): void {
     db_transaction(function () use ($courses, $existing, $sort, $deptId, $images, $eligDefault): void {
         // the footer "Certificate" link now points at the certificate courses page (/programs?category=certificate redirects there anyway)
         if (db_table_exists('menu_items')) {
-            db_exec("UPDATE menu_items SET title = 'Certificate Courses', url = '/certifications' WHERE url = '/programs?category=certificate'");
+            db_exec("UPDATE menu_items SET title = 'Certificate Courses', url = '/certifications', page_id = NULL WHERE url = '/programs?category=certificate'");
         }
         // the school now runs every group, not only digital marketing / analytics (only the original demo text is replaced)
         db_exec("UPDATE departments SET description = 'Short-term certificate courses in management, computers, communication, AI and career skills.'

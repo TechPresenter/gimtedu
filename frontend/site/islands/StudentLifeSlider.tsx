@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { ArrowLeft, ArrowRight, Hand, Pause, Play } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Pause, Play } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useInView, usePageVisible, useStaticMode } from '../lib/hooks';
 import type { IslandBaseProps } from '../lib/types';
@@ -7,8 +7,8 @@ import type { IslandBaseProps } from '../lib/types';
 export interface StudentLifeItem {
   src: string;
   alt: string;
+  /** '' = the photo is shown without a caption */
   caption: string;
-  tag?: string;
   /** YouTube / Vimeo / mp4 URL — the card becomes a play button that opens the site lightbox. */
   video?: string | null;
 }
@@ -177,53 +177,41 @@ export default function StudentLifeSlider({ items, ariaLabel = 'Student life', i
         )}
       >
         {items.map((it, i) => {
-          const wide = i % 3 === 0;
           const body = (
             <>
-              <img src={it.src} alt={it.alt} className="h-[340px] w-full object-cover transition duration-700 group-hover:scale-[1.04] sm:h-[400px]" loading="lazy" decoding="async" draggable={false} />
-              <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-brand-950/80 via-brand-950/5 to-transparent" aria-hidden="true" />
-              {it.tag && <span className="absolute left-4 top-4 rounded-full bg-white/90 px-3 py-1 text-[11.5px] font-bold text-brand-900">{it.tag}</span>}
+              <img src={it.src} alt={it.alt} loading="lazy" decoding="async" draggable={false} />
               {it.video && (
-                <span className="absolute right-4 top-4 inline-flex h-11 w-11 items-center justify-center rounded-full bg-accent-600 text-white shadow-lg">
+                <span className="absolute right-4 top-4 inline-flex h-11 w-11 items-center justify-center rounded-full bg-accent-600 text-white">
                   <Play className="h-4 w-4 translate-x-px" aria-hidden="true" />
                 </span>
               )}
-              <span className="absolute inset-x-5 bottom-5 text-left font-display text-[16px] font-bold leading-snug text-white">{it.caption}</span>
+              {it.caption && <figcaption>{it.caption}</figcaption>}
             </>
           );
-          const cls = clsx('group relative shrink-0 snap-start overflow-hidden rounded-[26px] bg-warm-2', wide ? 'w-[82%] sm:w-[440px]' : 'w-[64%] sm:w-[300px]');
           return it.video ? (
             <button
               key={i}
               type="button"
-              className={clsx(cls, 'text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500')}
+              className="student-life-card"
               onClick={() => openVideo(it)}
-              aria-label={`Play video: ${it.caption}`}
+              aria-label={`Play video: ${it.caption || it.alt}`}
               aria-roledescription="slide"
             >
               {body}
             </button>
           ) : (
-            <figure key={i} className={cls} aria-roledescription="slide" aria-label={`${i + 1} of ${items.length}: ${it.caption}`}>
+            <figure key={i} className="student-life-card" aria-roledescription="slide" aria-label={`${i + 1} of ${items.length}${it.caption ? `: ${it.caption}` : ''}`}>
               {body}
             </figure>
           );
         })}
       </div>
 
-      <div className="mt-5 flex items-center justify-between gap-4">
+      <div className="mt-4 flex items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-4">
-          <p className="font-display text-[15px] font-extrabold tabular-nums text-brand-900" aria-live="polite" aria-atomic="true">
-            {String(index + 1).padStart(2, '0')}
-            <span className="font-semibold text-slate-400"> / {String(items.length).padStart(2, '0')}</span>
+          <p className="text-[15px] font-semibold tabular-nums text-slate-600" aria-live="polite" aria-atomic="true">
+            {index + 1} of {items.length}
           </p>
-          <span className="relative hidden h-1 w-40 overflow-hidden rounded-full bg-warm sm:block" aria-hidden="true">
-            <span className="absolute inset-y-0 left-0 w-full origin-left rounded-full bg-accent-600 transition-transform duration-500" style={{ transform: `scaleX(${(index + 1) / items.length})` }} />
-          </span>
-          <span className="hidden items-center gap-1.5 text-[13px] text-slate-500 md:inline-flex">
-            <Hand className="h-4 w-4" aria-hidden="true" />
-            Drag or swipe to explore
-          </span>
         </div>
         <div className="flex items-center gap-2">
           {autoplay && (

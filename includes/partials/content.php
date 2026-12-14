@@ -255,26 +255,56 @@ function cp_policy_icon(string $slug): string
     ][$slug] ?? 'file-text';
 }
 
-/** Related pages: parent, siblings (same parent) and children — published only, max $limit. [{title, url, excerpt}] */
-function cp_related_pages(array $page, int $limit = 6): array
+/**
+ * Where a path sits in the header menu: ['title' => its menu label, 'text' => its menu description, 'group' => the other
+ * links of the same menu group], or null when the menu has no link to it.
+ */
+function cp_menu_place(string $path): ?array
+{
+    foreach (site_menu('header') as $top) {
+        $links = (array) ($top['children'] ?? []);
+        foreach ($links as $i => $it) {
+            if (rtrim((string) ($it['url'] ?? ''), '/') === rtrim($path, '/')) {
+                unset($links[$i]);
+                return ['title' => (string) $it['title'], 'text' => (string) ($it['description'] ?? ''), 'group' => array_values($links)];
+            }
+        }
+    }
+    return null;
+}
+
+/**
+ * Related pages (max $limit): children, siblings and the parent of the page, topped up with the links of its menu group.
+ * The menu label and description are used when there are any (two pages may share a title). [{title, url, excerpt}]
+ */
+function cp_related_pages(array $page, int $limit = 4): array
 {
     $out = [];
     $id = (int) $page['id'];
     $parent = (int) ($page['parent_id'] ?? 0);
-    $all = cp_published_pages();
-    foreach ($all as $p) {
-        if ((int) $p['id'] === $id || cp_is_policy($p) || $p['slug'] === 'policies') {
-            continue;
-        }
+    foreach (cp_published_pages() as $p) {
         $isChild = (int) $p['parent_id'] === $id;
         $isSibling = $parent && (int) $p['parent_id'] === $parent;
         $isParent = $parent && (int) $p['id'] === $parent;
-        if (($isChild || $isSibling || $isParent) && cp_url_ok(cms_page_url($p))) {
-            $out[] = ['title' => $p['title'], 'url' => cms_page_url($p), 'excerpt' => (string) ($p['excerpt'] ?: $p['subtitle']), 'rank' => $isParent ? 0 : ($isChild ? 1 : 2), 'sort' => (int) $p['sort_order']];
+        if ((int) $p['id'] === $id || cp_is_policy($p) || $p['slug'] === 'policies' || !($isChild || $isSibling || $isParent) || !cp_url_ok(cms_page_url($p))) {
+            continue;
+        }
+        $url = cms_page_url($p);
+        $menu = cp_menu_place($url);
+        $out[$url] = ['title' => ($menu['title'] ?? '') ?: $p['title'], 'url' => $url, 'excerpt' => ($menu['text'] ?? '') ?: (string) ($p['excerpt'] ?: $p['subtitle']),
+            'rank' => $isChild ? 0 : ($isSibling ? 1 : 2), 'sort' => (int) $p['sort_order']];
+    }
+    uasort($out, fn ($a, $b) => [$a['rank'], $a['sort'], $a['title']] <=> [$b['rank'], $b['sort'], $b['title']]);
+    foreach (cp_menu_place(cms_page_url($page))['group'] ?? [] as $it) {
+        $url = (string) ($it['url'] ?? '');
+        if (count($out) >= $limit) {
+            break;
+        }
+        if (!isset($out[$url]) && !str_contains($url, '#') && cp_url_ok($url)) {
+            $out[$url] = ['title' => (string) $it['title'], 'url' => $url, 'excerpt' => (string) ($it['description'] ?? '')];
         }
     }
-    usort($out, fn ($a, $b) => [$a['rank'], $a['sort'], $a['title']] <=> [$b['rank'], $b['sort'], $b['title']]);
-    return array_slice($out, 0, $limit);
+    return array_slice(array_values($out), 0, $limit);
 }
 
 /**
@@ -313,17 +343,26 @@ function cp_prepare_html(string $html): array
         }
         $used[$slug] = true;
         $h->setAttribute('id', $slug);
-        $h->setAttribute('class', trim($h->getAttribute('class') . ' scroll-mt-28'));
         if (strtolower($h->tagName) === 'h2') {
             $toc[] = ['id' => $slug, 'text' => $text];
         }
     }
     foreach (iterator_to_array($xp->query('.//table', $root)) as $table) {
         $wrap = $doc->createElement('div');
-        $wrap->setAttribute('class', 'cp-table-wrap');
-        $wrap->setAttribute('role', 'region');
-        $wrap->setAttribute('tabindex', '0');
-        $wrap->setAttribute('aria-label', 'Table (scrolls sideways on small screens)');
+        // phones: a two-column table keeps its columns; a wider one is shown as one block per row, each value with the
+        // heading of its column (data-label) — assets/css/src/refine-institute.css
+        $heads = [];
+        foreach ($xp->query('.//thead//th', $table) as $th) {
+            $heads[] = trim(preg_replace('/\s+/u', ' ', $th->textContent));
+        }
+        if (count($heads) > 2) {
+            foreach ($xp->query('.//tbody/tr', $table) as $tr) {
+                foreach ($xp->query('./td|./th', $tr) as $i => $cell) {
+                    $cell->setAttribute('data-label', $heads[$i] ?? '');
+                }
+            }
+        }
+        $wrap->setAttribute('class', 'cp-table-wrap' . (count($heads) > 2 ? ' is-stack' : ''));
         $table->parentNode->replaceChild($wrap, $table);
         $wrap->appendChild($table);
     }
@@ -383,17 +422,16 @@ function cp_page_description(array $page): string
  */
 function cp_prose_class(): string
 {
-    return 'prose-site cp-prose max-w-none [&_h2:first-child]:mt-0 [&_h2]:scroll-mt-28 [&_h2]:border-t [&_h2]:border-warm-2 [&_h2]:pt-8 [&_h2:first-child]:border-0 [&_h2:first-child]:pt-0 [&_h3]:scroll-mt-28 [&_li]:pl-1 [&_strong]:text-brand-900'
-        . ' [&_.placeholder-note]:rounded-md [&_.placeholder-note]:bg-amber-100 [&_.placeholder-note]:px-1.5 [&_.placeholder-note]:py-0.5 [&_.placeholder-note]:text-[0.92em] [&_.placeholder-note]:font-semibold [&_.placeholder-note]:text-amber-950 [&_.placeholder-note]:ring-1 [&_.placeholder-note]:ring-amber-300 [&_.placeholder-note]:[box-decoration-break:clone] [&_.placeholder-note]:[-webkit-box-decoration-break:clone]'
-        . ' [&_.cp-table-wrap]:my-6 [&_.cp-table-wrap]:overflow-x-auto [&_.cp-table-wrap]:rounded-2xl [&_.cp-table-wrap]:border [&_.cp-table-wrap]:border-warm-2 [&_.cp-table-wrap_table]:my-0 [&_.cp-table-wrap_table]:min-w-[520px] [&_.cp-table-wrap_th]:border-warm-2 [&_.cp-table-wrap_th]:bg-warm [&_.cp-table-wrap_td]:border-warm-2 [&_.cp-table-wrap_td]:align-top';
+    return 'prose-site cp-prose max-w-none [&_h2:first-child]:mt-0 [&_h2]:border-t [&_h2]:border-warm-2 [&_h2]:pt-8 [&_h2:first-child]:border-0 [&_h2:first-child]:pt-0 [&_li]:pl-1 [&_strong]:text-brand-900'
+        . ' [&_.placeholder-note]:rounded-md [&_.placeholder-note]:bg-amber-100 [&_.placeholder-note]:px-1.5 [&_.placeholder-note]:py-0.5 [&_.placeholder-note]:text-[0.92em] [&_.placeholder-note]:font-semibold [&_.placeholder-note]:text-amber-950 [&_.placeholder-note]:ring-1 [&_.placeholder-note]:ring-amber-300 [&_.placeholder-note]:[box-decoration-break:clone] [&_.placeholder-note]:[-webkit-box-decoration-break:clone]';
 }
 
 /** Table-of-contents list (h2 anchors). */
 function cp_toc_list(array $toc, string $class = ''): string
 {
-    $html = '<ol class="space-y-0.5 text-sm' . ($class !== '' ? ' ' . e($class) : '') . '">';
+    $html = '<ol class="cp-toc' . ($class !== '' ? ' ' . e($class) : '') . '">';
     foreach ($toc as $t) {
-        $html .= '<li><a href="#' . e($t['id']) . '" class="block rounded-xl border-l-2 border-transparent px-3 py-2 leading-snug text-slate-600 transition hover:bg-warm hover:text-brand-900 aria-[current=true]:border-accent-600 aria-[current=true]:bg-accent-50 aria-[current=true]:font-semibold aria-[current=true]:text-brand-900">'
+        $html .= '<li><a href="#' . e($t['id']) . '">'
             . e(preg_replace('/^\d+[.)]\s*/', '', $t['text'])) . '</a></li>';
     }
     return $html . '</ol>';
@@ -402,29 +440,30 @@ function cp_toc_list(array $toc, string $class = ''): string
 /** "Need help?" card with the office contacts. */
 function cp_help_card(array $c, bool $policy = false): string
 {
-    $html = '<div class="rounded-[22px] bg-brand-900 p-6 text-white/80 shadow-card">'
-        . '<p class="flex items-center gap-2 font-display text-lg font-extrabold text-white">' . icon('messages-square', 'h-5 w-5 text-accent-300') . ($policy ? 'Questions about a policy?' : 'Need help?') . '</p>'
-        . '<p class="mt-2 text-sm">' . ($policy ? 'Write to us or call the office during working hours — we will be glad to help.' : 'Our team is happy to help — ' . e($c['hours']) . '.') . '</p>'
-        . '<ul class="mt-4 space-y-2.5 text-sm">'
-        . '<li><a href="mailto:' . e($c['email']) . '" class="inline-flex items-center gap-2 font-semibold text-white underline-offset-2 hover:underline">' . icon('mail', 'h-4 w-4 text-accent-300') . e($c['email']) . '</a></li>'
-        . '<li><a href="' . e(cp_tel($c['phone'])) . '" class="inline-flex items-center gap-2 font-semibold text-white underline-offset-2 hover:underline">' . icon('phone', 'h-4 w-4 text-accent-300') . e($c['phone']) . '</a></li>'
-        . '<li class="inline-flex items-center gap-2">' . icon('clock', 'h-4 w-4 text-accent-300') . e($c['hours']) . '</li></ul></div>';
+    $html = '<div class="card p-5"><p class="font-display text-[17px] font-bold text-brand-900">' . ($policy ? 'Questions about a policy?' : 'Need help?') . '</p>'
+        . '<p class="mt-1.5 text-[14.5px] text-slate-600">' . ($policy ? 'Write to us or call the office during working hours.' : 'Our team is happy to help.') . '</p>'
+        . '<ul class="cp-contact">'
+        . '<li>' . icon('mail', 'h-4 w-4') . '<a href="mailto:' . e($c['email']) . '">' . e($c['email']) . '</a></li>'
+        . '<li>' . icon('phone', 'h-4 w-4') . '<a href="' . e(cp_tel($c['phone'])) . '">' . e($c['phone']) . '</a></li>'
+        . '<li>' . icon('clock', 'h-4 w-4') . '<span>' . preg_replace('/, (.+)$/', ', <span class="whitespace-nowrap">$1</span>', e($c['hours'])) . '</span></li>'
+        . ($policy ? '<li>' . icon('map-pin', 'h-4 w-4') . '<a href="' . e(site_url('contact')) . '">Contact the office</a></li>' : '') . '</ul></div>';
     return $html;
 }
 
-/** Grid of policy cards (Policies & Disclosures hub). */
+/** List of all policies: name, one line and date (Policies & Disclosures hub). */
 function cp_policy_grid(array $policies): string
 {
     if (!$policies) {
         return '<p class="mt-10 rounded-2xl border border-dashed border-warm-2 p-8 text-center text-slate-600">Policies will be published here shortly.</p>';
     }
-    $html = '<h2 class="sr-only">All policies</h2><ul class="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3" data-stagger="50">';
+    // one common date is said once, beside the heading; different dates are shown with each policy
+    $dates = array_unique(array_map(fn ($p) => format_date($p['updated']), $policies));
+    $html = '<div class="mt-12 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1"><h2 class="font-display text-2xl font-extrabold text-brand-900">All policies</h2>'
+        . (count($dates) === 1 ? '<p class="text-[14.5px] text-slate-600">All updated ' . e(reset($dates)) . '</p>' : '') . '</div><ul class="linklist cp-linkcols mt-5">';
     foreach ($policies as $p) {
-        $html .= '<li class="group relative flex h-full flex-col rounded-[22px] border border-warm-2 bg-white p-6 shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-card">'
-            . '<span class="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-accent-50 text-accent-600 transition group-hover:bg-accent-600 group-hover:text-white">' . icon($p['icon'], 'h-5 w-5') . '</span>'
-            . '<h3 class="mt-4 font-display text-lg font-extrabold text-brand-900"><a href="' . e(site_url(ltrim($p['url'], '/'))) . '" class="stretched-link">' . e($p['title']) . '</a></h3>'
-            . ($p['excerpt'] !== '' ? '<p class="mt-2 line-clamp-3 text-sm leading-relaxed text-slate-600">' . e($p['excerpt']) . '</p>' : '')
-            . '<span class="mt-auto flex items-center justify-between pt-5 text-xs text-slate-500"><span>Updated ' . e(format_date($p['updated'])) . '</span>' . icon('arrow-right', 'h-4 w-4 text-accent-600 transition group-hover:translate-x-1') . '</span></li>';
+        $html .= '<li><a href="' . e(site_url(ltrim($p['url'], '/'))) . '"><span class="min-w-0 flex-1"><span class="linklist-title">' . e($p['title']) . '</span>'
+            . ($p['excerpt'] !== '' ? '<span class="linklist-text">' . e($p['excerpt']) . '</span>' : '')
+            . (count($dates) > 1 ? '<span class="linklist-meta mt-1 block">Updated ' . e(format_date($p['updated'])) . '</span>' : '') . '</span>' . icon('arrow-right') . '</a></li>';
     }
     return $html . '</ul>';
 }
@@ -474,7 +513,7 @@ function cp_section_open(array $settings, string $label = '', string $class = ''
     $bg = ['white' => 'white', 'light' => 'light', 'cream' => 'cream', 'sand' => 'sand', 'dark' => 'navy'][$settings['background'] ?? 'white'] ?? 'white';
     $pad = in_array($settings['padding'] ?? 'normal', ['normal', 'tight', 'none'], true) ? ($settings['padding'] ?? 'normal') : 'normal';
     $anchor = preg_match('/^[a-z0-9-]{1,60}$/', (string) ($settings['anchor'] ?? '')) ? $settings['anchor'] : '';
-    return section_open(['id' => $anchor ?: null, 'bg' => $bg, 'padding' => $pad, 'label' => $label ?: null, 'class' => trim('scroll-mt-24 ' . $class)]);
+    return section_open(['id' => $anchor ?: null, 'bg' => $bg, 'padding' => $pad, 'label' => $label ?: null, 'class' => $class]);
 }
 
 /** Eyebrow + h2 + subheading of a block (nothing when the block has no heading). */
@@ -494,17 +533,10 @@ function cp_button($link, string $variant, array $o = []): string
     return $l ? button_link($l['label'], $l['url'], $variant, $o) : '';
 }
 
-/**
- * CTA-system variant for a secondary CMS button (Design v3): brochure / download → outline "brochure", callback / call →
- * soft "callback", anything else (Explore Courses, Contact …) → navy "explore".
- */
-function cp_secondary_variant($link): string
+/** Orange is only for Apply / Register; every other main CMS button is indigo. */
+function cp_primary_variant($link): string
 {
-    $label = strtolower((string) (is_array($link) ? ($link['label'] ?? '') : ''));
-    if (preg_match('/brochure|download|prospectus/', $label)) {
-        return 'brochure';
-    }
-    return preg_match('/callback|call back|call us/', $label) ? 'callback' : 'explore';
+    return preg_match('/apply|regist|enrol/i', (string) (is_array($link) ? ($link['label'] ?? '') : '')) ? 'apply' : 'explore';
 }
 
 /**
@@ -513,7 +545,7 @@ function cp_secondary_variant($link): string
  */
 function cp_hero_from_block(array $d, array $crumbs, string $fallbackTitle): void
 {
-    $actions = cp_button($d['primary_cta'] ?? null, 'apply', ['magnetic' => true]) . cp_button($d['secondary_cta'] ?? null, cp_secondary_variant($d['secondary_cta'] ?? null));
+    $actions = cp_button($d['primary_cta'] ?? null, cp_primary_variant($d['primary_cta'] ?? null)) . cp_button($d['secondary_cta'] ?? null, 'brochure');
     $chips = [];
     foreach ((array) ($d['chips'] ?? []) as $c) {
         if (is_array($c) && trim((string) ($c['label'] ?? '')) !== '') {
@@ -522,18 +554,13 @@ function cp_hero_from_block(array $d, array $crumbs, string $fallbackTitle): voi
     }
     $opts = ['eyebrow' => trim((string) ($d['eyebrow'] ?? '')) ?: null, 'actions' => $actions, 'image_alt' => (string) ($d['image_alt'] ?? ''),
         'size' => ($d['size'] ?? 'md') === 'lg' ? 'lg' : 'md', 'align' => ($d['align'] ?? 'left') === 'center' ? 'center' : 'left'];
-    // "Small photo" of the block = the inset on the corner of the banner photo (blank: page_hero() picks a campus photo)
-    $inset = trim((string) ($d['image2'] ?? ''));
-    if ($inset !== '') {
-        $opts['image2'] = $inset;
-    }
     page_hero(
         trim((string) ($d['title'] ?? '')) ?: $fallbackTitle,
         trim((string) ($d['highlight'] ?? '')),
         $crumbs,
         trim((string) ($d['image'] ?? '')),
         trim((string) ($d['text'] ?? '')),
-        $chips,
+        count($chips) > 1 ? $chips : [], // a single label under the line says nothing
         $opts
     );
 }
@@ -645,7 +672,7 @@ function cp_block_hero_band(array $d, array $s): string
     }
     $img = trim((string) ($d['image'] ?? ''));
     $center = ($d['align'] ?? 'left') === 'center' || $img === '';
-    $actions = cp_button($d['primary_cta'] ?? null, 'apply') . cp_button($d['secondary_cta'] ?? null, cp_secondary_variant($d['secondary_cta'] ?? null));
+    $actions = cp_button($d['primary_cta'] ?? null, cp_primary_variant($d['primary_cta'] ?? null)) . cp_button($d['secondary_cta'] ?? null, 'brochure');
     $html = cp_section_open($s, $title, 'overflow-hidden');
     $html .= '<div class="grid items-center gap-10' . ($center ? '' : ' lg:grid-cols-12') . '">';
     $html .= '<div class="' . ($center ? 'mx-auto max-w-3xl text-center' : 'lg:col-span-7') . '"' . reveal_attr() . '>';
@@ -670,27 +697,38 @@ function cp_block_hero_band(array $d, array $s): string
     }
     $html .= '</div>';
     if (!$center) {
-        $html .= '<div class="lg:col-span-5"' . reveal_attr('zoom-in', 120) . '><div class="img-zoom overflow-hidden rounded-[28px] shadow-pop"><img src="' . e(site_image($img)) . '" alt="' . e($d['image_alt'] ?? '') . '" loading="lazy" decoding="async"' . cp_img_dims($img) . ' class="aspect-[4/3] h-full w-full object-cover"></div></div>';
+        $html .= '<div class="lg:col-span-5"><div class="overflow-hidden rounded-3xl"><img src="' . e(site_image($img)) . '" alt="' . e($d['image_alt'] ?? '') . '" loading="lazy" decoding="async"' . cp_img_dims($img) . ' class="aspect-[4/3] h-full w-full object-cover"></div></div>';
     }
     return $html . '</div>' . section_close();
 }
 
-/** Rich text block. */
+/**
+ * Rich text block. Left-aligned text with a heading uses the page columns (heading left, text right), so every block of a
+ * page starts on the same edge. A list whose items all start with a bold term ("Integrity — we are …") becomes a
+ * definition list: term | explanation.
+ */
 function cp_block_text_html(array $d, array $s): string
 {
     [$html] = cp_prepare_html(sanitize_html((string) ($d['html'] ?? '')));
     if ($html === '') {
         return '';
     }
+    $html = (string) preg_replace_callback('#<ul>((?:\s*<li>\s*<strong>[^<]+</strong>\s*(?:—|–|:|-)\s(?:(?!</?li>).)+</li>)+)\s*</ul>#us', function ($m) {
+        preg_match_all('#<li>\s*<strong>([^<]+)</strong>\s*(?:—|–|:|-)\s((?:(?!</li>).)+)</li>#us', $m[1], $rows, PREG_SET_ORDER);
+        return '<dl class="cp-defs">' . implode('', array_map(fn ($r) => '<div><dt>' . rtrim($r[1], ': ') . '</dt><dd>' . mb_strtoupper(mb_substr($r[2], 0, 1)) . mb_substr($r[2], 1) . '</dd></div>', $rows)) . '</dl>';
+    }, $html);
     $width = ['narrow' => 'max-w-2xl', 'normal' => 'max-w-3xl', 'wide' => 'max-w-5xl'][$d['width'] ?? 'normal'] ?? 'max-w-3xl';
     $center = ($d['align'] ?? 'left') === 'center';
     $heading = trim((string) ($d['heading'] ?? ''));
     $dark = ($s['background'] ?? '') === 'dark';
-    return cp_section_open($s, $heading)
-        . '<div class="mx-auto ' . $width . ($center ? ' text-center' : '') . '"' . reveal_attr() . '>'
-        . ($heading !== '' ? '<h2 class="section-title !text-[clamp(1.6rem,1.1rem+1.8vw,2.3rem)]">' . e($heading) . '</h2>' : '')
-        . '<div class="prose-site cp-prose' . ($dark ? ' !text-white/80 [&_a]:!text-accent-300 [&_h2]:!text-white [&_h3]:!text-white' : '') . ($heading !== '' ? ' mt-4' : '') . '">' . $html . '</div></div>'
-        . section_close();
+    $prose = 'prose-site cp-prose' . ($dark ? ' !text-white/80 [&_a]:!text-accent-300 [&_h2]:!text-white [&_h3]:!text-white' : '');
+    $h2 = $heading !== '' ? '<h2 class="section-title">' . e($heading) . '</h2>' : '';
+    if ($center || $h2 === '') {
+        $body = '<div class="' . ($center ? 'mx-auto text-center ' : '') . $width . '">' . $h2 . '<div class="' . $prose . ($h2 !== '' ? ' mt-4' : '') . '">' . $html . '</div></div>';
+    } else {
+        $body = '<div class="grid gap-x-12 gap-y-4 lg:grid-cols-12"><div class="lg:col-span-4">' . $h2 . '</div><div class="' . $prose . ' lg:col-span-8">' . $html . '</div></div>';
+    }
+    return cp_section_open($s, $heading) . $body . section_close();
 }
 
 /** Single image block. */
@@ -701,14 +739,14 @@ function cp_block_image(array $d, array $s): string
         return '';
     }
     $width = ['normal' => 'max-w-3xl', 'wide' => 'max-w-5xl', 'full' => 'max-w-none'][$d['width'] ?? 'normal'] ?? 'max-w-3xl';
-    $tag = '<img src="' . e(site_image($img)) . '" alt="' . e($d['alt'] ?? '') . '" loading="lazy" decoding="async"' . cp_img_dims($img) . ' class="h-auto w-full rounded-[24px] object-cover">';
+    $tag = '<img src="' . e(site_image($img)) . '" alt="' . e($d['alt'] ?? '') . '" loading="lazy" decoding="async"' . cp_img_dims($img) . ' class="h-auto w-full rounded-2xl object-cover">';
     if (cp_url_ok($d['link'] ?? '')) {
-        $tag = '<a href="' . e(cms_link($d['link'])) . '" class="img-zoom block overflow-hidden rounded-[24px]">' . $tag . '</a>';
+        $tag = '<a href="' . e(cms_link($d['link'])) . '" class="block overflow-hidden rounded-2xl">' . $tag . '</a>';
     }
     $caption = trim((string) ($d['caption'] ?? ''));
     return cp_section_open($s, $caption ?: (string) ($d['alt'] ?? ''))
-        . '<figure class="mx-auto ' . $width . '"' . reveal_attr('zoom-in') . '>' . $tag
-        . ($caption !== '' ? '<figcaption class="mt-3 text-center text-sm text-slate-500">' . e($caption) . '</figcaption>' : '') . '</figure>'
+        . '<figure class="figure mx-auto ' . $width . '">' . $tag
+        . ($caption !== '' ? '<figcaption>' . e($caption) . '</figcaption>' : '') . '</figure>'
         . section_close();
 }
 
@@ -724,8 +762,8 @@ function cp_block_video(array $d, array $s): string
     $poster = trim((string) ($d['poster'] ?? ''));
     $caption = trim((string) ($d['caption'] ?? ''));
     return cp_section_open($s, $title)
-        . '<div class="mx-auto max-w-4xl"' . reveal_attr('zoom-in') . '>'
-        . video_lightbox(['url' => $url, 'title' => $title, 'label' => $title, 'poster' => $poster !== '' ? site_image($poster) : null, 'variant' => 'thumb', 'aspect' => $aspect, 'className' => 'rounded-[24px] bg-brand-900'])
+        . '<div class="mx-auto max-w-4xl">'
+        . video_lightbox(['url' => $url, 'title' => $title, 'label' => $title, 'poster' => $poster !== '' ? site_image($poster) : null, 'variant' => 'thumb', 'aspect' => $aspect, 'className' => 'rounded-2xl bg-brand-900'])
         . ($caption !== '' ? '<p class="mt-3 text-center text-sm text-slate-500">' . e($caption) . '</p>' : '') . '</div>'
         . section_close();
 }
@@ -739,38 +777,43 @@ function cp_block_cards(array $d, array $s): string
     }
     $style = in_array($d['style'] ?? 'icon', ['icon', 'image', 'person', 'pastel'], true) ? ($d['style'] ?? 'icon') : 'icon';
     $cols = ['2' => 'sm:grid-cols-2', '3' => 'sm:grid-cols-2 lg:grid-cols-3', '4' => 'sm:grid-cols-2 lg:grid-cols-4'][(string) ($d['columns'] ?? '3')] ?? 'sm:grid-cols-2 lg:grid-cols-3';
-    $tileTint = ['lavender' => 'lavender', 'sky' => 'sky', 'aqua' => 'aqua', 'cream' => 'sun', 'sand' => 'sand', 'orange' => 'orange', 'ink' => 'navy'];
-    $pastelTint = ['lavender' => 'lavender', 'sky' => 'sky', 'aqua' => 'aqua', 'cream' => 'cream', 'sand' => 'sand', 'orange' => 'blush', 'ink' => 'lavender'];
-    $cycle = ['lavender', 'sky', 'aqua', 'sand', 'blush', 'pistachio'];
     $html = cp_section_open($s, (string) ($d['heading'] ?? '')) . cp_block_heading($d);
-    $html .= '<div class="grid gap-5 ' . $cols . '" data-stagger="80">';
+    // "Pastel" cards are text only. Without links they are a list, not cards: rows with a line on top, so a last row that
+    // is not full leaves no hole.
+    if ($style === 'pastel' && !array_filter($items, fn ($i) => cp_url_ok($i['url'] ?? ''))) {
+        $html .= '<ul class="cp-rows ' . $cols . '">';
+        foreach ($items as $it) {
+            $html .= '<li><h3>' . e($it['title']) . '</h3>' . (trim((string) ($it['text'] ?? '')) !== '' ? '<p>' . e($it['text']) . '</p>' : '') . '</li>';
+        }
+        return $html . '</ul>' . section_close();
+    }
+    $html .= '<div class="cp-cards grid gap-4 lg:gap-6 ' . $cols . '">';
     foreach ($items as $i => $it) {
         $title = (string) $it['title'];
         $text = trim((string) ($it['text'] ?? ''));
         $url = cp_url_ok($it['url'] ?? '') ? (string) $it['url'] : '';
         $linkLabel = trim((string) ($it['link_label'] ?? '')) ?: 'Learn more';
-        $tint = (string) ($it['tint'] ?? '');
         if ($style === 'pastel') {
-            $html .= pastel_card($title, $text, ['color' => $pastelTint[$tint] ?? $cycle[$i % 6], 'button' => $url !== '' ? ['label' => $linkLabel, 'url' => $url] : null]);
+            $html .= pastel_card($title, $text, ['button' => $url !== '' ? ['label' => $linkLabel, 'url' => $url] : null]);
         } elseif ($style === 'icon') {
-            $html .= feature_tile((string) ($it['icon'] ?? '') ?: 'sparkles', $title, $text, ['tint' => $tileTint[$tint] ?? ($i % 2 ? 'orange' : 'navy'), 'url' => $url ?: null]);
+            $html .= feature_tile((string) ($it['icon'] ?? '') ?: 'sparkles', $title, $text, ['url' => $url ?: null]);
         } elseif ($style === 'person') {
             $img = trim((string) ($it['image'] ?? ''));
-            $html .= '<article class="group flex h-full flex-col overflow-hidden rounded-[22px] border border-warm-2 bg-white shadow-card transition duration-300 hover:-translate-y-1 hover:shadow-soft">'
-                . ($img !== '' ? '<div class="img-zoom aspect-[4/3] overflow-hidden bg-warm"><img src="' . e(site_image($img)) . '" alt="' . e($title . (!empty($it['subtitle']) ? ', ' . $it['subtitle'] : '')) . '" loading="lazy" decoding="async"' . cp_img_dims($img) . ' class="h-full w-full object-cover object-top"></div>'
+            $html .= '<article class="card flex h-full flex-col overflow-hidden">'
+                . ($img !== '' ? '<div class="aspect-[4/3] overflow-hidden bg-warm"><img src="' . e(site_image($img)) . '" alt="' . e($title . (!empty($it['subtitle']) ? ', ' . $it['subtitle'] : '')) . '" loading="lazy" decoding="async"' . cp_img_dims($img) . ' class="h-full w-full object-cover object-top"></div>'
                     : '<div class="flex items-center gap-4 px-6 pt-6">' . sa_avatar(null, $title, $i, 'h-16 w-16 text-lg') . '</div>')
-                . '<div class="flex flex-1 flex-col p-6"><h3 class="font-display text-lg font-extrabold text-brand-900">' . e($title) . '</h3>'
+                . '<div class="flex flex-1 flex-col p-6"><h3 class="font-display text-lg font-bold text-brand-900">' . e($title) . '</h3>'
                 . (trim((string) ($it['subtitle'] ?? '')) !== '' ? '<p class="mt-0.5 text-sm font-semibold text-accent-700">' . e($it['subtitle']) . '</p>' : '')
-                . ($text !== '' ? '<p class="mt-3 text-sm leading-relaxed text-slate-600">' . e($text) . '</p>' : '')
+                . ($text !== '' ? '<p class="mt-3 text-[15px] leading-relaxed text-slate-600">' . e($text) . '</p>' : '')
                 . ($url !== '' ? '<a href="' . e(cms_link($url)) . '" class="link-arrow mt-auto pt-4 text-sm">' . e($linkLabel) . icon('arrow-right', 'h-4 w-4') . '</a>' : '') . '</div></article>';
         } else { // image
             $img = trim((string) ($it['image'] ?? ''));
-            $html .= '<article class="group relative flex h-full flex-col overflow-hidden rounded-[22px] border border-warm-2 bg-white shadow-card transition duration-300 hover:-translate-y-1 hover:shadow-soft">'
-                . ($img !== '' ? '<div class="img-zoom aspect-[16/10] overflow-hidden bg-warm"><img src="' . e(site_image($img)) . '" alt="" loading="lazy" decoding="async"' . cp_img_dims($img) . ' class="h-full w-full object-cover"></div>' : '')
+            $html .= '<article class="card' . ($url !== '' ? ' card-hover' : '') . ' relative flex h-full flex-col overflow-hidden">'
+                . ($img !== '' ? '<div class="aspect-[16/10] overflow-hidden bg-warm"><img src="' . e(site_image($img)) . '" alt="" loading="lazy" decoding="async"' . cp_img_dims($img) . ' class="h-full w-full object-cover"></div>' : '')
                 . '<div class="flex flex-1 flex-col p-6">'
-                . (trim((string) ($it['subtitle'] ?? '')) !== '' ? '<p class="text-xs font-bold uppercase tracking-wider text-accent-700">' . e($it['subtitle']) . '</p>' : '')
-                . '<h3 class="mt-1 font-display text-lg font-extrabold text-brand-900">' . ($url !== '' ? '<a href="' . e(cms_link($url)) . '" class="stretched-link">' . e($title) . '</a>' : e($title)) . '</h3>'
-                . ($text !== '' ? '<p class="mt-2 text-sm leading-relaxed text-slate-600">' . e($text) . '</p>' : '')
+                . (trim((string) ($it['subtitle'] ?? '')) !== '' ? '<p class="text-[13px] font-semibold text-accent-700">' . e($it['subtitle']) . '</p>' : '')
+                . '<h3 class="mt-1 font-display text-lg font-bold text-brand-900">' . ($url !== '' ? '<a href="' . e(cms_link($url)) . '" class="stretched-link">' . e($title) . '</a>' : e($title)) . '</h3>'
+                . ($text !== '' ? '<p class="mt-2 text-[15px] leading-relaxed text-slate-600">' . e($text) . '</p>' : '')
                 . ($url !== '' ? '<span class="link-arrow mt-auto pt-4 text-sm" aria-hidden="true">' . e($linkLabel) . icon('arrow-right', 'h-4 w-4') . '</span>' : '') . '</div></article>';
         }
     }
@@ -855,7 +898,7 @@ function cp_block_faq(array $d, array $s, array &$ctx): string
         . section_close();
 }
 
-/** Call-to-action block: dark (navy band) | orange | light. */
+/** Call-to-action block: dark (indigo band) or a light panel (themes "light" and "orange": a filled orange area is kept for Apply buttons). */
 function cp_block_cta(array $d, array $s): string
 {
     $title = trim((string) ($d['title'] ?? ''));
@@ -871,17 +914,14 @@ function cp_block_cta(array $d, array $s): string
         $html .= cta_band(['title' => $title, 'text' => (string) ($d['text'] ?? ''), 'eyebrow' => (string) ($d['eyebrow'] ?? ''), 'image' => trim((string) ($d['image'] ?? '')) ?: null,
             'primary' => $primary, 'secondary' => $secondary ? $secondary + ['icon' => null] : null, 'shell' => false, 'compact' => true]);
     } else {
-        $orange = $theme === 'orange';
-        $html .= '<div class="relative isolate overflow-hidden rounded-[28px] px-6 py-10 sm:px-12 sm:py-12 ' . ($orange ? 'bg-accent-600 text-white' : 'border border-warm-2 bg-warm') . '"' . reveal_attr() . '>'
-            . geo_shapes('card')
-            . '<div class="relative flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between"><div class="max-w-2xl">'
-            . (trim((string) ($d['eyebrow'] ?? '')) !== '' ? '<p class="eyebrow mb-2' . ($orange ? ' !text-white' : '') . '">' . e($d['eyebrow']) . '</p>' : '')
-            . '<h2 class="font-display text-[clamp(1.6rem,1.1rem+1.6vw,2.3rem)] font-extrabold leading-tight ' . ($orange ? 'text-white' : 'text-brand-900') . '">' . e($title) . '</h2>'
-            . (trim((string) ($d['text'] ?? '')) !== '' ? '<p class="mt-3 ' . ($orange ? 'text-white' : 'text-slate-600') . '">' . e($d['text']) . '</p>' : '')
+        $html .= '<div class="inst-panel flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between"><div class="max-w-2xl">'
+            . (trim((string) ($d['eyebrow'] ?? '')) !== '' ? '<p class="eyebrow mb-2">' . e($d['eyebrow']) . '</p>' : '')
+            . '<h2 class="font-display text-[clamp(1.375rem,1.1rem+1vw,1.75rem)] font-extrabold leading-tight text-brand-900">' . e($title) . '</h2>'
+            . (trim((string) ($d['text'] ?? '')) !== '' ? '<p class="mt-2 text-slate-600">' . e($d['text']) . '</p>' : '')
             . '</div><div class="flex shrink-0 flex-wrap gap-3">'
-            . ($primary ? button_link($primary['label'], $primary['url'], $orange ? 'white' : 'apply', ['size' => 'lg']) : '')
-            . ($secondary ? button_link($secondary['label'], $secondary['url'], $orange ? 'outline-light' : cp_secondary_variant($secondary), ['size' => 'lg']) : '')
-            . '</div></div></div>';
+            . ($primary ? button_link($primary['label'], $primary['url'], cp_primary_variant($primary)) : '')
+            . ($secondary ? button_link($secondary['label'], $secondary['url'], 'brochure') : '')
+            . '</div></div>';
     }
     return $html . section_close();
 }
@@ -895,7 +935,11 @@ function cp_block_gallery(array $d, array $s): string
                 JOIN galleries g ON g.id = gi.gallery_id LEFT JOIN media m ON m.id = gi.media_id
                 WHERE g.id = ? AND g.status = 'published' AND (NULLIF(gi.image, '') IS NOT NULL OR m.path IS NOT NULL) ORDER BY gi.sort_order, gi.id LIMIT 60", [(int) $d['gallery_id']]), []);
         foreach ($rows as $r) {
-            $items[] = ['src' => site_image($r['image']), 'alt' => (string) ($r['caption'] ?: $r['title']), 'caption' => (string) ($r['caption'] ?? '')];
+            if (cms_photo_hidden($r['image'])) {
+                continue;
+            }
+            $caption = cms_photo_caption($r['caption'] ?? '');
+            $items[] = ['src' => site_image($r['image']), 'alt' => $caption ?: (string) $r['title'], 'caption' => $caption];
         }
     } else {
         foreach ((array) ($d['items'] ?? []) as $it) {
@@ -910,7 +954,7 @@ function cp_block_gallery(array $d, array $s): string
     $cols = in_array((int) ($d['columns'] ?? 3), [2, 3, 4], true) ? (int) $d['columns'] : 3;
     $layout = in_array($d['layout'] ?? 'grid', ['grid', 'masonry', 'bento'], true) ? ($d['layout'] ?? 'grid') : 'grid';
     return cp_section_open($s, (string) ($d['heading'] ?? 'Gallery')) . cp_block_heading($d)
-        . sa_gallery_grid($items, ['columns' => $cols, 'layout' => $layout, 'ariaLabel' => (string) ($d['heading'] ?? '') ?: 'Photo gallery'])
+        . sa_gallery_grid($items, ['columns' => $cols, 'layout' => $layout, 'ariaLabel' => (string) ($d['heading'] ?? '') ?: 'Photo gallery', 'class' => 'cp-gallery'])
         . section_close();
 }
 
@@ -943,7 +987,7 @@ function cp_block_courses(array $d, array $s): string
     if (!empty($d['show_filters']) && count($programs) > 3) {
         $html .= program_explorer($programs, array_filter(['layout' => 'pills', 'viewAll' => $cta ? ['label' => $cta['label'], 'url' => $cta['url']] : null]));
     } else {
-        $html .= '<div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3" data-stagger="80">';
+        $html .= '<div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">';
         foreach ($programs as $p) {
             $html .= program_card($p);
         }
@@ -966,16 +1010,16 @@ function cp_block_faculty(array $d, array $s): string
     $showQ = ($d['show_qualification'] ?? true) !== false;
     $showBio = !empty($d['show_bio']);
     $html = cp_section_open($s, (string) ($d['heading'] ?? 'Faculty')) . cp_block_heading($d, 'left', $cta ? button_link($cta['label'], $cta['url'], 'outline') : '');
-    $html .= '<ul class="grid gap-5 sm:grid-cols-2 lg:grid-cols-4" data-stagger="60">';
+    $html .= '<ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">';
     foreach ($faculty as $f) {
         $name = sa_person_name($f);
-        $html .= '<li class="flex h-full flex-col items-center rounded-[22px] border border-warm-2 bg-white p-6 text-center shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-card">'
-            . sa_avatar($f['photo'] ?? null, $name, (int) $f['id'], 'h-20 w-20 text-xl shadow-soft')
+        $html .= '<li class="card flex h-full flex-col items-center p-6 text-center">'
+            . sa_avatar($f['photo'] ?? null, $name, (int) $f['id'], 'h-20 w-20 text-xl')
             . '<h3 class="mt-4 font-display text-base font-bold text-brand-900">' . e($name) . '</h3>'
             . '<p class="text-sm font-medium text-accent-700">' . e($f['designation']) . '</p>'
-            . (!empty($f['department_name']) ? '<p class="mt-0.5 text-xs text-slate-500">' . e($f['department_name']) . '</p>' : '')
-            . ($showQ && !empty($f['qualification']) ? '<p class="mt-3 text-[13px] text-slate-600">' . e($f['qualification']) . '</p>' : '')
-            . ($showBio && !empty($f['bio']) ? '<p class="mt-2 text-[13px] leading-relaxed text-slate-500">' . e(str_limit((string) $f['bio'], 150)) . '</p>' : '')
+            . (!empty($f['department_name']) ? '<p class="mt-0.5 text-[13px] text-slate-600">' . e($f['department_name']) . '</p>' : '')
+            . ($showQ && !empty($f['qualification']) ? '<p class="mt-3 text-[14px] text-slate-600">' . e($f['qualification']) . '</p>' : '')
+            . ($showBio && !empty($f['bio']) ? '<p class="mt-2 text-[14px] leading-relaxed text-slate-600">' . e(str_limit((string) $f['bio'], 150)) . '</p>' : '')
             . '</li>';
     }
     return $html . '</ul>' . section_close();
@@ -1010,12 +1054,12 @@ function cp_block_placement(array $d, array $s): string
         $html .= '<div class="mb-10">' . stat_counter($stats, ['variant' => 'cards', 'theme' => ($s['background'] ?? '') === 'dark' ? 'dark' : 'light', 'gridClass' => 'grid-cols-2 lg:grid-cols-' . min(4, max(2, count($stats)))]) . '</div>';
     }
     if ($offers) {
-        $html .= '<h3 class="mb-4 font-display text-lg font-extrabold text-brand-900">Recent offers</h3><ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-stagger="60">';
+        $html .= '<h3 class="mb-4 font-display text-lg font-extrabold text-brand-900">Recent offers</h3><ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">';
         foreach ($offers as $o) {
             $who = trim((string) $o['first_name'] . ' ' . (trim((string) $o['last_name']) !== '' ? mb_strtoupper(mb_substr(trim((string) $o['last_name']), 0, 1)) . '.' : ''));
-            $html .= '<li class="flex items-center gap-4 rounded-[18px] border border-warm-2 bg-white p-4 shadow-sm">'
-                . '<span class="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-accent-50 font-display text-sm font-extrabold text-accent-700">' . e(rtrim(rtrim(number_format((float) $o['package_lpa'], 1), '0'), '.')) . '<span class="ml-0.5 text-[10px]">LPA</span></span>'
-                . '<span class="min-w-0"><span class="block truncate font-semibold text-brand-900">' . e($o['company']) . '</span><span class="block truncate text-xs text-slate-500">' . e(trim($who . ($o['program'] ? ' · ' . $o['program'] : '') . ($o['job_role'] ? ' · ' . $o['job_role'] : ''), ' ·')) . '</span></span></li>';
+            $html .= '<li class="card flex items-center gap-4 p-4">'
+                . '<span class="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl tint-navy font-display text-sm font-extrabold">' . e(rtrim(rtrim(number_format((float) $o['package_lpa'], 1), '0'), '.')) . '<span class="ml-0.5 text-[11px]">LPA</span></span>'
+                . '<span class="min-w-0"><span class="block truncate font-semibold text-brand-900">' . e($o['company']) . '</span><span class="block truncate text-[13px] text-slate-600">' . e(trim($who . ($o['program'] ? ' · ' . $o['program'] : '') . ($o['job_role'] ? ' · ' . $o['job_role'] : ''), ' ·')) . '</span></span></li>';
         }
         $html .= '</ul>';
     }
@@ -1040,7 +1084,7 @@ function cp_pagination(array $pg, callable $url, string $label = 'Pagination'): 
     $last = (int) $pg['pages'];
     $nums = array_unique(array_filter([1, $cur - 1, $cur, $cur + 1, $last], fn ($n) => $n >= 1 && $n <= $last));
     sort($nums);
-    $btn = 'inline-flex h-10 min-w-10 items-center justify-center rounded-full px-3 text-sm font-semibold transition';
+    $btn = 'inline-flex h-11 min-w-11 items-center justify-center rounded-[10px] px-3 text-[15px] font-semibold transition-colors';
     $html = '<nav class="mt-10 flex flex-wrap items-center justify-center gap-2" aria-label="' . e($label) . '">';
     $html .= $cur > 1 ? '<a href="' . e($url($cur - 1)) . '" rel="prev" class="' . $btn . ' border border-warm-2 bg-white text-brand-900 hover:border-brand-900">' . icon('arrow-left', 'h-4 w-4') . '<span class="ml-1 hidden sm:inline">Previous</span></a>' : '';
     $prev = 0;

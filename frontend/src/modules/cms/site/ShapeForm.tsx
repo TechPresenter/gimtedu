@@ -1,6 +1,6 @@
 import { useMemo, useState, type KeyboardEvent } from 'react';
 import clsx from 'clsx';
-import { ArrowDown, ArrowUp, ChevronDown, Copy, GripVertical, Plus, Search, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, ChevronDown, Copy, GripVertical, Plus, Search, Trash2, X } from 'lucide-react';
 import { Button, Combobox, Field, IconButton, Input, Modal, RichText, Select, Textarea, Toggle } from '@/components/ui';
 import { formatNumber } from '@/lib/format';
 import type { Option } from '@/lib/types';
@@ -8,7 +8,7 @@ import { emptyItem, hasErrorsUnder, whenMatches } from './api';
 import { CmsIcon, ICONS } from './icons';
 import { ImageField } from './ImagePicker';
 import { moveItem, useSortable } from './sortable';
-import type { CmsSchema, Data, LinkValue, PreviewData, ShapeField } from './types';
+import type { CmsSchema, Data, LinkValue, PaletteOption, PreviewData, ShapeField } from './types';
 
 const colClass: Record<number, string> = {
   12: 'sm:col-span-12', 9: 'sm:col-span-9', 8: 'sm:col-span-8', 7: 'sm:col-span-7', 6: 'sm:col-span-6', 5: 'sm:col-span-5', 4: 'sm:col-span-4', 3: 'sm:col-span-3', 2: 'sm:col-span-2',
@@ -38,6 +38,14 @@ export function ShapeForm({ fields, value, onChange, errors = {}, path, schema, 
         const p = `${path}.${f.name}`;
         const id = `${idPrefix}-${p.replace(/[^a-z0-9]+/gi, '-')}`;
         const col = f.col ?? (['textarea', 'richtext', 'repeater', 'list', 'multiselect', 'programs'].includes(f.type) ? 12 : f.type === 'link' ? 6 : 12);
+        if (f.type === 'group') {
+          return (
+            <div key={f.name} className="col-span-1 border-t border-slate-200 pt-4 sm:col-span-12 dark:border-slate-700">
+              <h4 className="text-[15px] font-semibold text-slate-900 dark:text-white">{f.label}</h4>
+              {f.help && <p className="form-hint !mt-0.5">{f.help}</p>}
+            </div>
+          );
+        }
         if (f.type === 'toggle') {
           return (
             <div key={f.name} className={clsx('col-span-1 flex items-end pb-1', colClass[col] ?? 'sm:col-span-12')}>
@@ -118,6 +126,10 @@ function FieldControl({ field: f, id, value, onChange, invalid, schema, preview,
         </div>
       );
     }
+    case 'palette':
+      return <PaletteInput id={id} label={f.label} value={str || String(f.default ?? '')} onChange={onChange} options={f.options ?? []} disabled={disabled} />;
+    case 'color':
+      return <ColorInput id={id} label={f.label} value={str} placeholder={f.placeholder} onChange={onChange} invalid={invalid} disabled={disabled} />;
     case 'number':
       return <Input id={id} type="number" inputMode="decimal" value={str} min={f.min} max={f.max} step={f.step ?? 1} invalid={invalid} disabled={disabled} onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))} />;
     case 'list':
@@ -141,6 +153,49 @@ function FieldControl({ field: f, id, value, onChange, invalid, schema, preview,
     default:
       return <Input id={id} value={str} maxLength={f.max} placeholder={f.placeholder} invalid={invalid} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
   }
+}
+
+/** Colour theme as swatches: background from left to right with the highlighted line and the button on it. */
+function PaletteInput({ id, label, value, onChange, options, disabled }: { id: string; label: string; value: string; onChange: (v: string) => void; options: PaletteOption[]; disabled?: boolean }) {
+  return (
+    <div id={id} role="radiogroup" aria-label={label} className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      {options.map((o) => {
+        const on = value === String(o.value);
+        const [from, to, line, button] = o.colors ?? [];
+        return (
+          <button key={String(o.value)} type="button" role="radio" aria-checked={on} disabled={disabled} onClick={() => onChange(String(o.value))}
+            className={clsx('overflow-hidden rounded-xl border-2 text-left transition disabled:cursor-not-allowed disabled:opacity-60', on ? 'border-brand-600 dark:border-brand-400' : 'border-transparent ring-1 ring-slate-200 hover:ring-brand-300 dark:ring-slate-700')}>
+            <span className="flex h-14 flex-col justify-center gap-1.5 px-3" aria-hidden
+              style={{ background: from ? `linear-gradient(105deg, ${from}, ${to})` : 'conic-gradient(from 210deg, #F43F5E, #F59E0B, #10B981, #3B82F6, #8B5CF6, #F43F5E)' }}>
+              {from && (
+                <>
+                  <span className="h-1.5 w-12 rounded-full bg-white" />
+                  <span className="h-1.5 w-16 rounded-full" style={{ background: line }} />
+                  <span className="h-2.5 w-9 rounded-full" style={{ background: button }} />
+                </>
+              )}
+            </span>
+            <span className="flex items-center gap-1.5 bg-white px-3 py-2 text-xs font-medium text-slate-700 dark:bg-slate-900 dark:text-slate-200">
+              {o.label}
+              {on && <Check className="ml-auto h-3.5 w-3.5 shrink-0 text-brand-700 dark:text-brand-300" aria-hidden />}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Colour: picker and #RRGGBB text. */
+function ColorInput({ id, label, value, onChange, placeholder, invalid, disabled }: { id: string; label: string; value: string; onChange: (v: string) => void; placeholder?: string; invalid?: boolean; disabled?: boolean }) {
+  const shown = /^#[0-9a-f]{6}$/i.test(value) ? value : placeholder ?? '#0B2A5B';
+  return (
+    <div className="flex items-center gap-2">
+      <input type="color" value={shown} disabled={disabled} onChange={(e) => onChange(e.target.value.toUpperCase())} aria-label={`${label}: choose a colour`}
+        className="h-[42px] w-12 shrink-0 cursor-pointer rounded-xl border border-slate-200 bg-white p-1 disabled:cursor-not-allowed dark:border-slate-700 dark:bg-slate-900" />
+      <Input id={id} value={value} maxLength={7} placeholder={placeholder} invalid={invalid} disabled={disabled} onChange={(e) => onChange(e.target.value.trim())} />
+    </div>
+  );
 }
 
 /** Button text + URL pair. */

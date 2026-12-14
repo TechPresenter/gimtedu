@@ -11,6 +11,8 @@
  * and future posts are 404. Categories must be active. Galleries: status = 'published'.
  */
 
+require_once __DIR__ . '/notices_events.php'; // ne_title()
+
 /* ============================================================================ generic */
 
 /** Run a DB read; on failure log once and return $default (pages must render even when a table is missing). */
@@ -361,13 +363,22 @@ function ng_time(?string $date, string $format = 'd M Y'): string
 
 /* ============================================================================ blog: render */
 
-/** Category pill (small, orange tint) linking to the category listing. */
+/** Category label (plain text link) to the category listing; falls back to the post type ("Press Release") without a category. */
 function ng_category_tag(array $p, string $class = ''): string
 {
+    $cls = 'nws-label' . ($class !== '' ? ' ' . e($class) : '');
     if (empty($p['category_slug'])) {
-        return '';
+        return '<span class="' . $cls . '">' . e(ng_type_meta($p['type'] ?? null)[0]) . '</span>';
     }
-    return '<a href="' . e(ng_blog_url(['category' => $p['category_slug']])) . '" class="relative z-[2] inline-flex items-center rounded-full bg-accent-50 px-2.5 py-1 text-[11.5px] font-bold uppercase tracking-[0.08em] text-accent-800 ring-1 ring-inset ring-accent-100 transition hover:bg-accent-100' . ($class !== '' ? ' ' . e($class) : '') . '">' . e($p['category_name']) . '</a>';
+    return '<a href="' . e(ng_blog_url(['category' => $p['category_slug']])) . '" class="' . $cls . ' relative z-[2]">' . e($p['category_name']) . '</a>';
+}
+
+/** "12 Dec 2026 · 4 min read · By Asha Verma" (the institute is not named as author: it is the site's own news). */
+function ng_meta_line(array $p): string
+{
+    $author = ng_author($p);
+    return '<p class="nws-meta">' . ng_time($p['pub_date'] ?? null) . '<span>' . ng_reading_minutes((int) ($p['words'] ?? 0)) . ' min read</span>'
+        . ($author['org'] ? '' : '<span>By ' . e($author['name']) . '</span>') . '</p>';
 }
 
 /**
@@ -377,103 +388,60 @@ function ng_category_tag(array $p, string $class = ''): string
 function ng_post_card(array $p, array $o = []): string
 {
     $url = ng_post_url((string) $p['slug']);
-    $h = $o['heading'] ?? 'h3';
-    $author = ng_author($p);
-    [$typeLabel, $typeIcon] = ng_type_meta($p['type'] ?? null);
-    $mins = ng_reading_minutes((int) ($p['words'] ?? 0));
+    $h = ($o['heading'] ?? 'h3') === 'h2' ? 'h2' : 'h3';
     $lazy = ($o['lazy'] ?? true) ? ' loading="lazy"' : ' fetchpriority="high"';
-    $html = '<article class="view-item group flex flex-col">';
-    $html .= '<a href="' . e($url) . '" class="vm-media img-zoom" tabindex="-1" aria-hidden="true">'
-        . '<img src="' . e(site_image($p['thumbnail'] ?? null, 'assets/images/site/news-campus.jpg')) . '" alt=""' . $lazy . ' decoding="async" width="640" height="400">'
-        . '<span class="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-[11.5px] font-bold text-brand-900 shadow-sm">' . icon($typeIcon, 'h-3.5 w-3.5 text-accent-700') . e($typeLabel) . '</span></a>';
-    $html .= '<div class="vm-body flex-1">';
-    $html .= '<div class="flex flex-wrap items-center gap-2">' . ng_category_tag($p) . '</div>';
-    $html .= '<' . $h . ' class="font-display text-[1.08rem] font-bold leading-snug text-brand-900"><a href="' . e($url) . '" class="stretched-link transition-colors group-hover:text-accent-800">' . e($p['title']) . '</a></' . $h . '>';
+    $html = '<article class="view-item nws-card">';
+    $html .= '<a href="' . e($url) . '" class="vm-media" tabindex="-1" aria-hidden="true">'
+        . '<img src="' . e(site_image($p['thumbnail'] ?? null, 'assets/images/site/news-campus.jpg')) . '" alt=""' . $lazy . ' decoding="async" width="640" height="400"></a>';
+    $html .= '<div class="vm-body flex-1"><p class="nws-kicker">' . ng_category_tag($p) . '</p>';
+    $html .= '<' . $h . ' class="nws-title"><a href="' . e($url) . '" class="stretched-link">' . ne_title((string) $p['title']) . '</a></' . $h . '>';
     $excerpt = ng_excerpt($p, 150);
     if ($excerpt !== '') {
-        $html .= '<p class="vm-text text-sm leading-relaxed text-slate-600">' . e($excerpt) . '</p>';
+        $html .= '<p class="vm-text nws-text">' . e($excerpt) . '</p>';
     }
-    $html .= '<p class="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-[12.5px] text-slate-500">'
-        . '<span class="inline-flex items-center gap-1">' . icon('calendar-days', 'h-3.5 w-3.5') . ng_time($p['pub_date'] ?? null) . '</span>'
-        . '<span class="inline-flex items-center gap-1">' . icon('clock', 'h-3.5 w-3.5') . $mins . ' min read</span>'
-        . '<span class="inline-flex items-center gap-1">' . icon('user', 'h-3.5 w-3.5') . '<span class="sr-only">By </span>' . e($author['name']) . '</span></p>';
+    $html .= '<div class="nws-card-foot">' . ng_meta_line($p) . '</div>';
     if ($o['show_extra'] ?? true) {
-        $tags = array_slice(ng_tags($p['tags'] ?? ''), 0, 4);
-        $html .= '<div class="vm-extra border-t border-warm-2 pt-3"><div class="flex flex-wrap items-center gap-1.5">';
-        foreach ($tags as $t) {
-            $html .= '<a href="' . e(ng_blog_url(['tag' => mb_strtolower($t)])) . '" class="relative z-[2] rounded-full bg-warm px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:bg-brand-900 hover:text-white">#' . e($t) . '</a>';
+        $extra = '';
+        foreach (array_slice(ng_tags($p['tags'] ?? ''), 0, 4) as $t) {
+            $extra .= '<a href="' . e(ng_blog_url(['tag' => mb_strtolower($t)])) . '" class="nws-tag relative z-[2]">' . e($t) . '</a>';
         }
-        $html .= (int) ($p['views'] ?? 0) > 0 ? '<span class="ml-auto inline-flex items-center gap-1 text-xs text-slate-500">' . icon('eye', 'h-3.5 w-3.5') . e(number_format((int) $p['views'])) . ' reads</span>' : '';
-        $html .= '</div></div>';
+        $extra .= (int) ($p['views'] ?? 0) > 0 ? '<span class="text-[14px] text-slate-600">' . e(number_format((int) $p['views'])) . ' reads</span>' : '';
+        $html .= $extra !== '' ? '<div class="vm-extra nws-extra"><div class="flex flex-wrap items-center gap-2">' . $extra . '</div></div>' : '';
     }
     return $html . '</div></article>';
 }
 
-/** Compact post row (thumbnail + title + date) for sidebars and "editor's picks". */
+/** Compact post row (thumbnail + title + date) for "More top stories". */
 function ng_post_row(array $p, string $class = ''): string
 {
-    return '<li class="group relative flex items-start gap-3.5' . ($class !== '' ? ' ' . e($class) : '') . '">'
-        . '<span class="img-zoom block h-16 w-20 shrink-0 overflow-hidden rounded-xl bg-warm"><img src="' . e(site_image($p['thumbnail'] ?? null, 'assets/images/site/news-campus.jpg')) . '" alt="" loading="lazy" decoding="async" width="160" height="128" class="h-full w-full object-cover"></span>'
-        . '<span class="min-w-0"><a href="' . e(ng_post_url((string) $p['slug'])) . '" class="stretched-link line-clamp-2 text-[14.5px] font-semibold leading-snug text-brand-900 transition-colors group-hover:text-accent-800">' . e($p['title']) . '</a>'
-        . '<span class="mt-1 block text-xs text-slate-500">' . ng_time($p['pub_date'] ?? null) . (!empty($p['category_name']) ? ' · ' . e($p['category_name']) : '') . '</span></span></li>';
+    return '<li class="nws-row relative' . ($class !== '' ? ' ' . e($class) : '') . '">'
+        . '<img src="' . e(site_image($p['thumbnail'] ?? null, 'assets/images/site/news-campus.jpg')) . '" alt="" loading="lazy" decoding="async" width="192" height="144">'
+        . '<span class="min-w-0"><a href="' . e(ng_post_url((string) $p['slug'])) . '" class="stretched-link nws-row-title">' . ne_title((string) $p['title']) . '</a>'
+        . '<span class="nws-meta">' . ng_time($p['pub_date'] ?? null) . (!empty($p['category_name']) ? '<span>' . e($p['category_name']) . '</span>' : '') . '</span></span></li>';
 }
 
-/** Big featured story card (image with navy fade, white text). */
+/** Featured story: photo on top, category, title, excerpt, meta. */
 function ng_featured_card(array $p): string
 {
     $url = ng_post_url((string) $p['slug']);
-    $author = ng_author($p);
-    $img = site_image($p['thumbnail'] ?? null, 'assets/images/site/news-campus.jpg');
-    return '<article class="group relative isolate flex min-h-[380px] items-end overflow-hidden rounded-[28px] bg-brand-900 sm:min-h-[440px] lg:h-full lg:min-h-[480px]">'
-        . '<img src="' . e($img) . '" alt="" class="absolute inset-0 -z-[2] h-full w-full object-cover transition duration-700 ease-out group-hover:scale-[1.04]" fetchpriority="high" decoding="async" width="1200" height="750">'
-        . '<span class="absolute inset-0 -z-[1] bg-gradient-to-t from-navy-deep via-navy-deep/75 to-navy-deep/5" aria-hidden="true"></span>'
-        . '<div class="relative w-full max-w-3xl p-6 sm:p-9">'
-        . '<p class="flex flex-wrap items-center gap-2"><span class="inline-flex items-center gap-1.5 rounded-full bg-accent-600 px-3 py-1 text-[11.5px] font-bold uppercase tracking-[0.1em] text-white">' . icon('sparkles', 'h-3.5 w-3.5') . 'Featured</span>'
-        . (!empty($p['category_name']) ? '<a href="' . e(ng_blog_url(['category' => $p['category_slug']])) . '" class="relative z-[2] rounded-full bg-white/15 px-3 py-1 text-[11.5px] font-bold uppercase tracking-[0.1em] text-white ring-1 ring-inset ring-white/25 transition hover:bg-white hover:text-brand-900">' . e($p['category_name']) . '</a>' : '') . '</p>'
-        . '<h3 class="mt-4 font-display text-[1.6rem] font-extrabold leading-tight text-white sm:text-[2.1rem]"><a href="' . e($url) . '" class="stretched-link">' . e($p['title']) . '</a></h3>'
-        . (ng_excerpt($p, 200) !== '' ? '<p class="mt-3 line-clamp-3 max-w-2xl text-[15px] leading-relaxed text-white/80">' . e(ng_excerpt($p, 200)) . '</p>' : '')
-        . '<p class="mt-5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[13px] text-white/75">'
-        . '<span class="inline-flex items-center gap-1.5">' . icon('user', 'h-4 w-4') . e($author['name']) . '</span>'
-        . '<span class="inline-flex items-center gap-1.5">' . icon('calendar-days', 'h-4 w-4') . ng_time($p['pub_date'] ?? null) . '</span>'
-        . '<span class="inline-flex items-center gap-1.5">' . icon('clock', 'h-4 w-4') . ng_reading_minutes((int) ($p['words'] ?? 0)) . ' min read</span></p>'
-        . '<span class="mt-6 inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-brand-900 transition group-hover:gap-3" aria-hidden="true">Read the story' . icon('arrow-right', 'h-4 w-4') . '</span>'
-        . '</div></article>';
+    $excerpt = ng_excerpt($p, 200);
+    return '<article class="nws-lead relative">'
+        . '<img src="' . e(site_image($p['thumbnail'] ?? null, 'assets/images/site/news-campus.jpg')) . '" alt="" fetchpriority="high" decoding="async" width="1200" height="675">'
+        . '<p class="nws-kicker mt-5">' . ng_category_tag($p) . '</p>'
+        . '<h3 class="nws-lead-title"><a href="' . e($url) . '" class="stretched-link">' . ne_title((string) $p['title']) . '</a></h3>'
+        . ($excerpt !== '' ? '<p class="mt-2.5 text-[16px] leading-relaxed text-slate-600">' . e($excerpt) . '</p>' : '')
+        . '<div class="mt-3">' . ng_meta_line($p) . '</div></article>';
 }
 
-/**
- * Numbered pagination (prev / pages with ellipsis / next) with rel="prev|next". $url(int $page): string.
- */
+/** Numbered pagination in the site's one pagination style + "Showing 1–9 of 24 articles". $url(int $page): string. */
 function ng_pagination(array $pg, callable $url, string $label = 'Pagination', string $noun = 'articles'): string
 {
     if ($pg['pages'] <= 1) {
         return '';
     }
-    $cur = (int) $pg['page'];
-    $last = (int) $pg['pages'];
-    $nums = array_unique(array_filter([1, $cur - 1, $cur, $cur + 1, $last], fn ($n) => $n >= 1 && $n <= $last));
-    sort($nums);
-    $btn = 'inline-flex h-11 min-w-[2.75rem] items-center justify-center gap-1.5 rounded-full border px-4 text-sm font-semibold transition';
-    $idle = ' border-warm-2 bg-white text-brand-900 hover:-translate-y-0.5 hover:border-brand-900';
-    $html = '<nav class="mt-12 flex flex-wrap items-center justify-between gap-3" aria-label="' . e($label) . '">';
-    $html .= $cur > 1
-        ? '<a href="' . e($url($cur - 1)) . '" rel="prev" class="' . $btn . $idle . '">' . icon('arrow-left', 'h-4 w-4') . 'Previous</a>'
-        : '<span class="' . $btn . ' cursor-not-allowed border-warm-2 bg-white/60 text-slate-400" aria-disabled="true">' . icon('arrow-left', 'h-4 w-4') . 'Previous</span>';
-    $html .= '<ol class="hidden items-center gap-1.5 sm:flex">';
-    $prev = 0;
-    foreach ($nums as $n) {
-        if ($n - $prev > 1) {
-            $html .= '<li class="px-1 text-slate-400" aria-hidden="true">…</li>';
-        }
-        $html .= $n === $cur
-            ? '<li><span class="' . $btn . ' !px-0 border-brand-900 bg-brand-900 text-white" aria-current="page"><span class="sr-only">Page </span>' . $n . '</span></li>'
-            : '<li><a href="' . e($url($n)) . '" class="' . $btn . ' !px-0' . $idle . '"' . ($n === $cur - 1 ? ' rel="prev"' : ($n === $cur + 1 ? ' rel="next"' : '')) . '><span class="sr-only">Page </span>' . $n . '</a></li>';
-        $prev = $n;
-    }
-    $html .= '</ol><p class="text-sm font-medium text-slate-600 sm:hidden">Page ' . $cur . ' of ' . $last . '</p>';
-    $html .= $cur < $last
-        ? '<a href="' . e($url($cur + 1)) . '" rel="next" class="' . $btn . $idle . '">Next' . icon('arrow-right', 'h-4 w-4') . '</a>'
-        : '<span class="' . $btn . ' cursor-not-allowed border-warm-2 bg-white/60 text-slate-400" aria-disabled="true">Next' . icon('arrow-right', 'h-4 w-4') . '</span>';
-    return $html . '</nav><p class="mt-3 text-center text-xs text-slate-500 sm:text-right">Showing ' . (int) $pg['from'] . '–' . (int) $pg['to'] . ' of ' . (int) $pg['total'] . ' ' . e($noun) . '</p>';
+    require_once APP_ROOT . '/includes/partials/content.php'; // cp_pagination()
+    return cp_pagination($pg, $url, $label)
+        . '<p class="mt-3 text-center text-[14px] text-slate-600">Showing ' . (int) $pg['from'] . '–' . (int) $pg['to'] . ' of ' . (int) $pg['total'] . ' ' . e($noun) . '</p>';
 }
 
 /** <link rel=prev/next> tags for <head>. */
@@ -492,48 +460,41 @@ function ng_rel_links(array $pg, callable $absUrl): string
 /** GET search form for the news listing (keeps the category). */
 function ng_search_form(string $q = '', ?string $category = null, string $id = 'blog-search'): string
 {
-    return '<form action="' . e(site_url('blog')) . '" method="get" role="search" class="flex w-full max-w-xl items-center gap-2 rounded-full border border-warm-2 bg-white p-1.5 pl-5 shadow-sm transition focus-within:border-brand-900 focus-within:ring-2 focus-within:ring-accent-500/40">'
-        . '<label for="' . e($id) . '" class="sr-only">Search news and articles</label>' . icon('search', 'h-5 w-5 shrink-0 text-slate-400')
-        . '<input id="' . e($id) . '" name="q" type="search" value="' . e($q) . '" maxlength="100" placeholder="Search news &amp; articles…" class="min-w-0 flex-1 border-0 bg-transparent py-2 text-[15px] text-brand-900 placeholder:text-slate-400 focus:outline-none focus:ring-0" autocomplete="off">'
+    return '<form action="' . e(site_url('blog')) . '" method="get" role="search" class="nws-search">'
+        . '<label for="' . e($id) . '" class="sr-only">Search news and articles</label>'
+        . '<span class="nws-search-field">' . icon('search', 'h-5 w-5')
+        . '<input id="' . e($id) . '" name="q" type="search" value="' . e($q) . '" maxlength="100" placeholder="Search articles" class="form-input" autocomplete="off"></span>'
         . ($category ? '<input type="hidden" name="category" value="' . e($category) . '">' : '')
-        . '<button type="submit" class="btn btn-explore btn-sm shrink-0">Search</button></form>';
+        . '<button type="submit" class="btn btn-explore">Search</button></form>';
 }
 
 /**
  * Newsletter signup (POST /api/public/newsletter via the vanilla data-ajax-form handler; plain POST without JS gets the
- * API's standalone result page). $variant: card (narrow sidebar: stacked on lg) | band (wide: visible label, one row).
+ * API's standalone result page): visible label, field and button in one row.
  */
-function ng_newsletter_form(string $source, string $variant = 'card'): string
+function ng_newsletter_form(string $source): string
 {
     static $n = 0;
     $id = 'ng-newsletter-' . (++$n);
-    $band = $variant === 'band';
-    $privacy = ng_route_ok('/privacy-policy') ? ' Read our <a href="' . e(site_url('privacy-policy')) . '" class="underline underline-offset-2 hover:text-brand-900">privacy policy</a>.' : '';
-    return '<form action="' . e(base_url('api/public/newsletter')) . '" method="post" data-ajax-form' . site_secure_form_attrs('newsletter') . ' data-success="Thank you for subscribing! You will now receive admission, campus and event updates." class="' . ($band ? 'w-full' : 'mt-4') . '">'
+    $privacy = ng_route_ok('/privacy-policy') ? ' <a href="' . e(site_url('privacy-policy')) . '" class="underline underline-offset-2 hover:text-brand-900">Privacy policy</a>' : '';
+    return '<form action="' . e(base_url('api/public/newsletter')) . '" method="post" data-ajax-form' . site_secure_form_attrs('newsletter') . ' data-success="Thank you for subscribing! You will now receive admission, campus and event updates." class="mt-5 max-w-lg">'
         . csrf_field() . site_secure_form_fields() . '<input type="hidden" name="source" value="' . e($source) . '">'
-        . '<label for="' . $id . '" class="' . ($band ? 'form-label' : 'sr-only') . '">Email address</label>'
-        . '<div class="flex flex-col gap-2 sm:flex-row' . ($band ? '' : ' lg:flex-col xl:flex-row') . '">'
-        . '<input id="' . $id . '" name="email" type="email" required maxlength="190" autocomplete="email" placeholder="you@example.com" class="form-input min-w-0 flex-1 !rounded-full">'
-        . '<button type="submit" class="btn ' . ($band ? 'btn-apply' : 'btn-explore') . ' shrink-0">Subscribe' . icon('arrow-right', 'h-4 w-4') . '</button></div>'
+        . '<label for="' . $id . '" class="form-label">Get news by email</label>'
+        . '<div class="flex flex-col gap-2.5 sm:flex-row">'
+        . '<input id="' . $id . '" name="email" type="email" required maxlength="190" autocomplete="email" placeholder="Your email address" class="form-input min-w-0 flex-1">'
+        . '<button type="submit" class="btn btn-explore shrink-0">Subscribe</button></div>'
         . '<p class="form-error" data-error-for="email"></p><p class="form-message" data-form-message></p>'
-        . '<p class="mt-2 text-xs text-slate-500">Admission updates, events and campus stories. No spam.' . $privacy . '</p></form>';
+        . '<p class="mt-2 text-[14px] text-slate-600">Admission updates, events and campus stories. No spam.' . $privacy . '</p></form>';
 }
 
-/** Admissions card (CTA system: Apply = primary, Explore = navy, Brochure = outline, Callback = soft). */
+/** Admissions card: one sentence, Apply (primary) and one text link. */
 function ng_admission_card(): string
 {
     $deadline = site_admissions_deadline();
-    return '<div class="relative overflow-hidden rounded-[22px] bg-brand-900 bg-mesh-navy p-6 text-white">'
-        . '<p class="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-bold uppercase tracking-[0.12em] text-accent-300 ring-1 ring-inset ring-white/15">' . icon('calendar-check', 'h-3.5 w-3.5') . e((string) setting('admissions_open_text', 'Admissions Open for 2026-27')) . '</p>'
-        . '<h2 class="mt-4 font-display text-xl font-extrabold leading-snug text-white">Begin your journey at GIMT</h2>'
-        . '<p class="mt-2 text-sm leading-relaxed text-white/75">Industry-focused UG, PG, diploma and certificate programs' . ($deadline ? ' — apply by ' . e(date('d M Y', $deadline)) : '') . '.</p>'
-        . '<div class="mt-5 grid gap-2.5">'
-        . button_link('Apply for Admission', '/apply', 'apply', ['class' => 'w-full'])
-        . button_link('Explore Courses', '/programs', 'white', ['class' => 'w-full', 'icon' => 'arrow-right'])
-        . '<div class="grid grid-cols-2 gap-2.5">'
-        . button_link('Brochure', '/programs?brochure=1', 'outline-light', ['size' => 'sm', 'icon' => '', 'icon_left' => 'download', 'attrs' => ['aria-label' => 'Download Brochure']])
-        . button_link('Callback', '/contact?type=admission#message', 'callback', ['size' => 'sm', 'icon_left' => 'phone', 'attrs' => ['data-modal-open' => '#enquiry-modal', 'aria-label' => 'Request a Callback']])
-        . '</div></div></div>';
+    return '<section class="card p-5" aria-labelledby="ng-adm"><h2 id="ng-adm" class="font-display text-[17px] font-bold text-brand-900">' . e((string) setting('admissions_open_text', 'Admissions Open for 2026-27')) . '</h2>'
+        . '<p class="mt-1.5 text-[14.5px] leading-relaxed text-slate-600">UG, PG, diploma and certificate programs' . ($deadline ? '. Apply by ' . e(date('d M Y', $deadline)) : '') . '.</p>'
+        . '<div class="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">' . button_link('Apply Now', '/apply', 'apply', ['size' => 'sm', 'icon' => ''])
+        . '<a href="' . e(site_url('programs')) . '" class="link-arrow text-[15px]">Explore programs' . icon('arrow-right', 'h-4 w-4') . '</a></div></section>';
 }
 
 /* ============================================================================ blog: article */
@@ -571,33 +532,22 @@ function ng_article_html(?string $raw): array
     return [$html, $toc, $words];
 }
 
-/** Share links (open in new tabs) + JS-only copy / native share buttons (revealed by ng_share_script()). */
+/** Share row: copy link + native share (shown by ng_share_script()), WhatsApp, email. */
 function ng_share_buttons(string $absUrl, string $title, string $class = ''): string
 {
-    $u = rawurlencode($absUrl);
-    $t = rawurlencode($title);
-    $links = [
-        ['Facebook', 'facebook', 'https://www.facebook.com/sharer/sharer.php?u=' . $u],
-        ['X', 'x-twitter', 'https://twitter.com/intent/tweet?url=' . $u . '&text=' . $t],
-        ['LinkedIn', 'linkedin', 'https://www.linkedin.com/sharing/share-offsite/?url=' . $u],
-        ['WhatsApp', 'whatsapp-brand', 'https://wa.me/?text=' . rawurlencode($title . ' ' . $absUrl)],
-    ];
-    $btn = 'inline-flex h-10 w-10 items-center justify-center rounded-full border border-warm-2 bg-white text-brand-900 transition hover:-translate-y-0.5 hover:border-brand-900 hover:bg-brand-900 hover:text-white';
-    $html = '<ul class="flex flex-wrap items-center gap-2' . ($class !== '' ? ' ' . e($class) : '') . '">';
-    foreach ($links as [$name, $ic, $href]) {
-        $html .= '<li><a href="' . e($href) . '" target="_blank" rel="noopener noreferrer" class="' . $btn . '" title="Share on ' . e($name) . '">' . icon($ic, 'h-[18px] w-[18px]') . '<span class="sr-only">Share on ' . e($name) . ' (opens in a new tab)</span></a></li>';
-    }
-    $html .= '<li><a href="mailto:?subject=' . $t . '&amp;body=' . e(rawurlencode($title . "\n\n" . $absUrl)) . '" class="' . $btn . '" title="Share by email">' . icon('mail', 'h-[18px] w-[18px]') . '<span class="sr-only">Share by email</span></a></li>';
-    $html .= '<li><button type="button" class="' . $btn . ' hidden" data-ng-copy="' . e($absUrl) . '" title="Copy link">' . icon('link', 'h-[18px] w-[18px]') . '<span class="sr-only" data-ng-copy-label>Copy link</span></button></li>';
-    $html .= '<li><button type="button" class="' . $btn . ' hidden" data-ng-share="' . e($absUrl) . '" data-title="' . e($title) . '" title="More sharing options">' . icon('share-2', 'h-[18px] w-[18px]') . '<span class="sr-only">More sharing options</span></button></li>';
-    return $html . '</ul>';
+    $btn = 'btn btn-secondary btn-sm';
+    return '<div class="nws-share' . ($class !== '' ? ' ' . e($class) : '') . '" role="group" aria-label="Share">'
+        . '<button type="button" class="' . $btn . ' hidden" data-ng-copy="' . e($absUrl) . '">' . icon('link', 'h-4 w-4') . '<span data-ng-copy-label>Copy link</span></button>'
+        . '<a href="' . e('https://wa.me/?text=' . rawurlencode($title . ' ' . $absUrl)) . '" target="_blank" rel="noopener noreferrer" class="' . $btn . '">' . icon('whatsapp-brand', 'h-4 w-4') . 'WhatsApp<span class="sr-only"> (opens in a new tab)</span></a>'
+        . '<a href="' . e('mailto:?subject=' . rawurlencode($title) . '&body=' . rawurlencode($title . "\n\n" . $absUrl)) . '" class="' . $btn . '">' . icon('mail', 'h-4 w-4') . 'Email</a>'
+        . '<button type="button" class="' . $btn . ' hidden" data-ng-share="' . e($absUrl) . '" data-title="' . e($title) . '">' . icon('share-2', 'h-4 w-4') . 'Share</button></div>';
 }
 
 /** Inline enhancement for the copy-link / native share buttons (they stay hidden without JS). */
 function ng_share_script(): string
 {
     return '<p class="sr-only" aria-live="polite" data-ng-live></p><script' . site_nonce_attr() . '>(function(d,n){var live=d.querySelector("[data-ng-live]");'
-        . 'd.querySelectorAll("[data-ng-copy]").forEach(function(b){b.classList.remove("hidden");b.addEventListener("click",function(){var u=b.getAttribute("data-ng-copy"),ok=function(){if(live){live.textContent="Link copied to clipboard"}b.setAttribute("title","Link copied");b.classList.add("!bg-brand-900","!text-white");setTimeout(function(){b.setAttribute("title","Copy link");b.classList.remove("!bg-brand-900","!text-white");if(live){live.textContent=""}},2200)};'
+        . 'd.querySelectorAll("[data-ng-copy]").forEach(function(b){b.classList.remove("hidden");b.addEventListener("click",function(){var u=b.getAttribute("data-ng-copy"),l=b.querySelector("[data-ng-copy-label]"),ok=function(){if(live){live.textContent="Link copied to clipboard"}if(l){l.textContent="Link copied"}setTimeout(function(){if(l){l.textContent="Copy link"}if(live){live.textContent=""}},2200)};'
         . 'if(n.clipboard&&n.clipboard.writeText){n.clipboard.writeText(u).then(ok,function(){window.prompt("Copy this link",u)})}else{window.prompt("Copy this link",u)}})});'
         . 'if(n.share){d.querySelectorAll("[data-ng-share]").forEach(function(b){b.classList.remove("hidden");b.addEventListener("click",function(){n.share({title:b.getAttribute("data-title")||d.title,url:b.getAttribute("data-ng-share")}).catch(function(){})})})}})(document,navigator);</script>';
 }
@@ -605,9 +555,9 @@ function ng_share_script(): string
 /** Table of contents list. */
 function ng_toc(array $toc, string $id): string
 {
-    $html = '<ol class="mt-3 space-y-1 border-l-2 border-warm-2 text-[14px]" id="' . e($id) . '">';
+    $html = '<ol class="nws-toc" id="' . e($id) . '">';
     foreach ($toc as $t) {
-        $html .= '<li><a href="#' . e($t['id']) . '" class="-ml-0.5 block border-l-2 border-transparent py-1 ' . ($t['level'] === 3 ? 'pl-7 text-[13.5px]' : 'pl-4') . ' text-slate-600 transition hover:border-accent-600 hover:text-brand-900">' . e($t['text']) . '</a></li>';
+        $html .= '<li><a href="#' . e($t['id']) . '"' . ($t['level'] === 3 ? ' class="is-sub"' : '') . '>' . e($t['text']) . '</a></li>';
     }
     return $html . '</ol>';
 }
@@ -715,10 +665,27 @@ function ng_gallery_abs(?string $slug = null, array $params = []): string
     return absolute_url(ltrim(substr(ng_gallery_url($slug, $params), strlen(base_path())), '/'));
 }
 
+/**
+ * File names of album photos that are not shown: the "hostel common room" photo in the Annual Fest album is left out while
+ * the hostel is only proposed (same rule as sa_gallery() on /campus; remove the entry when the photo is replaced in the CMS).
+ */
+function ng_hidden_photos(): array
+{
+    return ['c19c0fe0acce3a3176623453a86e32b6.jpg'];
+}
+
+/** SQL condition "this item is a photo we show" for gallery_items gi LEFT JOIN media m (constants only, no input). */
+function ng_photo_where(): string
+{
+    $path = "COALESCE(NULLIF(gi.image, ''), m.path)";
+    return "(gi.video_url IS NULL OR gi.video_url = '') AND COALESCE(m.type, 'image') <> 'video' AND $path IS NOT NULL"
+        . implode('', array_map(fn ($f) => " AND $path NOT LIKE '%" . $f . "'", ng_hidden_photos()));
+}
+
 /** SQL for counting an album's photos / videos (correlated, alias g). */
 function ng_album_count_sql(): string
 {
-    return "(SELECT COUNT(*) FROM gallery_items gi LEFT JOIN media m ON m.id = gi.media_id WHERE gi.gallery_id = g.id AND (gi.video_url IS NULL OR gi.video_url = '') AND COALESCE(m.type, 'image') <> 'video' AND (NULLIF(gi.image, '') IS NOT NULL OR m.path IS NOT NULL)) AS photo_count,
+    return '(SELECT COUNT(*) FROM gallery_items gi LEFT JOIN media m ON m.id = gi.media_id WHERE gi.gallery_id = g.id AND ' . ng_photo_where() . ") AS photo_count,
         (SELECT COUNT(*) FROM gallery_items gi LEFT JOIN media m ON m.id = gi.media_id WHERE gi.gallery_id = g.id AND ((gi.video_url IS NOT NULL AND gi.video_url <> '') OR m.type = 'video')) AS video_count";
 }
 
@@ -760,8 +727,7 @@ function ng_attach_previews(array $albums): array
     }
     $ids = array_map(fn ($a) => (int) $a['id'], $albums);
     $rows = ng_try(fn () => db_all("SELECT gi.gallery_id, COALESCE(NULLIF(gi.image, ''), m.path) AS path, m.width, m.height FROM gallery_items gi LEFT JOIN media m ON m.id = gi.media_id
-        WHERE gi.gallery_id IN (" . implode(',', array_fill(0, count($ids), '?')) . ") AND (gi.video_url IS NULL OR gi.video_url = '') AND COALESCE(m.type, 'image') <> 'video'
-          AND (NULLIF(gi.image, '') IS NOT NULL OR m.path IS NOT NULL) ORDER BY gi.gallery_id, gi.sort_order, gi.id LIMIT 800", $ids), []);
+        WHERE gi.gallery_id IN (" . implode(',', array_fill(0, count($ids), '?')) . ') AND ' . ng_photo_where() . ' ORDER BY gi.gallery_id, gi.sort_order, gi.id LIMIT 800', $ids), []);
     $by = [];
     $paths = [];
     foreach ($rows as $r) {
@@ -772,7 +738,8 @@ function ng_attach_previews(array $albums): array
     }
     foreach ($albums as &$a) {
         $prev = $by[(int) $a['id']] ?? [];
-        $cover = trim((string) ($a['cover_image'] ?? '')) ?: ($prev[0]['path'] ?? '');
+        $cover = trim((string) ($a['cover_image'] ?? ''));
+        $cover = $cover !== '' && !in_array(basename($cover), ng_hidden_photos(), true) ? $cover : (string) ($prev[0]['path'] ?? '');
         $a['cover'] = $cover;
         $a['previews'] = array_values(array_filter($prev, fn ($p) => $p['path'] !== $cover));
         // an admin-set cover that is not one of the album photos does not count towards the "+N more" badge
@@ -800,6 +767,7 @@ function ng_album_items(array $album): array
 {
     $rows = ng_try(fn () => db_all("SELECT gi.id, gi.image, gi.video_url, gi.caption, m.path AS media_path, m.type AS media_type, m.width, m.height, m.alt_text, m.title AS media_title, m.caption AS media_caption
         FROM gallery_items gi LEFT JOIN media m ON m.id = gi.media_id WHERE gi.gallery_id = ? ORDER BY gi.sort_order, gi.id LIMIT 500", [(int) $album['id']]), []);
+    require_once __DIR__ . '/site_academic.php'; // sa_photo_caption(): captions that are file names or codes are not shown
     $photos = [];
     $videos = [];
     $n = 0;
@@ -813,19 +781,12 @@ function ng_album_items(array $album): array
             continue;
         }
         $path = trim((string) $r['image']) ?: (string) $r['media_path'];
-        if ($path === '') {
+        if ($path === '' || in_array(basename($path), ng_hidden_photos(), true)) {
             continue;
         }
         $n++;
-        // a caption / alt text that looks like a file name or code ("Lib", "45345348", "IMG_0042.jpg") is not a description:
-        // the photo gets "<Album title> — photo N" instead (display only — the stored caption is unchanged)
-        $codeLike = fn (string $t) => $t === '' || mb_strlen($t) <= 4 || preg_match('/^[\d\s._-]+$/', $t) || preg_match('/\.(jpe?g|png|gif|webp|avif|svg|heic|bmp|tiff?)\b/i', $t)
-            || preg_match('/^(img|dsc|pxl|photo|image|wa)[\s_-]?\d+/i', $t);
-        if ($caption !== '' && $codeLike($caption)) {
-            $caption = '';
-        }
-        $altText = trim((string) ($r['alt_text'] ?? ''));
-        $alt = ($altText !== '' && !$codeLike($altText) ? $altText : '') ?: ($caption !== '' ? $caption : $album['title'] . ' — photo ' . $n);
+        $caption = sa_photo_caption($caption);
+        $alt = sa_photo_caption((string) ($r['alt_text'] ?? '')) ?: ($caption !== '' ? $caption : 'Photo ' . $n . ' in the album ' . $album['title']);
         $w = (int) ($r['width'] ?? 0);
         $h = (int) ($r['height'] ?? 0);
         if ((!$w || !$h || $r['media_path'] !== $path) && $n <= 80) { // gi.image without a media row: read the file header
@@ -836,39 +797,30 @@ function ng_album_items(array $album): array
     return [$photos, $videos];
 }
 
-/** Album card with a 3-photo mosaic, count badge, category, date, description. */
+/** Album card: cover (with up to two more photos), title, date and number of photos, description. */
 function ng_album_card(array $a, string $heading = 'h3'): string
 {
-    $url = ng_gallery_url((string) $a['slug']);
     $photos = (int) $a['photo_count'];
     $videos = (int) $a['video_count'];
     $thumbs = array_slice($a['previews'] ?? [], 0, 2);
-    $more = max(0, $photos - (!empty($a['cover_in_items']) ? 1 : 0) - count($thumbs));
     $cover = $a['cover'] !== '' ? site_image($a['cover']) : asset('assets/images/site/campus-building.jpg');
-    $html = '<article class="group relative flex h-full flex-col rounded-[22px] border border-warm-2 bg-white p-3 transition duration-300 hover:-translate-y-1 hover:shadow-[0_24px_48px_-28px_rgba(7,26,59,.45)]">';
-    $html .= '<div class="relative grid aspect-[4/3] grid-cols-3 grid-rows-2 gap-1.5 overflow-hidden rounded-[16px] bg-warm" aria-hidden="true">';
-    $html .= '<span class="img-zoom ' . ($thumbs ? 'col-span-2' : 'col-span-3') . ' row-span-2 block overflow-hidden"><img src="' . e($cover) . '" alt="" loading="lazy" decoding="async" width="640" height="480" class="h-full w-full object-cover"></span>';
-    foreach ($thumbs as $i => $t) {
-        $html .= '<span class="img-zoom relative block overflow-hidden' . (count($thumbs) === 1 ? ' row-span-2' : '') . '"><img src="' . e(site_image($t['path'])) . '" alt="" loading="lazy" decoding="async" width="320" height="240" class="h-full w-full object-cover">'
-            . ($i === count($thumbs) - 1 && $more > 0 ? '<span class="absolute inset-0 flex items-center justify-center bg-navy-deep/60 font-display text-lg font-extrabold text-white">+' . $more . '</span>' : '') . '</span>';
-    }
-    $html .= '<span class="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-white/95 px-3 py-1 text-xs font-bold text-brand-900 shadow-sm">' . icon('images', 'h-3.5 w-3.5 text-accent-700') . $photos . ' photo' . ($photos === 1 ? '' : 's') . ($videos ? ' · ' . $videos . ' video' . ($videos === 1 ? '' : 's') : '') . '</span>';
-    $html .= '</div><div class="flex flex-1 flex-col px-2 pb-2 pt-4">';
-    $html .= '<p class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-semibold text-slate-500">'
-        . (!empty($a['category']) ? '<span class="rounded-full bg-accent-50 px-2.5 py-0.5 font-bold uppercase tracking-[0.08em] text-accent-800 ring-1 ring-inset ring-accent-100">' . e(ng_album_category_label($a['category'])) . '</span>' : '')
-        . (!empty($a['event_date']) ? '<span class="inline-flex items-center gap-1">' . icon('calendar-days', 'h-3.5 w-3.5') . ng_time($a['event_date']) . '</span>' : '') . '</p>';
-    $html .= '<' . $heading . ' class="mt-2.5 font-display text-lg font-bold leading-snug text-brand-900"><a href="' . e($url) . '" class="stretched-link transition-colors group-hover:text-accent-800">' . e($a['title']) . '</a></' . $heading . '>';
-    if (trim((string) $a['description']) !== '') {
-        $html .= '<p class="mt-1.5 line-clamp-2 text-sm leading-relaxed text-slate-600">' . e($a['description']) . '</p>';
-    }
-    $html .= '<span class="link-arrow mt-auto pt-4 text-sm" aria-hidden="true">View album' . icon('arrow-right', 'h-4 w-4') . '</span>';
-    return $html . '</div></article>';
+    $img = fn (string $src) => '<img src="' . e($src) . '" alt="" loading="lazy" decoding="async" width="640" height="480">';
+    $facts = array_filter([
+        !empty($a['category']) ? e(ng_album_category_label($a['category'])) : '',
+        !empty($a['event_date']) ? ng_time($a['event_date']) : '',
+        $photos ? $photos . ' photo' . ($photos === 1 ? '' : 's') : '',
+        $videos ? $videos . ' video' . ($videos === 1 ? '' : 's') : '',
+    ]);
+    return '<article class="view-item nws-card nws-album"><div class="nws-mosaic is-' . (count($thumbs) + 1) . '" aria-hidden="true">' . $img($cover) . implode('', array_map(fn ($t) => $img(site_image($t['path'])), $thumbs)) . '</div>'
+        . '<div class="vm-body flex-1"><' . $heading . ' class="nws-title"><a href="' . e(ng_gallery_url((string) $a['slug'])) . '" class="stretched-link">' . ne_title((string) $a['title']) . '</a></' . $heading . '>'
+        . (trim((string) $a['description']) !== '' ? '<p class="nws-text">' . e($a['description']) . '</p>' : '')
+        . '<p class="nws-meta">' . implode('', array_map(fn ($f) => '<span>' . $f . '</span>', $facts)) . '</p></div></article>';
 }
 
 /**
  * Photo grid → GalleryLightbox island (arrows, ←/→ keys, swipe, zoom, thumbnails). The fallback (no JS / before the
- * island mounts) has the same footprint: tiles with real dimensions + always-visible captions, opened by the vanilla
- * lightbox (same group = keyboard + swipe gallery).
+ * island mounts) has the same footprint and opens in the vanilla lightbox (same group = keyboard + swipe gallery).
+ * Captions are always visible; a photo without a real caption is shown without overlay (refine-news.css .nws-photos).
  */
 function ng_photo_grid(array $photos, array $props = []): string
 {
@@ -881,14 +833,12 @@ function ng_photo_grid(array $photos, array $props = []): string
     $html = '<div class="gallery"><ul class="grid grid-cols-2 gap-3 sm:gap-4 ' . $colCls . ($bento ? ' gallery-bento' : '') . '">';
     foreach ($photos as $p) {
         $dims = $p['width'] && $p['height'] ? ' width="' . (int) $p['width'] . '" height="' . (int) $p['height'] . '"' : ' width="640" height="480"';
-        $html .= '<li><a href="' . e($p['src']) . '" data-lightbox="' . $group . '" data-caption="' . e($p['caption'] !== '' ? $p['caption'] : $p['alt']) . '" class="gallery-tile img-zoom group aspect-[4/3]">'
+        $html .= '<li><a href="' . e($p['src']) . '" data-lightbox="' . $group . '" data-caption="' . e($p['caption']) . '" class="gallery-tile img-zoom group aspect-[4/3]">'
             . '<img src="' . e($p['src']) . '" alt="' . e($p['alt']) . '" loading="lazy" decoding="async"' . $dims . ' class="h-full w-full object-cover">'
             . '<span class="gallery-tile-overlay" aria-hidden="true">' . icon('search', 'h-5 w-5') . ($p['caption'] !== '' ? '<span class="gallery-tile-caption">' . e($p['caption']) . '</span>' : '') . '</span></a></li>';
     }
     $html .= '</ul></div>';
-    // captions always visible (as on the campus pages): overlay shown, zoom icon only on hover/focus
-    $wrap = 'block [&_.gallery-tile-overlay]:justify-end [&_.gallery-tile-overlay]:opacity-100 [&_.gallery-tile-overlay]:[background:linear-gradient(180deg,rgba(7,26,59,0)_50%,rgba(7,26,59,.82))] [&_.gallery-tile-overlay>svg]:hidden [&_.gallery-tile-caption]:text-left [&_.gallery-tile-caption]:text-[13px] [&_.gallery-tile-caption]:font-semibold [&_.gallery-tile-caption]:text-white [&_.gallery-tile-caption]:self-start';
-    $wrap .= !empty($props['class']) ? ' ' . $props['class'] : ''; // layout classes from ng_photo_layout()
+    $wrap = 'nws-photos block' . (!empty($props['class']) ? ' ' . $props['class'] : ''); // layout classes from ng_photo_layout()
     unset($props['class']);
     return island('GalleryLightbox', $props, $html, ['class' => $wrap]);
 }
@@ -929,23 +879,21 @@ function ng_video_grid(array $videos, string $fallbackPoster): string
 {
     static $n = 0;
     $group = 'ng-videos-' . (++$n);
-    $html = '<ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">';
+    $html = '<ul class="grid gap-x-5 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">';
     foreach ($videos as $v) {
         $playable = (bool) preg_match('#(youtube\.com|youtu\.be|vimeo\.com|\.(mp4|webm|ogg)(\?|$))#i', $v['url']);
-        $html .= '<li><a href="' . e($v['url']) . '"' . ($playable ? ' data-lightbox="' . $group . '"' : '') . ($v['external'] ? ' target="_blank" rel="noopener"' : '') . ' data-caption="' . e($v['caption']) . '" class="group relative block aspect-video overflow-hidden rounded-[18px] bg-brand-900">'
-            . '<img src="' . e($v['poster'] ?? $fallbackPoster) . '" alt="" loading="lazy" decoding="async" width="640" height="360" class="h-full w-full object-cover opacity-70 transition duration-700 group-hover:scale-105' . ($v['poster'] ? '' : ' blur-[2px]') . '">'
-            . '<span class="absolute inset-0 bg-gradient-to-t from-navy-deep/90 via-navy-deep/30 to-transparent" aria-hidden="true"></span>'
-            . '<span class="absolute inset-0 flex items-center justify-center" aria-hidden="true"><span class="play-pulse">' . icon('play', 'h-5 w-5 translate-x-px') . '</span></span>'
-            . '<span class="absolute inset-x-4 bottom-3 text-left text-sm font-semibold text-white">' . e($v['caption']) . '<span class="sr-only"> — play video' . ($v['external'] && !$playable ? ' (opens in a new tab)' : '') . '</span></span></a></li>';
+        $html .= '<li><a href="' . e($v['url']) . '"' . ($playable ? ' data-lightbox="' . $group . '"' : '') . ($v['external'] ? ' target="_blank" rel="noopener"' : '') . ' data-caption="' . e($v['caption']) . '" class="nws-video group">'
+            . '<span class="nws-video-frame"><img src="' . e($v['poster'] ?? $fallbackPoster) . '" alt="" loading="lazy" decoding="async" width="640" height="360"><span class="nws-video-play" aria-hidden="true">' . icon('play', 'h-5 w-5 translate-x-px') . '</span></span>'
+            . '<span class="nws-row-title mt-2.5 block"><span class="sr-only">Play video: </span>' . e($v['caption']) . ($v['external'] && !$playable ? '<span class="sr-only"> (opens in a new tab)</span>' : '') . '</span></a></li>';
     }
     return $html . '</ul>';
 }
 
-/** Gallery-wide totals for hero chips. */
+/** Gallery-wide totals. */
 function ng_gallery_totals(): array
 {
     $row = ng_try(fn () => db_row("SELECT COUNT(*) AS albums,
-            COALESCE(SUM((SELECT COUNT(*) FROM gallery_items gi LEFT JOIN media m ON m.id = gi.media_id WHERE gi.gallery_id = g.id AND (gi.video_url IS NULL OR gi.video_url = '') AND COALESCE(m.type, 'image') <> 'video' AND (NULLIF(gi.image, '') IS NOT NULL OR m.path IS NOT NULL))), 0) AS photos,
+            COALESCE(SUM((SELECT COUNT(*) FROM gallery_items gi LEFT JOIN media m ON m.id = gi.media_id WHERE gi.gallery_id = g.id AND " . ng_photo_where() . ")), 0) AS photos,
             COALESCE(SUM((SELECT COUNT(*) FROM gallery_items gi LEFT JOIN media m ON m.id = gi.media_id WHERE gi.gallery_id = g.id AND ((gi.video_url IS NOT NULL AND gi.video_url <> '') OR m.type = 'video'))), 0) AS videos
         FROM galleries g WHERE g.status = 'published'"), null);
     return ['albums' => (int) ($row['albums'] ?? 0), 'photos' => (int) ($row['photos'] ?? 0), 'videos' => (int) ($row['videos'] ?? 0)];
@@ -984,12 +932,12 @@ function ng_not_found(string $kind = 'post'): void
         $list = ng_albums(null, 6);
         echo section_heading('Photo Albums', 'Moments from campus life, events and celebrations at GIMT.', 'Gallery', 'left', $list ? button_link('View All Albums', '/gallery', 'brochure') : '');
         echo $list ? '<div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">' . implode('', array_map(fn ($a) => ng_album_card($a), $list)) . '</div>'
-            : '<div class="empty-state rounded-[22px] border border-dashed border-warm-line bg-white"><span class="empty-state-icon">' . icon('images', 'h-6 w-6') . '</span><p class="mt-3 font-semibold text-brand-900">Photo albums are being prepared.</p><a href="' . e(site_url('campus')) . '" class="btn btn-secondary btn-sm mt-4">Explore the campus</a></div>';
+            : '<div class="empty-state rounded-2xl border border-dashed border-warm-line bg-white"><span class="empty-state-icon">' . icon('images', 'h-6 w-6') . '</span><p class="mt-3 font-semibold text-brand-900">Photo albums are being prepared.</p><a href="' . e(site_url('campus')) . '" class="btn btn-secondary btn-sm mt-4">Explore the campus</a></div>';
     } else {
         $list = ng_posts([], 3);
         echo section_heading('Latest News & Articles', 'Recent stories from the GIMT campus.', 'Keep reading', 'left', $list ? button_link('All Articles', '/blog', 'brochure') : '');
         echo $list ? '<div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">' . implode('', array_map(fn ($p) => ng_post_card($p, ['show_extra' => false]), $list)) . '</div>'
-            : '<div class="empty-state rounded-[22px] border border-dashed border-warm-line bg-white"><span class="empty-state-icon">' . icon('newspaper', 'h-6 w-6') . '</span><p class="mt-3 font-semibold text-brand-900">News will be published here soon.</p><a href="' . e(site_url('programs')) . '" class="btn btn-secondary btn-sm mt-4">Explore Courses</a></div>';
+            : '<div class="empty-state rounded-2xl border border-dashed border-warm-line bg-white"><span class="empty-state-icon">' . icon('newspaper', 'h-6 w-6') . '</span><p class="mt-3 font-semibold text-brand-900">News will be published here soon.</p><a href="' . e(site_url('programs')) . '" class="btn btn-secondary btn-sm mt-4">Explore Courses</a></div>';
     }
     echo section_close();
     site_footer(['cta_title' => 'Looking for Admissions Information?', 'cta_text' => 'Explore our programs or talk to an admission counsellor.',

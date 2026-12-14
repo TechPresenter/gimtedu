@@ -85,7 +85,7 @@ page_hero('Website Kit', 'Design v3 tokens, components & motion', ['Website Kit'
       <div class="kit-swatch <?= $dark ? 'text-white' : 'text-brand-900' ?>" style="background:var(<?= $var ?>)"><span><?= e($var) ?></span><span class="opacity-75"><?= e($hex) ?> · <?= e($use) ?></span></div>
     <?php endforeach; ?>
   </div>
-  <div class="mt-8 rounded-[22px] border border-[#EDE8E2] p-5">
+  <div class="mt-8 rounded-2xl border border-[#EDE8E2] p-5">
     <p class="mb-3 text-sm font-bold text-brand-900">Colour map — levels &amp; departments (site_hues(), level_hue(), dept_hue(); TS: lib/hues.ts)</p>
     <div class="flex flex-wrap gap-2">
       <?php foreach (['UG' => 'Undergraduate', 'PG' => 'Postgraduate', 'Diploma' => 'Diploma', 'Certificate' => 'Certificate'] as $lv => $lbl): ?><span class="level-chip <?= level_hue($lv) ?>"><span class="hue-dot"></span><?= e($lbl) ?></span><?php endforeach; ?>
@@ -119,7 +119,7 @@ page_hero('Website Kit', 'Design v3 tokens, components & motion', ['Website Kit'
     <button type="button" class="btn btn-apply is-loading">Loading</button>
     <button type="button" class="btn btn-explore" disabled>Disabled</button>
   </div>
-  <div class="mt-6 overflow-x-auto rounded-[22px] border border-[#EDE8E2] bg-white p-5">
+  <div class="mt-6 overflow-x-auto rounded-2xl border border-[#EDE8E2] bg-white p-5">
     <table class="w-full min-w-[760px] text-left text-sm"><thead><tr class="text-xs font-bold uppercase tracking-[0.12em] text-slate-500"><th class="pb-3">Variant</th><th class="pb-3">Normal</th><th class="pb-3">Hover (overlay)</th><th class="pb-3">Focus</th><th class="pb-3">Active</th><th class="pb-3">Loading</th><th class="pb-3">Disabled</th></tr></thead><tbody>
     <?php foreach (['apply' => 'Apply', 'explore' => 'Explore', 'brochure' => 'Brochure', 'callback' => 'Callback', 'whatsapp' => 'WhatsApp'] as $v => $l): $wa = $v === 'whatsapp' ? '<span class="btn-wa-icon">' . icon('whatsapp-brand', '') . '</span>' : ''; ?>
       <tr class="border-t border-[#EDE8E2]"><td class="py-3 font-mono text-xs">btn-<?= $v ?></td>
@@ -128,7 +128,7 @@ page_hero('Website Kit', 'Design v3 tokens, components & motion', ['Website Kit'
     <?php endforeach; ?>
     </tbody></table>
   </div>
-  <div class="mt-6 flex flex-wrap items-center gap-3 rounded-[22px] bg-brand-900 p-5">
+  <div class="mt-6 flex flex-wrap items-center gap-3 rounded-2xl bg-brand-900 p-5">
     <?= button_link('Apply for Admission', '/apply', 'apply', ['size' => 'lg']) ?><?= button_link('Download Brochure', '#', 'outline-light', ['icon' => '', 'icon_left' => 'download', 'size' => 'lg']) ?><?= button_link('White', '#', 'white', ['icon' => '', 'size' => 'lg']) ?>
   </div>
   <div class="mt-6 flex flex-wrap gap-2.5"><button type="button" class="chip chip-active">Undergraduate</button><button type="button" class="chip">Postgraduate</button><button type="button" class="chip">Diploma &amp; Certificate</button><a href="#buttons" class="link-arrow">Link arrow<?= icon('arrow-right', 'h-4 w-4') ?></a></div>
@@ -168,17 +168,17 @@ page_hero('Website Kit', 'Design v3 tokens, components & motion', ['Website Kit'
 <?= section_open(['id' => 'gold', 'bg' => 'light']) ?>
   <?= section_heading('Scholarships for Every Achiever', 'gold_highlight() / gold_text() — a yellow-gold marker behind one key phrase (max 1–2 per screen, never on body text, never with a scribble on the same heading). Text on gold is always navy.', 'Gold highlights', 'left', '', ['gold' => 'Every Achiever']) ?>
   <div class="grid gap-6 lg:grid-cols-3">
-    <div class="rounded-[22px] border border-warm-2 bg-white p-6">
+    <div class="rounded-2xl border border-warm-2 bg-white p-6">
       <p class="eyebrow mb-2">Marker</p>
       <p class="font-display text-3xl font-extrabold leading-tight text-brand-900">Get <?= gold_highlight('Free Counselling') ?></p>
       <p class="mt-3 font-display text-lg font-bold text-brand-900"><?= gold_highlight('Small labels', ['tall' => true]) ?> use the full-height band</p>
     </div>
-    <div class="rounded-[22px] bg-brand-900 p-6 text-white">
+    <div class="rounded-2xl bg-brand-900 p-6 text-white">
       <p class="eyebrow mb-2 !text-accent-300">On navy</p>
       <p class="font-display text-3xl font-extrabold leading-tight">Merit scholarships <?= gold_highlight(($m = site_max_scholarship()) ? 'up to ' . $m . '%' : 'for toppers') ?></p>
       <p class="mt-3 font-display text-lg font-bold">Soft variant: <?= gold_highlight(($m ? 'up to ' . $m . '%' : 'merit based'), ['variant' => 'soft']) ?></p>
     </div>
-    <div class="rounded-[22px] border border-warm-2 bg-white p-6">
+    <div class="rounded-2xl border border-warm-2 bg-white p-6">
       <p class="eyebrow mb-2">Pills (data-driven tags)</p>
       <p class="flex flex-wrap gap-2"><?= gold_highlight('Most Popular', ['variant' => 'pill']) ?><?= gold_highlight('New', ['variant' => 'pill']) ?><?= gold_highlight('Admissions Open ' . site_admission_session_name(), ['variant' => 'pill', 'icon' => 'graduation-cap', 'size' => 'lg']) ?></p>
       <button type="button" class="btn btn-callback mt-5" data-modal-open="#enquiry-modal"><?= icon('message-circle', 'h-4 w-4') ?>Open the enquiry popup</button>
@@ -295,12 +295,12 @@ page_hero('Website Kit', 'Design v3 tokens, components & motion', ['Website Kit'
 <?= section_open(['id' => 'effects']) ?>
   <?= $kitHeading('effects-h', 'Motion & surfaces', 'Transform/opacity (clip-path for photo reveals) only; static for reduced motion and automated browsers.', 'Motion library') ?>
   <div class="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-    <div class="relative isolate flex min-h-[220px] flex-col justify-end overflow-hidden rounded-[22px] bg-mesh-navy grain p-6 text-white"><?= geo_shapes('card') ?><?= blob('-right-10 -top-10 h-56 w-56', 'flame') ?><p class="relative font-display text-lg font-extrabold">.bg-mesh-navy .grain + geo_shapes() + blob()</p></div>
-    <div class="relative flex min-h-[220px] flex-col justify-end overflow-hidden rounded-[22px] bg-mesh-warm p-6" data-spotlight><p class="relative font-display text-lg font-extrabold text-brand-900">.bg-mesh-warm + [data-spotlight]</p><p class="relative text-sm text-slate-600">Cursor-following light (desktop pointer only).</p></div>
-    <div class="gradient-border flex min-h-[220px] flex-col justify-end rounded-[22px] p-6" data-tilt="4"><span class="accent-line mb-4"<?= reveal_attr() ?>></span><p class="font-display text-lg font-extrabold text-brand-900">.gradient-border + .accent-line + [data-tilt]</p></div>
+    <div class="relative isolate flex min-h-[220px] flex-col justify-end overflow-hidden rounded-2xl bg-mesh-navy grain p-6 text-white"><?= geo_shapes('card') ?><?= blob('-right-10 -top-10 h-56 w-56', 'flame') ?><p class="relative font-display text-lg font-extrabold">.bg-mesh-navy .grain + geo_shapes() + blob()</p></div>
+    <div class="relative flex min-h-[220px] flex-col justify-end overflow-hidden rounded-2xl bg-mesh-warm p-6" data-spotlight><p class="relative font-display text-lg font-extrabold text-brand-900">.bg-mesh-warm + [data-spotlight]</p><p class="relative text-sm text-slate-600">Cursor-following light (desktop pointer only).</p></div>
+    <div class="gradient-border flex min-h-[220px] flex-col justify-end rounded-2xl p-6" data-tilt="4"><span class="accent-line mb-4"<?= reveal_attr() ?>></span><p class="font-display text-lg font-extrabold text-brand-900">.gradient-border + .accent-line + [data-tilt]</p></div>
     <div class="page-hero-frame" data-reveal="clip"><img src="<?= e(asset('assets/images/site/campus-library.jpg')) ?>" alt="Library" loading="lazy"></div>
-    <div class="glass-panel flex min-h-[220px] flex-col justify-center rounded-[22px] p-6"><p class="font-display text-lg font-extrabold text-brand-900">.glass-panel</p><p class="text-sm text-slate-600">Glassmorphism on selected floating panels, solid @supports fallback.</p></div>
-    <div class="flex min-h-[220px] flex-col justify-center gap-4 rounded-[22px] border border-[#EDE8E2] p-6">
+    <div class="glass-panel flex min-h-[220px] flex-col justify-center rounded-2xl p-6"><p class="font-display text-lg font-extrabold text-brand-900">.glass-panel</p><p class="text-sm text-slate-600">Glassmorphism on selected floating panels, solid @supports fallback.</p></div>
+    <div class="flex min-h-[220px] flex-col justify-center gap-4 rounded-2xl border border-[#EDE8E2] p-6">
       <p class="font-display text-4xl font-extrabold text-brand-900"><span data-count="980" data-suffix="+">980+</span></p>
       <div class="progress-track"><span data-progress="72"></span></div>
       <div class="flex gap-3" aria-hidden="true"><span class="skeleton h-12 w-12 rounded-full"></span><span class="flex-1 space-y-2 pt-1"><span class="skeleton block h-3 w-2/3 rounded"></span><span class="skeleton block h-3 w-1/2 rounded"></span></span></div>

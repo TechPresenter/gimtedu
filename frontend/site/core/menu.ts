@@ -18,6 +18,7 @@ export function initMenus(): void {
   const items = $$('[data-nav-item]');
   if (!items.length) return;
   const timers = new WeakMap<HTMLElement, number>();
+  const openedAt = new WeakMap<HTMLElement, number>();
 
   const panelOf = (li: HTMLElement) => $('[data-nav-panel]', li);
   const toggleOf = (li: HTMLElement) => $('[data-nav-toggle]', li);
@@ -49,7 +50,10 @@ export function initMenus(): void {
     li.addEventListener('pointerenter', (e) => {
       if (e.pointerType !== 'mouse') return;
       window.clearTimeout(timers.get(li));
-      timers.set(li, window.setTimeout(() => setOpen(li, true), isAnyOpen() ? 0 : 80));
+      timers.set(li, window.setTimeout(() => {
+        if (!isOpen(li)) openedAt.set(li, performance.now());
+        setOpen(li, true);
+      }, isAnyOpen() ? 0 : 80));
     });
     li.addEventListener('pointerleave', (e) => {
       if (e.pointerType !== 'mouse') return;
@@ -58,6 +62,8 @@ export function initMenus(): void {
     });
 
     toggle?.addEventListener('click', (e) => {
+      // the pointer opened the panel a moment ago: this click means "open", not "close"
+      if (isOpen(li) && e.detail > 0 && performance.now() - (openedAt.get(li) ?? -1e4) < 500) return;
       const opening = !isOpen(li);
       setOpen(li, opening);
       // keyboard activation (detail 0) moves focus into the panel

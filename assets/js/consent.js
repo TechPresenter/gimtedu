@@ -237,8 +237,8 @@
     };
     var PLACES = [
       ['[data-track-location]', ''], ['#mobile-menu', 'mobile_menu'], ['.announce-strip,.announce-links,.announce-item', 'announcement_bar'],
-      ['#site-header,header', 'header'], ['.mobile-cta', 'mobile_bar'],
-      ['.call-fab,.chat-tab,.wa-fab', 'floating_button'], ['#gimt-chat', 'chatbot'], ['[role="dialog"]', 'popup'],
+      ['.topbar', 'top_bar'], ['.quickbar', 'second_bar'], ['#site-header,header', 'header'], ['.mobile-cta', 'mobile_bar'],
+      ['.contact-rail,.call-fab,.chat-tab,.wa-fab', 'floating_button'], ['#gimt-chat', 'chatbot'], ['[role="dialog"]', 'popup'],
       ['footer,#site-footer', 'footer'], ['main,#main', 'content']
     ];
     var place = function (el) {

@@ -198,10 +198,8 @@ export default function ScholarshipAssistant({
   };
 
   return (
-    <div className="grid grid-cols-1 overflow-hidden rounded-[30px] border border-warm-2 bg-white shadow-[0_24px_60px_-44px_rgba(7,26,59,.5)] lg:grid-cols-12">
+    <div className="grid grid-cols-1 overflow-hidden rounded-3xl border border-warm-2 bg-white shadow-soft lg:grid-cols-12">
       <div className="relative isolate overflow-hidden bg-brand-900 p-7 text-white sm:p-9 lg:col-span-5">
-        <span className="pointer-events-none absolute -right-16 -top-16 -z-10 h-56 w-56 rounded-full bg-accent-500/25 blur-3xl" aria-hidden="true" />
-        <span className="pointer-events-none absolute -bottom-10 -left-10 -z-10 h-40 w-40 rounded-full border-[18px] border-white/[.06]" aria-hidden="true" />
         <p className="eyebrow !text-accent-300">Scholarship Assistant</p>
         <h3 className="mt-3 font-display text-[1.7rem] font-extrabold leading-tight text-white">Find the scholarships you may qualify for</h3>
         <p className="mt-3 text-[15px] leading-relaxed text-white/75">

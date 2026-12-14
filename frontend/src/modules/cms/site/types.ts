@@ -3,7 +3,10 @@ import type { Option } from '@/lib/types';
 
 export type ShapeFieldType =
   | 'text' | 'textarea' | 'richtext' | 'url' | 'link' | 'image' | 'select' | 'multiselect' | 'number' | 'toggle' | 'icon' | 'list'
-  | 'repeater' | 'programs' | 'department' | 'gallery';
+  | 'repeater' | 'programs' | 'department' | 'gallery' | 'group' | 'palette' | 'color';
+
+/** Option of a select; a 'palette' option also carries its colours (two backgrounds, highlighted line, button). */
+export type PaletteOption = Option & { colors?: string[] };
 
 export interface ShapeField {
   type: ShapeFieldType;
@@ -17,7 +20,7 @@ export interface ShapeField {
   rows?: number;
   placeholder?: string;
   help?: string;
-  options?: Option[];
+  options?: PaletteOption[];
   default?: unknown;
   when?: Record<string, unknown>;
   fields?: ShapeField[];

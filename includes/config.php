@@ -638,7 +638,7 @@ function site_announcement_items(?string $override = null): array
         if (trim((string) ($a['title'] ?? '')) === '') {
             continue;
         }
-        $items[] = ['text' => (string) $a['title'], 'url' => !empty($a['link']) ? cms_link($a['link']) : null];
+        $items[] = ['text' => (string) $a['title'], 'url' => !empty($a['link']) ? cms_link($a['link']) : null, 'cms' => true];
     }
     if (!$items) {
         foreach (preg_split('/\s*\|\s*/', (string) setting('announcement_strip_text', '')) as $t) {
@@ -1056,7 +1056,7 @@ function page_hero(string $title, string $subtitle = '', array $breadcrumbs = []
         if (!$breadcrumbs) {
             return '';
         }
-        $h = '<nav aria-label="Breadcrumb" class="animate-fade-down"><ol class="page-hero-crumbs' . ($center ? ' justify-center' : '') . '">';
+        $h = '<nav aria-label="Breadcrumb" ><ol class="page-hero-crumbs' . ($center ? ' justify-center' : '') . '">';
         $h .= '<li><a href="' . e(site_url('')) . '" class="underline-grow">Home</a></li>';
         foreach ($breadcrumbs as $label => $url) {
             $h .= '<li aria-hidden="true">' . icon('chevron-right', 'h-3.5 w-3.5 opacity-60') . '</li>';
@@ -1064,16 +1064,18 @@ function page_hero(string $title, string $subtitle = '', array $breadcrumbs = []
         }
         return $h . '</ol></nav>';
     };
-    $eyebrow = !empty($opts['eyebrow'])
-        ? '<p class="page-hero-eyebrow animate-fade-up"><span class="page-hero-eyebrow-icon">' . icon($opts['eyebrow_icon'] ?? 'sparkles', 'h-4 w-4') . '</span>' . e($opts['eyebrow']) . '</p>'
+    // 'status' => 'Proposed' prints a small status label next to the eyebrow (things that do not exist yet)
+    $status = trim((string) ($opts['status'] ?? ''));
+    $eyebrow = (!empty($opts['eyebrow']) || $status !== '')
+        ? '<p class="mb-4 flex flex-wrap items-center gap-3' . ($center ? ' justify-center' : '') . '">' . (!empty($opts['eyebrow']) ? '<span class="eyebrow">' . e($opts['eyebrow']) . '</span>' : '') . ($status !== '' ? '<span class="status-note">' . e($status) . '</span>' : '') . '</p>'
         : '';
     $chips = function (string $chipClass) use ($features, $center): string {
         if (!$features) {
             return '';
         }
-        $h = '<ul class="mt-8 flex flex-wrap gap-2.5' . ($center ? ' justify-center' : '') . '">';
-        foreach (array_values($features) as $i => $f) {
-            $h .= '<li class="page-hero-chip ' . $chipClass . ' animate-fade-up" style="animation-delay:' . (350 + $i * 90) . 'ms"><span class="page-hero-chip-icon">' . icon($f['icon'] ?? 'check', 'h-4 w-4') . '</span>' . e($f['label'] ?? '') . '</li>';
+        $h = '<ul class="page-hero-facts' . ($center ? ' justify-center' : '') . '">';
+        foreach (array_values($features) as $f) {
+            $h .= '<li>' . icon($f['icon'] ?? 'check', 'h-[18px] w-[18px]') . e($f['label'] ?? '') . '</li>';
         }
         return $h . '</ul>';
     };
@@ -1112,18 +1114,11 @@ function page_hero(string $title, string $subtitle = '', array $breadcrumbs = []
     $dark = $variant === 'dark';
     $img = $image !== '' ? site_image($image) : null;
     $split = $img && !$center;
-    $parallax = $opts['parallax'] ?? true;
-    $pad = ($opts['size'] ?? 'md') === 'lg' ? 'py-12 sm:py-16 lg:py-24' : 'py-10 sm:py-12 lg:py-16';
-    $backdrop = preg_match('/^(lavender|sky|aqua|sand|cream|blush|pistachio|sun)$/', (string) ($opts['backdrop'] ?? '')) ? $opts['backdrop'] : 'sky';
-    $ink = $dark ? 'text-white/80' : 'text-brand-900';
+    $pad = ($opts['size'] ?? 'md') === 'lg' ? 'py-10 sm:py-14 lg:py-20' : 'py-8 sm:py-10 lg:py-14';
     echo '<section class="page-hero page-hero-' . $variant . '"' . $idAttr . '>';
-    if (!$dark && ($opts['pattern'] ?? true)) {
-        echo '<div class="page-hero-paper" aria-hidden="true"></div>';
-    }
-    echo geo_shapes($split ? 'hero' : 'hero-text');
     echo '<div class="container-site relative grid items-center gap-10 ' . $pad . ($split ? ' lg:grid-cols-12 lg:gap-12' : '') . '">';
     echo '<div class="' . ($split ? 'lg:col-span-7' : ($center ? 'mx-auto max-w-3xl text-center' : 'max-w-3xl')) . '">' . $crumbs() . $eyebrow;
-    echo '<h1 class="page-hero-title' . ($center ? ' mx-auto' : '') . '" data-text-reveal>' . $titleHtml($dark ? 'light' : 'orange') . '</h1>';
+    echo '<h1 class="page-hero-title' . ($center ? ' mx-auto' : '') . '">' . $titleHtml($dark ? 'light' : 'orange') . '</h1>';
     if ($subtitle !== '') {
         echo '<p class="page-hero-subtitle animate-fade-up delay-1">' . e($subtitle) . '</p>';
     }
@@ -1135,34 +1130,9 @@ function page_hero(string $title, string $subtitle = '', array $breadcrumbs = []
     }
     echo $chips($dark ? 'glass-light' : '') . '</div>';
     if ($split) {
-        // neutral photos only (owner decision 2026-11-17: no lawns, sports grounds or hostels)
-        $pool = ['assets/images/site/students-laptop.jpg', 'assets/images/site/facility-library.jpg', 'assets/images/site/facility-classroom.jpg', 'assets/images/site/facility-labs.jpg'];
-        $inset = $opts['image2'] ?? null;
-        if ($inset === null) {
-            foreach ($pool as $cand) {
-                if (!str_contains($image, basename($cand))) {
-                    $inset = $cand;
-                    break;
-                }
-            }
-        }
-        $badge = $opts['badge'] ?? ['icon' => 'calendar-check', 'text' => (string) setting('admissions_open_text', 'Admissions Open for 2026-27')];
-        echo '<div class="page-hero-visual lg:col-span-5 lg:pl-6">';
-        echo '<span class="page-hero-ring" aria-hidden="true"></span>';
-        echo blob('-left-16 -top-14 h-[125%] w-[125%]', $dark ? 'navy' : 'flame');
-        echo '<div class="page-hero-frame clip-in"><img src="' . e($img) . '"' . site_img_attrs($img, '(min-width: 1024px) 40vw, 100vw') . ' alt="' . e($opts['image_alt'] ?? '') . '"' . ($parallax ? ' class="parallax-media" data-parallax="0.06"' : '') . ' fetchpriority="high" decoding="async" width="800" height="672"></div>';
-        if ($inset) {
-            $insetSrc = site_image($inset);
-            echo '<div class="page-hero-inset"' . reveal_attr('zoom-in', 300) . '><img src="' . e($insetSrc) . '"' . site_img_attrs($insetSrc, 'auto, (min-width: 1024px) 180px, 124px') . ' alt="" loading="lazy" decoding="async" width="300" height="300"></div>';
-        }
-        if ($badge && !empty($badge['text'])) {
-            echo '<div class="page-hero-badge glass-panel"' . reveal_attr('fade-up', 450) . '><span class="page-hero-badge-icon">' . icon($badge['icon'] ?? 'sparkles', 'h-5 w-5') . '</span><span>' . e($badge['text']) . '</span></div>';
-        }
-        echo '<span class="geo geo-dots -bottom-8 right-6 h-20 w-24" style="--d:1s" aria-hidden="true"></span>';
-        echo '<span class="geo geo-square -right-2 top-[62%] h-3.5 w-3.5" style="--d:2s;--rot:20deg" aria-hidden="true"></span>';
-        if (!empty($opts['script'])) {
-            echo '<span class="absolute -top-4 left-6 z-[3]">' . sticker(implode(' · ', preg_split('/\s+/', trim($opts['script']))), ['color' => 'white', 'rotate' => -6, 'size' => 'sm']) . '</span>';
-        }
+        // one clear photograph; the former inset photo, ring, blob, badge and sticker are retired (Design v3.1)
+        echo '<div class="page-hero-visual lg:col-span-5">';
+        echo '<div class="page-hero-frame"><img src="' . e($img) . '"' . site_img_attrs($img, '(min-width: 1024px) 40vw, 100vw') . ' alt="' . e($opts['image_alt'] ?? '') . '"' . (!empty($opts['focus']) ? ' style="object-position:' . e($opts['focus']) . '"' : '') . ' fetchpriority="high" decoding="async" width="800" height="600"></div>';
         echo '</div>';
     }
     echo '</div></section>';
@@ -1200,10 +1170,10 @@ function section_heading(string $title, string $lead = '', string $eyebrow = '',
     }
     $titleHtml = !empty($o['gold']) ? gold_text($title, (string) $o['gold'])
         : (!empty($o['highlight']) ? scribble_text($title, (string) $o['highlight'], $o['scribble'] ?? 'orange') : e($title));
-    return '<div class="mb-10 flex flex-col gap-5 ' . ($center ? 'items-center text-center' : 'sm:flex-row sm:items-end sm:justify-between') . (!empty($o['class']) ? ' ' . e($o['class']) : '') . '">'
+    return '<div class="sec-head ' . ($center ? 'items-center text-center' : 'sm:flex-row sm:items-end sm:justify-between') . (!empty($o['class']) ? ' ' . e($o['class']) : '') . '">'
         . '<div class="' . ($center ? 'mx-auto max-w-3xl' : 'max-w-3xl') . '">'
-        . ($eyebrow !== '' ? '<p class="eyebrow mb-3"' . (($o['reveal'] ?? true) ? ' data-reveal="wipe"' : '') . '>' . e($eyebrow) . '</p>' : '')
-        . '<' . $tag . ' class="section-title"' . (($o['reveal'] ?? true) ? ' data-text-reveal' : '') . '>' . $titleHtml . $sticker . '</' . $tag . '>'
+        . ($eyebrow !== '' ? '<p class="eyebrow mb-3">' . e($eyebrow) . '</p>' : '')
+        . '<' . $tag . ' class="section-title">' . $titleHtml . $sticker . '</' . $tag . '>'
         . ($lead !== '' ? '<p class="section-lead' . ($center ? ' mx-auto' : '') . (!empty($o['lead_class']) ? ' ' . e($o['lead_class']) : '') . '">' . e($lead) . '</p>' : '')
         . '</div>' . ($action !== '' && !$center ? '<div class="shrink-0">' . $action . '</div>' : '') . '</div>';
 }
@@ -1250,12 +1220,12 @@ function dept_hue(array $p): string
     return 'hue-' . ($h['departments'][$code] ?? $h['categories'][slugify((string) ($p['category'] ?? ''))] ?? 'other');
 }
 
-/** Real tags of a program from DB flags (omitted when there is no data): [['key' => 'popular', 'label' => 'Most Popular'], …]. */
+/** Real tags of a program from DB flags (omitted when there is no data): [['key' => 'popular', 'label' => 'Popular'], …]. */
 function program_tags(array $p): array
 {
     $tags = [];
     if (!empty($p['is_popular'])) {
-        $tags[] = ['key' => 'popular', 'label' => 'Most Popular'];
+        $tags[] = ['key' => 'popular', 'label' => 'Popular'];
     }
     if (!empty($p['is_featured'])) {
         $tags[] = ['key' => 'featured', 'label' => 'Featured'];

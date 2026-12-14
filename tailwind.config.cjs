@@ -247,14 +247,18 @@ module.exports = {
       ringColor: darkBorder,
       gradientColorStops: darkGradient,
       boxShadow: {
-        card: '0 1px 2px rgba(11,42,91,.05), 0 6px 18px -8px rgba(11,42,91,.12)',
-        soft: '0 14px 34px -16px rgba(11,42,91,.28)',
-        pop: '0 26px 60px -20px rgba(7,26,59,.38)',
-        flame: '0 12px 26px -12px rgba(208,62,22,.55)',
+        card: '0 1px 2px rgba(11,42,91,.05), 0 6px 16px -10px rgba(11,42,91,.14)',
+        soft: '0 10px 26px -18px rgba(11,42,91,.3)',
+        pop: '0 20px 48px -20px rgba(7,26,59,.32)',
+        flame: 'none',
       },
+      // Design v3.1: one radius scale — controls 10px, cards 14px, large panels 18px
       borderRadius: {
-        '4xl': '2rem',
-        '5xl': '2.5rem',
+        xl: '.625rem',
+        '2xl': '.875rem',
+        '3xl': '1.125rem',
+        '4xl': '1.125rem',
+        '5xl': '1.125rem',
       },
       letterSpacing: {
         display: '-0.025em',

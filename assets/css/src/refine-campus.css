@@ -1,0 +1,91 @@
+/* ============================================================================ Academics, campus and hostel pages (.cu-*)
+ * Pages: academics.php, campus.php, hostel.php. Overrides of refine.css use two classes (file order must not matter). */
+
+/* links to a section: it starts right under the header (html has scroll-padding: header + 16 px) */
+.cu-sec { scroll-margin-top: -16px; }
+
+/* list of points: icon, short title, one sentence (no boxes) */
+.cu-points { display: grid; column-gap: 2.5rem; }
+.cu-points > li { display: flex; gap: .9rem; padding: 1.15rem 0; border-top: 1px solid var(--c-border); }
+.cu-points svg { flex: none; height: 22px; width: 22px; margin-top: 1px; color: var(--c-flame-text); }
+.cu-points h3 { font-size: 1.0625rem; font-weight: 700; line-height: 1.4; color: var(--c-heading); }
+.cu-points p { margin-top: .25rem; font-size: 15px; line-height: 1.6; color: var(--c-body); }
+@media (min-width: 640px) { .cu-points { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cu-points > li { padding: 1.35rem 0; } }
+@media (min-width: 1024px) { .cu-points.is-three { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* names in two columns */
+.cu-names { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1.5rem; align-content: start; }
+.cu-names > li { display: flex; align-items: center; gap: .75rem; min-height: 52px; padding: .6rem 0; border-top: 1px solid var(--c-border); font-size: 15.5px; font-weight: 600; line-height: 1.35; color: var(--c-heading); }
+.cu-names > li > svg { flex: none; height: 20px; width: 20px; color: var(--c-flame-text); }
+@media (min-width: 640px) { .cu-names { column-gap: 3rem; } }
+
+/* one line with an icon under a block */
+.cu-line { display: flex; gap: .75rem; margin-top: 1.75rem; font-size: 15px; line-height: 1.6; color: var(--c-body); }
+.cu-line svg { flex: none; height: 20px; width: 20px; margin-top: 2px; color: var(--c-flame-text); }
+
+/* department directory: name and text on the left, programs on the right */
+.cu-dept { display: grid; gap: 1rem 3rem; padding: 1.75rem 0; border-top: 1px solid var(--c-border); }
+.cu-dept:last-child { padding-bottom: 0; }
+.cu-dept-info { display: flex; gap: 1rem; }
+.cu-dept-icon { display: inline-flex; height: 44px; width: 44px; flex: none; align-items: center; justify-content: center; border-radius: 12px; background: rgb(var(--brand-900, 11 42 91) / .07); color: var(--c-heading); }
+.cu-dept h3 { font-size: 1.1875rem; font-weight: 700; line-height: 1.35; color: var(--c-heading); }
+.cu-dept-info p { margin-top: .35rem; font-size: 15px; line-height: 1.6; color: var(--c-body); }
+.cu-dept .cu-dept-programs { border-top: 0; }
+.cu-dept .cu-dept-programs a { min-height: 48px; padding: .6rem 0; }
+.cu-dept .cu-dept-programs li:last-child a { border-bottom: 0; }
+.cu-dept .cu-dept-programs .cu-dept-all { color: var(--c-flame-text); }
+@media (min-width: 1024px) { .cu-dept { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); padding: 1.75rem 0; } .cu-dept-programs { margin-top: -.35rem; } }
+.section-light .cu-dept, .section-light :is(.cu-names > li, .linklist a, .facts.cu-rows > div) { border-color: var(--c-line); }
+
+/* facts: label and value side by side on phones too (short labels) */
+@media (max-width: 479.98px) { .facts.cu-rows > div { grid-template-columns: minmax(0, 8.75rem) minmax(0, 1fr); } }
+.facts.cu-rows.is-narrow > div { grid-template-columns: 5.75rem minmax(0, 1fr); }
+@media (max-width: 767.98px) {
+  .facts.is-grid.cu-strip { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .facts.is-grid.cu-strip > div { display: grid; grid-template-columns: minmax(0, 9.5rem) minmax(0, 1fr); gap: 1rem; padding: .8rem 0; }
+  .facts.is-grid.cu-strip > div:last-child { border-bottom: 1px solid var(--c-border); }
+}
+/* last section before the CTA band on the same background: one gap */
+.section.cu-last { padding-bottom: 0; }
+
+/* grade scale */
+.cu-grades { align-self: start; }
+.cu-grades .dir-table :is(th, td) { padding: .62rem 1.25rem; }
+.cu-grades .dir-table thead th { padding: .8rem 1.25rem; }
+.cu-grades .dir-table td { white-space: nowrap; }
+@media (min-width: 1024px) and (max-width: 1279.98px) { .cu-grades .dir-table :is(th, td), .cu-grades .dir-table thead th { padding-left: .9rem; padding-right: .9rem; } }
+@media (max-width: 479.98px) { .cu-grades .dir-table :is(th, td), .cu-grades .dir-table thead th { padding-left: 1rem; padding-right: 1rem; } }
+
+/* facility cards: photo left on phones, photo on top from 768 px */
+.cu-facility { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); overflow: hidden; }
+.cu-facility > img { height: 100%; width: 100%; min-height: 7.5rem; object-fit: cover; }
+.cu-facility-body { align-self: center; padding: 1rem 1.1rem; }
+.cu-facility h3 { font-size: 1.1875rem; font-weight: 700; line-height: 1.35; color: var(--c-heading); }
+.cu-facility p { margin-top: .3rem; font-size: 15px; line-height: 1.55; color: var(--c-body); }
+.cu-facility .cu-fact { padding-top: .35rem; font-weight: 600; color: var(--c-heading); }
+@media (min-width: 768px) { .cu-facility { display: flex; flex-direction: column; } .cu-facility > img { aspect-ratio: 16 / 10; height: auto; } .cu-facility-body { display: flex; flex: 1; flex-direction: column; align-self: stretch; padding: 1.35rem 1.5rem 1.5rem; } .cu-facility .cu-fact { margin-top: auto; } }
+
+/* map beside the visit details */
+.cu-map { position: relative; min-height: 280px; overflow: hidden; border: 1px solid var(--c-border); border-radius: var(--r-card); background: var(--c-warm-2); }
+.cu-map iframe { position: absolute; inset: 0; height: 100%; width: 100%; border: 0; }
+
+/* hostel registration: heading, form, steps on phones; heading and steps beside the form on desktop */
+.cu-register { display: grid; gap: 2rem; }
+.cu-register-head .sec-head { margin-bottom: 0; }
+.cu-register-form { min-width: 0; order: 2; }
+.cu-register-steps { order: 3; }
+@media (min-width: 1024px) {
+  .cu-register { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-rows: auto 1fr; gap: 2.25rem 3rem; }
+  .cu-register-head { grid-column: 1; grid-row: 1; }
+  .cu-register-steps { grid-column: 1; grid-row: 2; }
+  .cu-register-form { grid-column: 2; grid-row: 1 / span 2; }
+}
+.cu-register-steps .steps-v .steps-line { bottom: 84px; }
+/* optional fields open with the "Add more details" box (browsers without :has() show all fields) */
+.cu-register-form form:not(:has([name="more_details"]:checked)) > div:has([name="room_type"], [name="food_preference"], [name="program_id"], [name="city"], [name="state"], [name="message"]):not(:has(.is-invalid)) { display: none; }
+.cu-register-form form > div:has(> div > [name="more_details"]) { border-top: 1px solid var(--c-border); border-bottom: 1px solid var(--c-border); padding: .5rem 0; }
+.cu-register-form form > div:has(> div > [name="more_details"]) label { display: flex; min-height: 34px; align-items: center; font-size: 15px; font-weight: 600; color: var(--c-heading); cursor: pointer; }
+.cu-register-form form > div:has(> div > [name="more_details"]) > div { align-items: center; }
+.cu-register-form form > div:has(> div > [name="more_details"]) .form-error:empty { display: none; }
+
+@media screen { [data-theme="dark"] .cu-dept-icon { background: rgb(255 255 255 / .08); } }

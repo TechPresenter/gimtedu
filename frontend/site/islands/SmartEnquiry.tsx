@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { ArrowLeft, ArrowRight, Check, CircleAlert, Download, LoaderCircle, PhoneCall } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, CircleAlert, Download, LoaderCircle } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { StateField } from '../forms/AddressFields';
 import { CaptchaNote, EmailSuggestion } from '../forms/FormExtras';
@@ -36,7 +36,6 @@ export interface SmartEnquiryProps extends IslandBaseProps {
   hidden?: Record<string, string>;
   applyUrl: string;
   brochureUrl?: string | null;
-  phone?: string;
 }
 
 interface Values {
@@ -54,7 +53,7 @@ interface Values {
 }
 
 const EMPTY: Values = { level: '', program: '', name: '', phone: '', phoneCountry: DEFAULT_COUNTRY, email: '', city: '', state: '', time: '', consent: false };
-const STEPS = ['Interest', 'Contact', 'Callback'];
+const STEPS = ['Your interest', 'Contact details', 'Call time'];
 const FIELD_STEP: Record<string, number> = { program: 0, program_id: 0, level: 0, name: 1, phone: 1, email: 1, city: 2, state: 2, country: 2, callback_time: 2, consent: 2, message: 2, captcha: 2 };
 const NAME = /^\p{L}[\p{L}\p{M} .'-]*$/u;
 
@@ -86,7 +85,7 @@ function fallbackValues(programs: Option[]): Partial<Values> {
  * (postSecure), dataLayer conversion and a success state with next steps. Posts to /api/public/enquiry with source/form/utm fields plus
  * level, callback_time and a composed message. Other widgets can pre-fill it via openEnquiry() (islands/home/shared.ts).
  */
-export default function SmartEnquiry({ endpoint, levels, programs, times, officeHours, consent, privacyUrl, hidden = {}, applyUrl, brochureUrl, phone }: SmartEnquiryProps) {
+export default function SmartEnquiry({ endpoint, levels, programs, times, officeHours, consent, privacyUrl, hidden = {}, applyUrl, brochureUrl }: SmartEnquiryProps) {
   const uid = useId();
   const isStatic = useStaticMode();
   const [step, setStep] = useState(0);
@@ -254,14 +253,14 @@ export default function SmartEnquiry({ endpoint, levels, programs, times, office
 
   if (status === 'success') {
     return (
-      <div className="smart-enquiry flex min-h-[470px] flex-col rounded-[30px] bg-white p-6 text-slate-600 shadow-[0_40px_80px_-40px_rgba(0,0,0,.55)] sm:p-8" role="status">
+      <div className="smart-enquiry" role="status">
         <svg className="success-check h-16 w-16" viewBox="0 0 52 52" aria-hidden="true">
           <circle cx="26" cy="26" r="24" />
           <path d="M15 27 l7 7 l15-15" />
         </svg>
         <h3 className="mt-5 font-display text-[1.5rem] font-extrabold leading-tight text-brand-900">{firstName ? `Thank you, ${firstName}!` : 'Thank you!'}</h3>
         <p className="mt-2 text-[15px] leading-relaxed">{message}</p>
-        <p className="mt-6 text-[12.5px] font-bold uppercase tracking-[0.12em] text-accent-700">What happens next</p>
+        <p className="mt-6 font-display text-[16px] font-bold text-brand-900">What happens next</p>
         <ol className="mt-3 space-y-3">
           {[
             `A counsellor calls you${v.time && v.time !== 'anytime' ? ` in the ${times.find((t) => t.value === v.time)?.label.toLowerCase()}` : ''}${officeHours ? ` (${officeHours})` : ''}.`,
@@ -291,35 +290,24 @@ export default function SmartEnquiry({ endpoint, levels, programs, times, office
   }
 
   return (
-    <form className="smart-enquiry flex min-h-[470px] flex-col rounded-[30px] bg-white p-6 text-slate-600 shadow-[0_40px_80px_-40px_rgba(0,0,0,.55)] sm:p-8" onSubmit={submit} onFocus={warm} onPointerEnter={warm} noValidate aria-busy={sending}>
+    <form className="smart-enquiry" onSubmit={submit} onFocus={warm} onPointerEnter={warm} noValidate aria-busy={sending}>
       <div className="flex items-start justify-between gap-4">
         <div>
-          <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-accent-700">Free counselling</p>
-          <h3 className="mt-1 font-display text-[1.45rem] font-extrabold leading-tight text-brand-900">Get a call from an admission counsellor</h3>
+          <h3 className="font-display text-[1.375rem] font-extrabold leading-tight text-brand-900">Get a call from an admission counsellor</h3>
+          <p className="mt-1 text-[15px] text-slate-600">Free, and it takes under a minute.</p>
         </div>
-        {phone && (
-          <a href={`tel:${phone.replace(/[^0-9+]/g, '')}`} className="hidden shrink-0 items-center gap-2 rounded-full bg-accent-50 px-3 py-2 text-[13px] font-semibold text-accent-700 ring-1 ring-inset ring-accent-200 transition hover:bg-accent-100 sm:inline-flex">
-            <PhoneCall className="h-4 w-4" aria-hidden="true" />
-            <span className="sr-only">Call </span>
-            {phone}
-          </a>
-        )}
       </div>
 
-      <ol className="mt-6 grid grid-cols-3 gap-2" aria-label="Progress">
-        {STEPS.map((label, i) => (
-          <li key={label} className="min-w-0" aria-current={i === step ? 'step' : undefined}>
-            <span className="block h-1.5 overflow-hidden rounded-full bg-warm" aria-hidden="true">
-              <span className="block h-full origin-left rounded-full bg-accent-600 transition-transform duration-500" style={{ transform: `scaleX(${i < step ? 1 : i === step ? 0.5 : 0})` }} />
-            </span>
-            <span className={clsx('mt-2 flex items-center gap-1.5 truncate text-[12.5px] font-semibold', i <= step ? 'text-brand-900' : 'text-slate-400')}>
-              {i < step ? <Check className="h-3.5 w-3.5 text-accent-600" strokeWidth={3} aria-hidden="true" /> : <span className="tabular-nums">{i + 1}.</span>}
-              {label}
-              <span className="sr-only">{i < step ? ' (done)' : i === step ? ' (current step)' : ''}</span>
-            </span>
-          </li>
-        ))}
-      </ol>
+      <div className="mt-5">
+        <p className="text-[14px] font-semibold text-slate-600" aria-live="polite">
+          Step {step + 1} of {STEPS.length} · <span className="text-brand-900">{STEPS[step]}</span>
+        </p>
+        <div className="mt-2 grid grid-cols-3 gap-1.5" aria-hidden="true">
+          {STEPS.map((label, i) => (
+            <span key={label} className={clsx('h-1 rounded-full', i <= step ? 'bg-brand-900' : 'bg-warm-2')} />
+          ))}
+        </div>
+      </div>
 
       <input type="text" name="website" value={website} onChange={(e) => setWebsite(e.target.value)} tabIndex={-1} autoComplete="off" className="hidden" aria-hidden="true" />
 
@@ -349,7 +337,7 @@ export default function SmartEnquiry({ endpoint, levels, programs, times, office
             <label className="mt-4 block">
               <span className="form-label">Program (optional)</span>
               <select name="program" value={v.program} onChange={(e) => set('program', e.target.value)} className={clsx(input, errors.program ? 'border-red-400' : 'border-warm-2')} {...aria('program')}>
-                <option value="">{v.level ? 'Not decided yet' : 'Choose a level first, or pick a program'}</option>
+                <option value="">{v.level ? 'Not decided yet' : 'Select a program'}</option>
                 {programs
                   .filter((p) => !v.level || p.level === v.level)
                   .map((p) => (
@@ -522,15 +510,15 @@ export default function SmartEnquiry({ endpoint, levels, programs, times, office
             Back
           </button>
         ) : (
-          <span className="text-[12.5px] text-slate-500">Takes under a minute</span>
+          <span className="text-[14px] text-slate-600">Next: {STEPS[1].toLowerCase()}</span>
         )}
         {step < 2 ? (
-          <button type="button" className="btn btn-explore" onClick={next}>
+          <button key="next" type="button" className="btn btn-explore" onClick={next}>
             Continue
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </button>
         ) : (
-          <button type="submit" className="btn btn-apply btn-shine" disabled={sending}>
+          <button key="send" type="submit" className="btn btn-apply" disabled={sending}>
             {sending ? (
               <>
                 <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />

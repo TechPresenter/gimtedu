@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Icon } from './Icon';
 
 /**
@@ -15,8 +15,6 @@ export type GoldVariant = 'marker' | 'pill' | 'soft';
 export function GoldMark({
   text,
   variant = 'marker',
-  draw = true,
-  tall = false,
   icon,
   className,
 }: {
@@ -40,21 +38,7 @@ export function GoldMark({
     );
   }
   if (variant === 'soft') return <span className={`hl-gold-soft${extra}`}>{value}</span>;
-  const words = value.split(/\s+/);
-  const nodes: ReactNode[] = [];
-  words.forEach((w, i) => {
-    if (i) nodes.push(' ');
-    nodes.push(
-      <span key={i} className="hl-gold-w" style={i ? ({ '--w': i } as CSSProperties) : undefined}>
-        {w}
-      </span>,
-    );
-  });
-  return (
-    <span className={`hl-gold${tall ? ' hl-gold-tall' : ''}${extra}`} {...(draw ? { 'data-draw': '' } : {})}>
-      {nodes}
-    </span>
-  );
+  return <span className={`hl${extra}`}>{value}</span>;
 }
 
 /**

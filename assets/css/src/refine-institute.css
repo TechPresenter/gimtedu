@@ -1,0 +1,104 @@
+/* ============================================================================ Institute pages (unit "institute")
+ * /about, /faculty (inst-*) and the CMS pages: policies, /vision-mission, /research, /campus-life (cp-*, markup in page.php
+ * and includes/partials/content.php). Loaded after refine.css. Tokens only, so the dark theme follows. */
+
+/* ---------------------------------------------------------------- shared by about.php, faculty.php and CMS blocks */
+.inst-panel { border: 1px solid var(--c-border); border-radius: var(--r-panel); background: var(--c-warm-50); padding: 1.5rem; }
+@media (min-width: 640px) { .inst-panel { padding: 2rem; } }
+/* facts with links or sentences: the value is body-size text, only short values look bold */
+.inst-facts dd { font-weight: 500; line-height: 1.55; }
+.inst-facts dd a, .inst-facts dd span { display: inline-block; margin-right: 1.25rem; }
+.inst-facts dd a { color: var(--c-flame-text); text-underline-offset: 4px; }
+.inst-facts dd a:hover { text-decoration: underline; }
+@media (min-width: 480px) { .inst-facts.is-narrow > div { grid-template-columns: 6.5rem minmax(0, 1fr); } }
+.inst-figures { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 1rem 1.5rem; }
+.inst-figures > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; border-top: 1px solid var(--c-border); padding-top: .85rem; }
+.inst-figures .statline-label { margin-top: .25rem; line-height: 1.35; }
+.inst-figures .statline-value { font-size: 1.75rem; }
+/* vision, mission, values: three columns of text under one line each */
+.inst-columns { display: grid; gap: 1.75rem 2.5rem; }
+.inst-columns > * { border-top: 2px solid rgb(var(--brand-900, 11 42 91)); padding-top: 1.1rem; }
+.inst-columns h3 { font-family: theme('fontFamily.display'); font-size: 1.25rem; font-weight: 700; line-height: 1.3; color: var(--c-heading); }
+.inst-columns p { margin-top: .5rem; line-height: 1.65; color: var(--c-body); }
+@media (min-width: 768px) { .inst-columns { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* photo next to a text column: same height as the text */
+@media (min-width: 1024px) { .inst-fill { aspect-ratio: auto; height: 100%; min-height: 360px; } }
+/* three photo tiles: the first one is wide on phones, so no tile stands alone */
+@media (max-width: 1023.98px) {
+  .inst-tiles li:first-child { grid-column: span 2; }
+  .inst-tiles li:first-child .gallery-tile { aspect-ratio: 16 / 9; }
+}
+/* link and term lists on a warm background: one line colour that can be seen (the default one is almost the background) */
+.section-light :is(.inst-links, .inst-links a, .cp-defs, .cp-defs > div) { border-color: var(--c-line); }
+/* the section before the call-to-action band has the same background: one gap, not two */
+.inst-before-cta { padding-bottom: 0; }
+
+/* ---------------------------------------------------------------- CMS text */
+.cp-prose > :first-child { margin-top: 0; }
+.cp-prose > :last-child { margin-bottom: 0; }
+/* term | explanation (lists such as "Integrity — we are …") */
+.cp-defs { border-top: 1px solid var(--c-border); }
+.cp-defs > div { display: grid; gap: .15rem 1.5rem; border-bottom: 1px solid var(--c-border); padding: .95rem 0; }
+.cp-defs dt { font-weight: 700; color: var(--c-heading); }
+@media (min-width: 640px) { .cp-defs > div { grid-template-columns: 11rem minmax(0, 1fr); } }
+/* text cards without links: rows, not boxes */
+.cp-rows { display: grid; gap: 1.75rem 2rem; }
+.cp-rows > li { border-top: 1px solid var(--c-line, var(--c-border)); padding-top: 1rem; }
+.cp-rows h3 { font-family: theme('fontFamily.display'); font-size: 1.0625rem; font-weight: 700; line-height: 1.4; color: var(--c-heading); }
+.cp-rows p { margin-top: .25rem; font-size: 15px; line-height: 1.6; color: var(--c-body); }
+@media (max-width: 639.98px) { .cp-rows { gap: 1rem; } }
+/* icon cards: icon beside the text on phones */
+@media (max-width: 639.98px) {
+  .cp-cards .feature-tile { display: flex; flex-direction: row; align-items: flex-start; gap: 1rem; padding: 1.1rem; }
+  .cp-cards .feature-tile-icon { flex: none; margin: 0; }
+  .cp-cards .feature-tile-title { margin-top: 0; }
+}
+/* tables */
+.cp-table-wrap { max-width: 46rem; margin: 1.25rem 0; overflow-x: auto; border: 1px solid var(--c-border); border-radius: var(--r-card); background: var(--c-surface); }
+.cp-table-wrap table { margin: 0; font-size: 15px; }
+.cp-table-wrap :is(th, td) { border: 0; border-top: 1px solid var(--c-border); padding: .75rem 1rem; vertical-align: top; text-align: left; overflow-wrap: anywhere; }
+.cp-table-wrap thead th { border-top: 0; background: var(--c-warm); font-size: 14px; font-weight: 600; color: var(--c-heading); }
+.cp-table-wrap :is(td:first-child, tbody th) { font-weight: 600; color: var(--c-heading); }
+.cp-table-wrap:not(.is-stack) :is(th, td):first-child { width: 42%; }
+@media (max-width: 639.98px) {
+  .cp-table-wrap:not(.is-stack) :is(th, td) { padding: .7rem .75rem; }
+  .cp-table-wrap.is-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+  .cp-table-wrap.is-stack :is(table, tbody, tr, td, tbody th) { display: block; width: auto; }
+  .cp-table-wrap.is-stack tr { border-top: 1px solid var(--c-border); padding: .9rem 1rem; }
+  .cp-table-wrap.is-stack tbody tr:first-child { border-top: 0; }
+  .cp-table-wrap.is-stack :is(td, tbody th) { border: 0; padding: .15rem 0; }
+  .cp-table-wrap.is-stack :is(td, tbody th) + td::before { content: attr(data-label); display: block; margin-top: .35rem; font-size: 13px; color: var(--c-muted); }
+}
+
+/* ---------------------------------------------------------------- policy pages */
+.cp-toc { border-left: 1px solid var(--c-border); font-size: 15px; line-height: 1.4; }
+.cp-toc a { display: block; margin-left: -1px; border-left: 2px solid transparent; padding: .5rem 0 .5rem 1rem; color: var(--c-body); transition: color .15s ease, border-color .15s ease; }
+.cp-toc a:hover { color: var(--c-heading); }
+.cp-toc a[aria-current="true"] { border-left-color: rgb(var(--accent-600, 208 62 22)); font-weight: 600; color: var(--c-heading); }
+details .cp-toc { border-left: 0; }
+details .cp-toc a { margin-left: 0; border-left: 0; border-top: 1px solid var(--c-border); padding: .7rem 0; }
+.cp-contact { margin-top: .85rem; font-size: 14.5px; color: var(--c-body); }
+.cp-contact li { display: flex; align-items: flex-start; gap: .6rem; padding: .3rem 0; line-height: 1.45; }
+.cp-contact svg { flex: none; margin-top: .15rem; color: var(--c-flame-text); }
+.cp-contact a { min-width: 0; font-weight: 600; color: var(--c-heading); overflow-wrap: anywhere; text-underline-offset: 4px; }
+.cp-contact a:hover { text-decoration: underline; }
+.cp-policylinks { display: grid; column-gap: 2.5rem; }
+.cp-policylinks a { display: flex; min-height: 48px; align-items: center; border-top: 1px solid var(--c-line, var(--c-border)); padding: .5rem 0; font-size: 15.5px; font-weight: 500; color: var(--c-heading); transition: color .15s ease; }
+.cp-policylinks a:hover { color: var(--c-flame-text); text-decoration: underline; text-underline-offset: 4px; }
+@media (max-width: 639.98px) { .cp-policylinks li:nth-child(n + 9) { display: none; } }
+@media (min-width: 640px) { .cp-policylinks { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .cp-policylinks { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 768px) { .cp-linkcols { display: grid; column-gap: 3rem; border-top: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); } .cp-linkcols li:nth-child(-n + 2) { border-top: 1px solid var(--c-border); } .cp-linkcols a { height: 100%; align-items: flex-start; } .cp-linkcols svg { margin-top: .2rem; } }
+/* faculty cards: full-size touch target on phones */
+@media (max-width: 639.98px) { .fac-card .fac-actions .btn { min-height: 44px; } }
+/* photo captions of CMS galleries are never cut off on phones */
+@media (max-width: 639.98px) { .cp-gallery .gallery-tile-caption { white-space: normal; font-size: 14px; line-height: 1.3; } }
+/* phone, e-mail and contact links stacked in a list: full-size touch targets on phones */
+@media (max-width: 639.98px) {
+  .inst-facts dd a { display: flex; min-height: 44px; align-items: center; margin-right: 0; }
+  .inst-facts dd a:first-child { margin-top: -.6rem; }
+  .inst-facts dd a:last-child { margin-bottom: -.6rem; }
+  .cp-contact li { align-items: center; min-height: 44px; padding: 0; }
+  .cp-contact svg { margin-top: 0; }
+  .cp-contact a { display: flex; min-height: 44px; align-items: center; }
+}

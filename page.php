@@ -12,7 +12,7 @@
  * breadcrumb hero, reduced header/footer for campaigns) · sidebar (content + sticky enquiry sidebar).
  * A first `hero` block replaces the page hero. Every builder block type is rendered by cp_render_block().
  * Policy / legal pages get a sticky table of contents built from their h2s, "Last updated", reading time, a print button
- * and the "Policies & Disclosures" list. Drafts and scheduled pages 404 for visitors; signed-in users with CMS view
+ * and the "Policies & Disclosures" list; no admission call-to-action band. Drafts and scheduled pages 404 for visitors; signed-in users with CMS view
  * permission see them in preview mode (noindex) — automatically or with ?preview=1.
  */
 require __DIR__ . '/includes/config.php';
@@ -126,8 +126,10 @@ foreach ($ancestors as $a) {
     $crumbs[$a['title']] = cms_page_url($a);
     $ldCrumbs[] = [$a['title'], ltrim(cms_page_url($a), '/')];
 }
-$crumbs[] = $page['title'];
-$ldCrumbs[] = [$page['title'], ltrim($canonPath, '/')];
+// a page with the same title as its parent ("Campus Life" > "Campus Life") is named by its menu label
+$crumbTitle = in_array($page['title'], array_column($ancestors, 'title'), true) ? ((cp_menu_place($canonPath)['title'] ?? '') ?: $page['title']) : $page['title'];
+$crumbs[] = $crumbTitle;
+$ldCrumbs[] = [$crumbTitle, ltrim($canonPath, '/')];
 
 // Render the builder blocks first (they collect FAQ items for the page's FAQPage JSON-LD).
 $ctx = ['faq' => []];
@@ -137,9 +139,7 @@ foreach ($blocks as $b) {
 }
 if ($leadersPending) {
     $blocksHtml = section_open(['id' => 'team', 'padding' => 'normal'])
-        . '<div class="mx-auto max-w-2xl rounded-[24px] border border-warm-2 bg-warm/60 p-10 text-center">'
-        . '<span class="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-full bg-white text-accent-600 shadow-sm">' . icon('users', 'h-7 w-7') . '</span>'
-        . '<h2 class="mt-4 font-display text-xl font-extrabold text-brand-900">Leadership profiles will be published soon.</h2>'
+        . '<div class="inst-panel max-w-3xl"><h2 class="font-display text-xl font-bold text-brand-900">Leadership profiles will be published soon</h2>'
         . '<p class="mt-2 text-slate-600">For any question to the administration, please contact the institute office.</p></div>'
         . section_close() . $blocksHtml;
 }
@@ -231,25 +231,22 @@ if ($template === 'landing') {
 } elseif ($heroBlock) {
     cp_hero_from_block($heroBlock, $crumbs, $page['title']);
 } else {
-    page_hero($page['title'], (string) ($page['subtitle'] ?? ''), $crumbs, $heroImage, (string) ($page['excerpt'] ?? ''), [], array_filter([
-        'eyebrow' => $isPolicy ? 'Policies & Disclosures' : null,
-        'eyebrow_icon' => $isPolicy ? cp_policy_icon($slug) : null,
-        'image_alt' => $page['title'],
-        'highlight' => $isPolicy ? false : null,
-    ], fn ($v) => $v !== null));
+    // policies: the breadcrumb already says "Policies & Disclosures" and the excerpt says what the subtitle says
+    page_hero($page['title'], $isPolicy && trim((string) ($page['excerpt'] ?? '')) !== '' ? '' : (string) ($page['subtitle'] ?? ''), $crumbs, $heroImage, (string) ($page['excerpt'] ?? ''), [],
+        ['image_alt' => $page['title']] + ($isPolicy ? ['highlight' => false] : []));
 }
 
 /* ------------------------------------------------------------------ Meta row (last updated · reading time · print) */
-$metaRow = $template === 'landing' ? '' : '<div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate-500">'
+$metaRow = $template === 'landing' ? '' : '<div class="flex flex-wrap items-center gap-x-5 gap-y-3 text-[14.5px] text-slate-600">'
     . '<span class="inline-flex items-center gap-1.5">' . icon('calendar-check', 'h-4 w-4 text-accent-600') . 'Last updated <time datetime="' . e(date('Y-m-d', $updatedTs)) . '" class="font-semibold text-brand-900">' . e($updatedLabel) . '</time></span>'
     . ($minutes > 1 ? '<span class="inline-flex items-center gap-1.5">' . icon('clock', 'h-4 w-4 text-accent-600') . $minutes . ' min read</span>' : '')
-    . ($isPolicy ? '<button type="button" data-print class="no-print hidden items-center gap-1.5 rounded-full border border-warm-2 bg-white px-3.5 py-1.5 font-semibold text-brand-900 transition hover:border-brand-900 [.js_&]:inline-flex">' . icon('printer', 'h-4 w-4') . 'Print this page</button>' : '')
+    . ($isPolicy ? '<button type="button" data-print class="no-print hidden min-h-[44px] items-center gap-2 rounded-[10px] border border-warm-2 bg-white px-4 font-semibold text-brand-900 transition-colors hover:border-brand-900 [.js_&]:inline-flex">' . icon('printer', 'h-4 w-4') . 'Print this page</button>' : '')
     . '</div>';
 ?>
 
 <?php if ($content !== '' || $isHub): ?>
 <?php if ($template === 'sidebar'): ?>
-<?= section_open(['id' => 'content', 'padding' => 'normal', 'class' => 'scroll-mt-24']) ?>
+<?= section_open(['id' => 'content', 'padding' => 'normal']) ?>
   <div class="grid gap-10 lg:grid-cols-12 lg:gap-12">
     <article class="min-w-0 lg:col-span-8">
       <?= $metaRow ?>
@@ -272,22 +269,22 @@ $metaRow = $template === 'landing' ? '' : '<div class="flex flex-wrap items-cent
   </div>
 <?= section_close() ?>
 <?php else: ?>
-<?= section_open(['id' => 'content', 'padding' => 'tight', 'class' => 'scroll-mt-24 !pb-16 sm:!pb-20']) ?>
+<?= section_open(['id' => 'content', 'padding' => 'tight']) ?>
   <?php if ($showToc): ?>
   <div class="grid gap-8 lg:grid-cols-12 lg:gap-12">
     <aside class="no-print lg:col-span-4 xl:col-span-3" aria-label="On this page">
       <div class="lg:sticky lg:top-28">
-        <details class="group rounded-[20px] border border-warm-2 bg-warm/60 lg:hidden" data-toc>
-          <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 font-display font-bold text-brand-900 [&::-webkit-details-marker]:hidden">
-            <span class="inline-flex items-center gap-2"><?= icon('list', 'h-4 w-4 text-accent-600') ?>On this page</span><?= icon('chevron-down', 'h-4 w-4 transition group-open:rotate-180') ?>
+        <details class="card group lg:hidden" data-toc>
+          <summary class="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 px-4 font-semibold text-brand-900 [&::-webkit-details-marker]:hidden">
+            <span>On this page</span><?= icon('chevron-down', 'h-4 w-4 transition group-open:rotate-180') ?>
           </summary>
-          <?= cp_toc_list($toc, 'px-3 pb-4') ?>
+          <?= cp_toc_list($toc, 'px-4 pb-4') ?>
         </details>
-        <nav class="hidden rounded-[22px] border border-warm-2 bg-white p-5 shadow-sm lg:block" aria-label="Table of contents" data-toc>
-          <p class="mb-3 flex items-center gap-2 px-2 text-xs font-bold uppercase tracking-[0.14em] text-slate-500"><?= icon('list', 'h-4 w-4 text-accent-600') ?>On this page</p>
+        <nav class="hidden lg:block" aria-label="Table of contents" data-toc>
+          <p class="mb-3 font-display text-[17px] font-bold text-brand-900">On this page</p>
           <?= cp_toc_list($toc) ?>
         </nav>
-        <?php if ($isPolicy): ?><div class="mt-5 hidden lg:block"><?= cp_help_card($c, true) ?></div><?php endif; ?>
+        <?php if ($isPolicy): ?><div class="mt-6 hidden lg:block"><?= cp_help_card($c, true) ?></div><?php endif; ?>
       </div>
     </aside>
     <article class="min-w-0 lg:col-span-8 xl:col-span-9">
@@ -298,15 +295,18 @@ $metaRow = $template === 'landing' ? '' : '<div class="flex flex-wrap items-cent
     </article>
   </div>
   <?php else: ?>
-  <article class="mx-auto <?= $template === 'full_width' ? 'max-w-5xl' : 'max-w-3xl' ?>">
-    <?php if ($content !== ''): ?>
+  <article class="<?= $template === 'full_width' ? 'max-w-5xl' : 'max-w-3xl' ?>">
+    <?php if ($content !== ''):
+        // hub: the list of policies comes right after the introduction (text before the first heading)
+        $cut = $isHub ? strpos($content, '<h2') : false; ?>
       <?= $metaRow ?>
-      <div class="<?= e($prose) ?> mt-6"><?= $content ?></div>
+      <div class="<?= e($prose) ?> mt-6"><?= $cut ? substr($content, 0, $cut) : $content ?></div>
     <?php endif; ?>
   </article>
-  <?php endif; ?>
   <?php if ($isHub): ?>
     <?= cp_policy_grid(cp_policy_pages()) ?>
+    <?php if (!empty($cut)): ?><div class="<?= e($prose) ?> mt-12 max-w-3xl"><?= substr($content, $cut) ?></div><?php endif; ?>
+  <?php endif; ?>
   <?php endif; ?>
 <?= section_close() ?>
 <?php endif; ?>
@@ -316,11 +316,10 @@ $metaRow = $template === 'landing' ? '' : '<div class="flex flex-wrap items-cent
 
 <?php if ($isEmpty): ?>
 <?= section_open(['padding' => 'tight']) ?>
-  <div class="mx-auto max-w-2xl rounded-[24px] border border-dashed border-warm-2 bg-warm/60 p-10 text-center">
-    <span class="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-full bg-white text-accent-600 shadow-sm"><?= icon('file-text', 'h-7 w-7') ?></span>
-    <h2 class="mt-4 font-display text-xl font-extrabold text-brand-900">This page is being updated</h2>
+  <div class="inst-panel max-w-3xl">
+    <h2 class="font-display text-xl font-bold text-brand-900">This page is being updated</h2>
     <p class="mt-2 text-slate-600">Its content will be published here shortly. Meanwhile our team is happy to help with any question.</p>
-    <div class="mt-6 flex flex-wrap justify-center gap-3"><?= button_link('Contact Us', '/contact', 'explore') ?><a href="<?= e(cp_tel($c['phone'])) ?>" class="btn btn-callback"><?= icon('phone', 'h-4 w-4') ?><?= e($c['phone']) ?></a></div>
+    <div class="mt-6 flex flex-wrap gap-3"><?= button_link('Contact Us', '/contact', 'explore') ?><a href="<?= e(cp_tel($c['phone'])) ?>" class="btn btn-outline"><?= icon('phone', 'h-4 w-4') ?><?= e($c['phone']) ?></a></div>
   </div>
 <?= section_close() ?>
 <?php endif; ?>
@@ -330,48 +329,42 @@ $metaRow = $template === 'landing' ? '' : '<div class="flex flex-wrap items-cent
 $policies = $isPolicy && !$isHub ? array_values(array_filter(cp_policy_pages(), fn ($p) => $p['slug'] !== $slug)) : [];
 $related = !$isPolicy && !$isHub && $template !== 'landing' ? cp_related_pages($page) : [];
 ?>
-<?php if ($content === '' && $blocksHtml !== '' && !$isPolicy && $template !== 'landing'): ?>
-<div class="container-site py-6 text-sm text-slate-500"><span class="inline-flex items-center gap-1.5"><?= icon('calendar-check', 'h-4 w-4 text-accent-600') ?>Last updated <time datetime="<?= e(date('Y-m-d', $updatedTs)) ?>" class="font-semibold text-brand-900"><?= e($updatedLabel) ?></time></span></div>
+<?php if ($content === '' && $blocksHtml !== '' && $isPolicy): ?>
+<div class="container-site pb-10"><?= $metaRow ?></div>
 <?php endif; ?>
 
 <?php if ($policies): ?>
 <?= section_open(['id' => 'policies', 'bg' => 'light', 'padding' => 'tight', 'class' => 'no-print', 'label' => 'Policies and disclosures']) ?>
-  <div class="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-    <div>
-      <p class="eyebrow mb-2">Policies &amp; Disclosures</p>
-      <h2 class="font-display text-[clamp(1.5rem,1.1rem+1.4vw,2.1rem)] font-extrabold text-brand-900">Other institute policies</h2>
-    </div>
-    <?php if ($hub && !$isHub): ?><a href="<?= e(site_url(ltrim(cms_page_url($hub), '/'))) ?>" class="link-arrow text-sm">All policies &amp; disclosures<?= icon('arrow-right', 'h-4 w-4') ?></a><?php endif; ?>
+  <div class="mb-6 lg:hidden"><?= cp_help_card($c, true) ?></div>
+  <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+    <h2 class="font-display text-2xl font-extrabold text-brand-900">Other institute policies</h2>
+    <?php if ($hub && !$isHub): ?><a href="<?= e(site_url(ltrim(cms_page_url($hub), '/'))) ?>" class="link-arrow">All policies &amp; disclosures<?= icon('arrow-right', 'h-4 w-4') ?></a><?php endif; ?>
   </div>
-  <ul class="grid gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
+  <?php // phones show the first eight; "All policies & disclosures" above lists them all ?>
+  <ul class="cp-policylinks mt-6">
     <?php foreach ($policies as $p): ?>
-      <li><a href="<?= e(site_url(ltrim($p['url'], '/'))) ?>" class="group flex items-center gap-3 rounded-2xl px-3 py-2.5 font-medium text-brand-900 transition hover:bg-white hover:shadow-sm">
-        <span class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-accent-600 shadow-sm transition group-hover:bg-accent-600 group-hover:text-white"><?= icon($p['icon'], 'h-4 w-4') ?></span>
-        <span class="min-w-0 flex-1"><?= e($p['title']) ?></span><?= icon('arrow-right', 'h-4 w-4 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-accent-600') ?></a></li>
+      <li><a href="<?= e(site_url(ltrim($p['url'], '/'))) ?>"><?= e($p['title']) ?></a></li>
     <?php endforeach; ?>
   </ul>
-  <div class="mt-8 lg:hidden"><?= cp_help_card($c, true) ?></div>
 <?= section_close() ?>
 <?php elseif ($related): ?>
-<?= section_open(['id' => 'related', 'bg' => 'light', 'padding' => 'tight', 'class' => 'no-print', 'label' => 'Related pages']) ?>
-  <div class="mb-8"><p class="eyebrow mb-2">Keep exploring</p><h2 class="font-display text-[clamp(1.5rem,1.1rem+1.4vw,2.1rem)] font-extrabold text-brand-900">Related pages</h2></div>
-  <ul class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3" data-stagger="70">
-    <?php foreach ($related as $r): ?>
-      <li class="group relative flex h-full flex-col rounded-[22px] border border-warm-2 bg-white p-6 shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-card">
-        <h3 class="font-display text-lg font-extrabold text-brand-900"><a href="<?= e(site_url(ltrim($r['url'], '/'))) ?>" class="stretched-link"><?= e($r['title']) ?></a></h3>
-        <?php if ($r['excerpt'] !== ''): ?><p class="mt-2 line-clamp-3 text-sm leading-relaxed text-slate-600"><?= e($r['excerpt']) ?></p><?php endif; ?>
-        <span class="link-arrow mt-auto pt-4 text-sm" aria-hidden="true">Read more<?= icon('arrow-right', 'h-4 w-4') ?></span>
-      </li>
-    <?php endforeach; ?>
-  </ul>
+<?= section_open(['id' => 'related', 'bg' => 'light', 'padding' => 'tight', 'class' => 'no-print inst-before-cta', 'label' => 'Related pages']) ?>
+  <div class="grid gap-x-12 gap-y-4 lg:grid-cols-12">
+    <h2 class="font-display text-2xl font-extrabold text-brand-900 lg:col-span-4">Related pages</h2>
+    <ul class="linklist inst-links lg:col-span-8">
+      <?php foreach ($related as $r): ?>
+        <li><a href="<?= e(site_url(ltrim($r['url'], '/'))) ?>"><span class="min-w-0 flex-1"><span class="linklist-title"><?= e($r['title']) ?></span><?php if ($r['excerpt'] !== ''): ?><span class="linklist-text line-clamp-2"><?= e($r['excerpt']) ?></span><?php endif; ?></span><?= icon('arrow-right') ?></a></li>
+      <?php endforeach; ?>
+    </ul>
+  </div>
 <?= section_close() ?>
 <?php endif; ?>
 
 <?php if ($isPolicy): ?>
 <style media="print">
   /* Printed policy = the document itself: no CTA band, footer, chat or enquiry widgets. */
-  .footer-v2, .cta-band, #gimt-chat, #enquiry-modal, .page-hero-paper, .page-hero .geo { display: none !important; }
-  #content { padding-top: 0 !important; }
+  .site-footer, .cta-band, #gimt-chat, #enquiry-modal, .contact-rail { display: none !important; }
+  #content { padding-top: 1.25rem !important; }
   .page-hero { padding: 0 !important; background: none !important; }
 </style>
 <?php endif; ?>
@@ -382,7 +375,7 @@ $related = !$isPolicy && !$isHub && $template !== 'landing' ? cp_related_pages($
     var b = e.target.closest ? e.target.closest('[data-print]') : null;
     if (b) { e.preventDefault(); window.print(); }
   });
-  // Scroll-spy: the section whose heading was passed last (top above 35% of the viewport) is the current one.
+  // Scroll-spy: the section whose heading was passed last (a link puts its heading 80-90 px below the top) is the current one.
   var links = [].slice.call(document.querySelectorAll('[data-toc] a[href^="#"]'));
   if (!links.length) return;
   var byId = {}, heads = [], current = null, queued = false;
@@ -396,7 +389,7 @@ $related = !$isPolicy && !$isHub && $template !== 'landing' ? cp_related_pages($
   }
   function update() {
     queued = false;
-    var line = window.innerHeight * 0.35, id = null;
+    var line = 130, id = null;
     for (var i = 0; i < heads.length; i++) { if (heads[i].getBoundingClientRect().top <= line) id = heads[i].id; else break; }
     mark(id);
   }
@@ -408,9 +401,8 @@ $related = !$isPolicy && !$isHub && $template !== 'landing' ? cp_related_pages($
 <?php
 if ($template === 'landing') {
     site_footer(['footer' => 'minimal']);
-} elseif ($isPolicy) {
-    site_footer(['cta_title' => 'Questions About Our Policies?', 'cta_text' => 'Write to ' . $c['email'] . ' or call ' . $c['phone'] . ' (' . $c['hours'] . ') — our office will help you.',
-        'cta_primary' => ['label' => 'Contact the Office', 'url' => '/contact'], 'cta_secondary' => ['label' => 'Explore Courses', 'url' => '/programs', 'icon' => 'graduation-cap']]);
+} elseif ($isPolicy || $isHub) {
+    site_footer(['cta' => false]); // legal text: the help card (sidebar, or under the text on phones) is the only prompt
 } else {
     site_footer();
 }

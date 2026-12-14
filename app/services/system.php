@@ -247,15 +247,15 @@ function settings_schema(): array
                     ['key' => 'header_cta_text', 'label' => 'CTA button text', 'rules' => 'required|max:40', 'col' => 6],
                     ['key' => 'header_cta_url', 'label' => 'CTA button link', 'type' => 'url', 'rules' => 'required|url|max:255', 'col' => 6, 'placeholder' => '/apply'],
                     ['key' => 'whatsapp_number', 'label' => 'WhatsApp number', 'rules' => ['regex:/^[0-9]{8,15}$/'], 'col' => 6, 'help' => 'Digits only with country code, e.g. 919955446477.'],
-                    ['key' => 'show_topbar', 'label' => 'Show top information bar', 'type' => 'toggle', 'col' => 6, 'help' => 'Admissions text, helpline and login links above the header.'],
+                    ['key' => 'show_topbar', 'label' => 'Show top information bar', 'type' => 'toggle', 'col' => 6, 'help' => 'Blue bar above the header: phone, WhatsApp, e-mail, the admission line and the notices.'],
                 ]],
                 ['key' => 'announcements', 'title' => 'Announcement strip & admission bar', 'description' => 'Messages above the header. Top bar and News ticker items published in CMS › Announcements take priority over the strip text below.', 'fields' => [
                     ['key' => 'announcement_strip_text', 'label' => 'Announcement strip text', 'type' => 'textarea', 'rules' => 'max:1000', 'col' => 12,
                         'placeholder' => 'Admissions Open for 2026-27 | Merit scholarships available | Call 99554 46477',
                         'help' => 'Separate messages with a vertical bar ( | ); up to 8 scroll in the navy strip. Shown while “Show top information bar” is on and no Top bar / News ticker announcement is published. Blank = the admissions banner text.'],
-                    ['key' => 'site_admission_bar', 'label' => 'Show the admission notice bar', 'type' => 'toggle', 'col' => 6, 'help' => 'Orange-red bar under the announcement strip on every page, with the header CTA button. Visitors can dismiss it.'],
+                    ['key' => 'site_admission_bar', 'label' => 'Show the admission notice bar', 'type' => 'toggle', 'col' => 6, 'help' => 'The admission line is part of the blue top bar. Switch this on to keep the bar on pages that hide announcements (Contact, Verify Certificate) and when the top information bar is off.'],
                     ['key' => 'admission_bar_text', 'label' => 'Admission bar text', 'rules' => 'max:160', 'col' => 6, 'placeholder' => 'Admissions Open for 2026-27 · Rolling admissions — until seats are filled',
-                        'help' => 'Blank = the admissions banner text (General) plus the application deadline set under Campaign landing pages.'],
+                        'help' => 'Blank = the admissions banner text (General).'],
                 ]],
                 ['key' => 'footer', 'title' => 'Footer', 'description' => 'About text, copyright line and developer credit. Use {year} for the current year.', 'fields' => [
                     ['key' => 'footer_about', 'label' => 'About text', 'type' => 'textarea', 'rules' => 'max:600', 'col' => 12],

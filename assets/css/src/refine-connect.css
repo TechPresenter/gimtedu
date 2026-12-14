@@ -1,0 +1,202 @@
+/* ============================================================================ Contact, FAQ, certificate check, placement and alumni pages (.cn-*)
+ * Pages: contact.php, faq.php, verify-certificate.php, placement.php, alumni.php (+ includes/partials/public_career.php).
+ * Overrides of refine.css use two classes (file order must not matter). */
+
+/* links to a section: it starts right under the header (html has scroll-padding: header + 16 px) */
+.cn-sec { scroll-margin-top: -16px; }
+
+/* second-level title inside a section */
+.cn-title { font-family: theme('fontFamily.display'); font-size: 1.375rem; font-weight: 800; line-height: 1.3; color: var(--c-heading); text-wrap: balance; }
+.cn-note { font-size: 14px; line-height: 1.6; color: var(--c-body); }
+.cn-link { font-weight: 600; color: var(--c-heading); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.cn-link:hover { color: var(--c-flame-text); }
+.cn-value { overflow-wrap: anywhere; text-underline-offset: 4px; }
+.cn-value:hover { text-decoration: underline; }
+/* facts that are text (hours, address): tabular figures would widen the spaces around a dash */
+.facts.cn-text { font-variant-numeric: normal; }
+.cn-panel { border: 1px solid var(--c-border); border-radius: var(--r-card); background: var(--c-warm-50); padding: 1.25rem; }
+@media (min-width: 640px) { .cn-panel { padding: 1.5rem; } }
+
+/* ---------- Contact */
+.section.cn-contact { padding-top: 2rem; }
+@media (min-width: 1024px) { .section.cn-contact { padding-top: 2.5rem; } }
+.cn-actions { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: .5rem; }
+.cn-actions .btn { min-height: 48px; padding-left: .5rem; padding-right: .5rem; gap: .4rem; }
+@media (max-width: 359.98px) { .cn-actions .btn svg { display: none; } }
+@media (min-width: 1024px) { .cn-actions { display: flex; gap: .75rem; } .cn-actions .btn { min-height: 0; padding-left: 1.25rem; padding-right: 1.25rem; } }
+/* the address stays readable when the map does not load */
+.cn-map { position: relative; display: grid; align-items: center; min-height: 260px; overflow: hidden; border: 1px solid var(--c-border); border-radius: var(--r-card); background: var(--c-warm-2); }
+.cn-map-text { max-width: 26rem; margin: 0 auto; padding: 1.5rem; text-align: center; font-size: 15px; line-height: 1.6; color: var(--c-body); }
+.cn-map-text strong { display: block; font-weight: 700; color: var(--c-heading); }
+.cn-map-text a { margin-top: .5rem; display: flex; justify-content: center; }
+.cn-map iframe { position: absolute; inset: 0; height: 100%; width: 100%; border: 0; }
+@media (min-width: 1024px) { .cn-map { min-height: 360px; } }
+
+/* ---------- Certificate check */
+.cn-defs > div { display: grid; gap: .25rem 1.5rem; padding: .9rem 0; border-top: 1px solid var(--c-border); }
+.cn-defs > div:last-child { border-bottom: 1px solid var(--c-border); }
+.cn-defs dt { display: flex; align-items: center; gap: .6rem; font-size: 15.5px; font-weight: 600; color: var(--c-heading); }
+.cn-defs dd { font-size: 15px; line-height: 1.6; color: var(--c-body); }
+@media (min-width: 640px) { .cn-defs > div { grid-template-columns: 8.5rem minmax(0, 1fr); } }
+.numlist.cn-steps { gap: 0; }
+.numlist.cn-steps > li { padding-bottom: 1.1rem; }
+.facts.cn-result > div:first-child { border-top: 0; padding-top: 0; }
+.facts.cn-result > div:last-child { border-bottom: 0; padding-bottom: 0; }
+
+/* ---------- FAQ */
+.cn-search-row { position: relative; display: flex; gap: .5rem; }
+.cn-search-row > svg { position: absolute; left: .9rem; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--c-muted); }
+.cn-search-row .form-input { min-width: 0; flex: 1; padding-left: 2.75rem; }
+.cn-search-row .btn { flex: none; min-height: 48px; padding-left: 1.1rem; padding-right: 1.1rem; }
+.cn-topics-title { font-size: 14px; font-weight: 600; color: var(--c-muted); }
+.cn-topics a { display: flex; min-height: 44px; align-items: center; gap: .5rem; font-size: 15px; font-weight: 600; color: var(--c-heading); }
+.cn-topics a:hover, .cn-topics a[aria-current] { color: var(--c-flame-text); }
+.cn-topics-count { font-weight: 400; font-size: 14px; color: var(--c-muted); font-variant-numeric: tabular-nums; }
+@media (max-width: 1023.98px) {
+  .cn-topics-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+  .cn-topics ul { display: flex; gap: .5rem; overflow-x: auto; margin: 0 calc(50% - 50vw); padding: 0 calc(50vw - 50%) .5rem; }
+  .cn-topics li { flex: none; }
+  .cn-topics a { border: 1px solid var(--c-border); border-radius: var(--r-control); background: var(--c-surface); padding: 0 .9rem; }
+  .cn-topics-count { display: none; } /* shorter chips: the next topic stays partly visible, so the row reads as scrollable */
+}
+@media (min-width: 1024px) {
+  .cn-topics ul { margin-top: .5rem; }
+  .cn-topics a { justify-content: space-between; gap: 1rem; border-top: 1px solid var(--c-border); }
+  .cn-topics li:last-child a { border-bottom: 1px solid var(--c-border); }
+}
+/* questions of one topic: rows of one panel instead of a stack of boxes */
+.cn-acc { overflow: hidden; border: 1px solid var(--c-border); border-radius: var(--r-card); background: var(--c-surface); }
+/* every row overlaps the one above by its border, so the first VISIBLE row has no double line while searching */
+.cn-acc .acc-item { margin-top: -1px; border: 0; border-top: 1px solid var(--c-border); border-radius: 0; background: none; }
+.cn-acc .acc-item > summary { border-radius: 0; }
+.cn-acc .acc-item > summary:focus-visible { outline-offset: -3px; }
+.cn-acc-sub { display: block; margin-top: .1rem; font-family: theme('fontFamily.sans'); font-size: 14.5px; font-weight: 400; line-height: 1.45; color: var(--c-body); }
+.cn-answer > * + * { margin-top: .75rem; }
+.cn-answer ol { list-style: decimal; padding-left: 1.25rem; }
+.cn-answer li { padding: .2rem 0 .2rem .25rem; }
+.cn-answer li strong { font-weight: 600; color: var(--c-heading); }
+.cn-answer li::marker { font-weight: 600; color: var(--c-heading); }
+
+/* ---------- Placement + alumni */
+.cn-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
+.cn-stats > li { border-top: 1px solid var(--c-border); padding-top: 1rem; }
+.section-light :is(.cn-stats > li, .cn-counts > li, .cn-rows > li, .cn-jobs > li, .numlist > li, .cn-defs > div) { border-color: var(--c-line); }
+@media (min-width: 768px) { .cn-stats { grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 2rem 2.5rem; } }
+@media (min-width: 768px) { .cn-stats.is-five { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .cn-stats.is-five { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2rem; } }
+/* an odd number of figures on phones: the last one takes the whole row */
+@media (max-width: 767.98px) { .cn-stats > li:last-child:nth-child(odd) { grid-column: 1 / -1; } }
+.cn-unit { font-size: .5em; font-weight: 700; color: var(--c-body); }
+.cn-stat-label { display: block; font-weight: 600; color: var(--c-heading); }
+/* counts: label left, number right */
+.cn-footprint { display: grid; gap: 2rem 2.5rem; }
+@media (min-width: 640px) { .cn-footprint { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .cn-footprint { grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; grid-template-columns: none; } }
+.cn-counts > li { display: flex; justify-content: space-between; gap: 1rem; padding: .6rem 0; border-top: 1px solid var(--c-border); font-size: 15px; line-height: 1.45; color: var(--c-body); }
+.cn-counts > li > :last-child { flex: none; font-weight: 600; color: var(--c-heading); font-variant-numeric: tabular-nums; }
+/* salary bands */
+.cn-bars { display: grid; gap: .9rem; }
+.cn-bars > li { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) 2rem; align-items: center; gap: .75rem; font-size: 14.5px; color: var(--c-body); }
+.cn-bar { height: 10px; overflow: hidden; border-radius: 5px; background: var(--c-warm-2); }
+.cn-bar > span { display: block; height: 100%; border-radius: 5px; background: var(--c-heading); }
+.cn-bar-value { text-align: right; font-weight: 600; color: var(--c-heading); font-variant-numeric: tabular-nums; }
+/* result tables on phones: two or three short lines per row instead of one line per column */
+@media (max-width: 639.98px) {
+  .cn-compact thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+  .cn-compact tbody { display: block; }
+  .cn-compact tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .2rem 1rem; padding: .8rem 1rem; border-top: 1px solid var(--c-border); }
+  .cn-compact tr:first-child { border-top: 0; }
+  .dir-table.cn-compact td { padding: 0; border: 0; line-height: 1.5; }
+  .cn-compact td:first-child { grid-column: 1 / -1; }
+  .cn-compact td:not(:first-child)::before { content: attr(data-label) ' '; color: var(--c-muted); }
+  .cn-offers tr { grid-template-columns: minmax(0, 1fr) auto; }
+  .cn-offers td:first-child { grid-column: 1; }
+  .dir-table.cn-offers td:nth-child(4) { grid-area: 1 / 2; font-weight: 600; color: var(--c-heading); text-align: right; }
+  .cn-offers td:nth-child(3) { grid-area: 2 / 1; }
+  .cn-offers td:nth-child(2) { grid-area: 2 / 2; text-align: right; }
+  .cn-offers td:not(:first-child)::before { display: none; }
+  .cn-offers .cn-none { display: none; }
+}
+/* story cards: complete rows for every number of stories (three in a row, the rest share the last row) */
+.cn-stories { display: grid; gap: 1.25rem; }
+@media (min-width: 768px) { .cn-stories { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.cn-stories.is-one { grid-template-columns: minmax(0, 1fr); max-width: 48rem; }
+@media (min-width: 768px) and (max-width: 1023.98px) { .cn-stories > li:last-child:nth-child(odd) { grid-column: 1 / -1; } }
+@media (min-width: 1024px) {
+  .cn-stories.is-three { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1.5rem; }
+  .cn-stories.is-three > li { grid-column: span 2; }
+  .cn-stories.is-three > li:nth-child(3n + 1):nth-last-child(2), .cn-stories.is-three > li:nth-child(3n + 2):last-child { grid-column: span 3; }
+  .cn-stories.is-three > li:nth-child(3n + 1):last-child { grid-column: 1 / -1; }
+}
+/* recruiters */
+.cn-companies { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+@media (max-width: 639.98px) { .cn-company:last-child:nth-child(odd) { grid-column: 1 / -1; } }
+@media (min-width: 640px) { .cn-companies { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; } }
+@media (min-width: 1024px) { .cn-companies { grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr)); } }
+.cn-company { display: flex; min-width: 0; flex-direction: column; align-items: center; gap: .25rem; border: 1px solid var(--c-border); border-radius: var(--r-card); background: var(--c-surface); padding: 1.1rem .75rem; text-align: center; }
+.cn-company:has(> :only-child) { justify-content: center; }
+.cn-company-meta + .cn-company-meta { margin-top: -.2rem; }
+.cn-company-logo { display: flex; min-height: 44px; width: 100%; align-items: center; justify-content: center; }
+.cn-company-logo img { height: 32px; width: auto; max-width: min(150px, 100%); object-fit: contain; }
+.cn-wordmark { font-family: theme('fontFamily.display'); font-size: 1.0625rem; font-weight: 800; line-height: 1.25; color: var(--c-heading); }
+.cn-company-name { font-size: 14px; font-weight: 600; line-height: 1.35; color: var(--c-heading); }
+.cn-company-meta { font-size: 13px; line-height: 1.4; color: var(--c-muted); }
+/* dated rows: training sessions, events */
+.cn-rows > li { display: grid; gap: .25rem 1.5rem; padding: 1.1rem 0; border-top: 1px solid var(--c-border); }
+.cn-rows > li:last-child, .cn-jobs > li:last-child { border-bottom: 1px solid var(--c-border); }
+.section-light :is(.cn-rows, .cn-jobs, .cn-defs) > :last-child { border-bottom-color: var(--c-line); }
+.cn-rows time { font-size: 14.5px; font-weight: 600; line-height: 1.6; color: var(--c-flame-text); }
+.cn-rows time > span { font-weight: 400; color: var(--c-body); }
+.cn-rows time > span::before { content: ', '; }
+.cn-rows :is(h3, h4), .cn-jobs h3, .cn-steps h4 { font-family: theme('fontFamily.display'); font-size: 1.0625rem; font-weight: 700; line-height: 1.4; color: var(--c-heading); }
+.cn-rows p, .cn-jobs p { margin-top: .2rem; font-size: 15px; line-height: 1.55; color: var(--c-body); }
+.cn-rows p.cn-rows-meta { font-size: 14.5px; }
+.cn-rows .link-arrow { margin-top: .35rem; }
+@media (min-width: 640px) { .cn-rows > li { grid-template-columns: 7.5rem minmax(0, 1fr); } }
+@media (min-width: 768px) {
+  .cn-rows.is-wide > li { grid-template-columns: 11rem minmax(0, 1fr) auto; }
+  .cn-rows.is-wide time > span { display: block; }
+  .cn-rows.is-wide time > span::before { content: none; }
+  .cn-rows .link-arrow { margin-top: .1rem; align-self: start; }
+}
+/* job openings */
+.cn-jobs > li { display: grid; gap: .6rem 2rem; padding: 1.1rem 0; border-top: 1px solid var(--c-border); }
+.cn-jobs p.cn-jobs-company { font-weight: 600; color: var(--c-heading); }
+@media (min-width: 768px) { .cn-jobs > li { grid-template-columns: minmax(0, 1fr) auto; } .cn-jobs-side { display: flex; flex-direction: column; align-items: flex-end; gap: .35rem; text-align: right; } .cn-jobs-side p { margin-top: 0; } }
+.cn-more { margin-top: 1.5rem; }
+.cn-more > summary { display: inline-flex; width: max-content; cursor: pointer; list-style: none; }
+.cn-more > summary::-webkit-details-marker { display: none; }
+.cn-more[open] > summary > :first-child, .cn-more:not([open]) > summary > :last-child { display: none; }
+.cn-more > ul { margin-top: 1.5rem; }
+/* what recruiters get, on the dark band */
+.cn-hire > li { display: flex; gap: .9rem; padding: 1rem 0; border-top: 1px solid rgb(255 255 255 / .18); }
+.cn-hire > li:last-child { border-bottom: 1px solid rgb(255 255 255 / .18); }
+.cn-hire svg, .cn-hire-contact svg { flex: none; color: rgb(var(--accent-300, 246 160 131)); }
+.cn-hire svg { height: 22px; width: 22px; margin-top: 1px; }
+.cn-hire h3 { font-size: 1.0625rem; font-weight: 700; line-height: 1.4; color: #fff; }
+.cn-hire p { margin-top: .1rem; font-size: 15px; line-height: 1.55; color: rgb(255 255 255 / .75); }
+.cn-hire-contact { margin-top: 1.25rem; display: flex; flex-wrap: wrap; gap: 0 1.75rem; }
+.cn-hire-contact a { display: inline-flex; min-height: 44px; align-items: center; gap: .6rem; font-size: 15px; font-weight: 600; color: #fff; text-underline-offset: 4px; }
+.cn-hire-contact a:hover { text-decoration: underline; }
+/* names with an icon, one column */
+.cu-names.cn-names { grid-template-columns: minmax(0, 1fr); }
+.cu-names.cn-names > li { font-size: 15px; font-weight: 500; }
+.cu-names.cn-names > li:last-child { border-bottom: 1px solid var(--c-border); }
+.section-light .cu-names.cn-names > li:last-child { border-bottom-color: var(--c-line); }
+.cn-names-meta { margin-left: auto; font-weight: 400; color: var(--c-muted); }
+/* three related links side by side */
+@media (min-width: 768px) {
+  .linklist.cn-links3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 2.5rem; border-top: 0; }
+  .linklist.cn-links3 a { height: 100%; align-items: flex-start; border-top: 1px solid var(--c-border); padding: 1rem 0; }
+  .linklist.cn-links3 svg { margin-top: .2rem; }
+}
+.section-light .linklist.cn-links3 a { border-color: var(--c-line); }
+/* alumni registration: a line between "about you" and "studies and work"; work fields only for a working status */
+.cn-join form > div:has(> [name="program_id"], > * > [name="program_id"]) { margin-top: .5rem; border-top: 1px solid var(--c-border); padding-top: 1.25rem; }
+.cn-join form:has([name="employment_status"] option:is([value="higher_studies"], [value="seeking"], [value="other"]):checked) > div:has([name="company"], [name="designation"]):not(:has([aria-invalid="true"])) { display: none; }
+/* text links in rows: full touch height on phones */
+@media (max-width: 767.98px) {
+  .cn-sec .link-arrow { min-height: 44px; }
+  .cn-rows .link-arrow, .cn-jobs .link-arrow { margin-top: 0; }
+  .facts .cn-value { display: inline-flex; min-height: 44px; align-items: center; margin: -.65rem 0; }
+}

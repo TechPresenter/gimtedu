@@ -1,6 +1,7 @@
 # GIMT SmartCampus — Design reference
 
-> **PUBLIC WEBSITE = "Design v3" at the end (latest client brief, 2026-10-12): orange-red + deep navy + white + warm grey,
+> **PUBLIC WEBSITE, current look = "Design v3.1": see docs/UI-UX-GUIDE.md (December 2026).** It refines the v3 below.
+> **"Design v3" at the end (latest client brief, 2026-10-12): orange-red + deep navy + white + warm grey,
 > bold sans-serif editorial typography, Online Manipal–inspired layout patterns.** (Design v2 = superseded where v3 differs.)
 > The admin panel keeps the navy/green look of mockup §1. For the website, mockups §2–§5 still define WHICH sections
 > and content each page has; their navy/green colours and styling are superseded by Design v2.

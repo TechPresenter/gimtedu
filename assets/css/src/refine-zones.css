@@ -1,0 +1,185 @@
+/* ============================================================================ Zone map (/office-network + homepage) */
+/* --zc: strong colour for pins, arrow lines and buttons (white text on it is at least 4.5:1); --zf: bright colour of the
+   map; --i: order of the zone in the entrance animation */
+.zn-north { --zc: #5B3CC4; --zf: #8B6CF0; --i: 0; }
+.zn-central { --zc: #9A5B00; --zf: #FFB92E; --i: 1; }
+.zn-west { --zc: #C2410C; --zf: #FF7A45; --i: 2; }
+.zn-north-east { --zc: #0B7A45; --zf: #2FC27A; --i: 5; }
+.zn-east { --zc: #1560C4; --zf: #3D9BFF; --i: 4; }
+.zn-south { --zc: #B81C63; --zf: #FF5C9A; --i: 3; }
+.zn-section { overflow: hidden; }
+.zn { position: relative; display: grid; gap: 1rem; }
+.zn-centre { position: relative; min-width: 0; }
+.zn-centre::before { content: ''; position: absolute; inset: 0 0 18%; pointer-events: none; background: radial-gradient(32% 30% at 36% 32%, rgb(139 108 240 / .22), transparent 100%), radial-gradient(28% 28% at 70% 44%, rgb(61 155 255 / .2), transparent 100%), radial-gradient(28% 28% at 42% 71%, rgb(255 92 154 / .18), transparent 100%), radial-gradient(28% 26% at 29% 55%, rgb(255 185 46 / .2), transparent 100%); }
+.zn-centre > * { position: relative; }
+.zn-side { display: grid; align-content: start; gap: .75rem; }
+.zn-map { display: block; width: 100%; max-width: 36rem; height: auto; margin: 0 auto; overflow: visible; }
+.zn-map use { stroke: #fff; stroke-width: 1.1; stroke-linejoin: round; transition: opacity .2s ease; }
+.zn-other use { fill: #DDD9D3; }
+.zn-area { cursor: pointer; transition: transform .3s cubic-bezier(.2, .8, .2, 1), filter .3s ease; }
+.zn-area use { fill: var(--zf); fill-opacity: .92; transition: fill-opacity .25s ease; }
+/* neighbouring states get slightly different tones of the zone colour */
+.zn-area use:nth-child(3n + 2) { fill-opacity: .78; }
+.zn-area use:nth-child(3n) { fill-opacity: .66; }
+.zn-city { cursor: pointer; transition: opacity .2s ease, transform .3s cubic-bezier(.2, .8, .2, 1); }
+.zn-city circle { fill: var(--zc); stroke: #fff; stroke-width: 1.5; }
+.zn-city.is-hq circle { stroke-width: 2.5; }
+.zn-city .zn-pulse { display: none; stroke: none; fill: var(--zc); transform-box: fill-box; transform-origin: center; pointer-events: none; }
+.zn-city text { font-family: theme('fontFamily.sans'); font-size: 21px; font-weight: 500; fill: #17224D; paint-order: stroke; stroke: rgb(255 255 255 / .92); stroke-width: 4px; stroke-linejoin: round; }
+.zn-city.is-hq text { font-size: 23px; font-weight: 800; fill: rgb(var(--brand-950, 7 26 59)); stroke-width: 5px; }
+@media (min-width: 640px) { .zn-city text { font-size: 14px; } .zn-city.is-hq text { font-size: 16.5px; } }
+/* phones name the zonal offices only; the offices of the chosen zone are listed in its panel */
+@media (max-width: 639.98px) { .zn-city:not(.is-hq) text { display: none; } .zn-city:not(.is-hq) circle { r: 5px; } .zn-city.is-hq circle { r: 9px; } [data-city="Guwahati"] text { text-anchor: middle; transform: translate(13px, -46px); } }
+.has-zone .zn-area:not(.is-on) use { fill-opacity: .2; }
+.has-zone .zn-area.is-on use { fill-opacity: 1; }
+.has-zone .zn-area.is-on { transform: translateY(-4px); filter: drop-shadow(0 8px 8px rgb(23 34 77 / .3)); }
+.has-zone .zn-city.is-on { transform: translateY(-4px); }
+.has-zone .zn-city:not(.is-on) { opacity: .25; }
+
+/* panels */
+.zn-panel { position: relative; overflow: hidden; border: 1px solid var(--c-border); border-radius: var(--r-card); background: var(--c-surface); transition: border-color .2s ease, opacity .2s ease, box-shadow .2s ease; }
+.zn-panel::before { content: ''; position: absolute; inset: 0 0 auto; height: 4px; background: linear-gradient(90deg, var(--zc), var(--zf)); }
+.zn-panel-head { display: flex; width: 100%; min-height: 56px; align-items: center; gap: .7rem; border-radius: var(--r-card); padding: .65rem .9rem; text-align: left; font-family: theme('fontFamily.display'); font-size: 1.0625rem; font-weight: 800; line-height: 1.25; color: var(--c-heading); }
+.zn-pin { display: inline-flex; height: 32px; width: 32px; flex: none; align-items: center; justify-content: center; border-radius: 8px; background: linear-gradient(135deg, var(--zc), color-mix(in srgb, var(--zc) 78%, var(--zf))); background-color: var(--zc); color: #fff; }
+.zn-panel-count { flex: none; font-family: theme('fontFamily.sans'); font-size: 13.5px; font-weight: 500; color: var(--c-muted); }
+.zn-panel-caret { flex: none; color: var(--c-muted); transition: transform .2s ease; }
+.zn-panel-body { display: grid; gap: .6rem; padding: 0 .9rem 1rem; font-size: 14.5px; line-height: 1.5; color: var(--c-body); }
+.zn-panel-body dt { font-size: 13px; color: var(--c-muted); }
+.zn-panel-body dd.is-strong { font-size: 15.5px; font-weight: 700; color: var(--c-heading); }
+.zn-panel.is-on { border-color: var(--zc); box-shadow: 0 10px 24px -12px rgb(23 34 77 / .35); }
+@media (max-width: 1279.98px) { .zn-centre { order: -1; } }
+@media (max-width: 639.98px) {
+  .zn.is-ready .zn-panel:not(.is-on) .zn-panel-body { display: none; }
+  .zn-panel.is-on .zn-panel-caret { transform: rotate(180deg); }
+}
+@media (min-width: 640px) {
+  .zn-panel-caret { display: none; }
+  .zn-panel-head:hover { color: var(--zc); }
+  .has-zone .zn-panel:not(.is-on) { opacity: .6; }
+}
+/* tablets: map on top, panels in two or three equal columns below; from 1280 px panels stand beside the map */
+@media (min-width: 640px) and (max-width: 1279.98px) {
+  .zn { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .zn-centre { grid-column: 1 / -1; margin-bottom: 1rem; }
+  .zn-side { display: contents; }
+}
+@media (min-width: 1024px) and (max-width: 1279.98px) { .zn { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1280px) { .zn { grid-template-columns: 296px minmax(0, 1fr) 296px; column-gap: 2rem; } .zn-side { align-content: space-between; } }
+
+/* arrow lines */
+.zn-lines { display: none; }
+@media (min-width: 1280px) { .zn-lines { display: block; position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; } }
+.zn-line { transition: opacity .2s ease; }
+.zn-line path { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+.zn-line-halo { stroke: rgb(255 255 255 / .9); stroke-width: 5; }
+.zn-line-path { stroke: var(--zc); stroke-width: 2.25; }
+.zn-line .zn-line-flow { display: none; stroke: var(--zf); stroke-width: 4.5; stroke-dasharray: .07 1; stroke-dashoffset: .07; }
+.zn-line .zn-line-tip { fill: var(--zc); stroke: #fff; stroke-width: 1; }
+.zn-line circle { fill: var(--zc); stroke: #fff; stroke-width: 2; }
+.has-zone .zn-line:not(.is-on) { opacity: .2; }
+
+/* motion (classes set by zones.js, never for reduced motion): is-anim = before and during the entrance, is-in = the map
+   is on screen, is-live = the running light on the lines and the rings around the zonal offices */
+@media screen {
+  .zn.is-anim .zn-area { opacity: 0; transform: translateY(26px) scale(.9); transform-box: fill-box; transform-origin: center; }
+  .zn.is-anim .zn-other { opacity: 0; }
+  .zn.is-anim .zn-city { opacity: 0; transform: translateY(-14px); }
+  .zn.is-anim .zn-panel { opacity: 0; transform: translateY(18px); }
+  .zn.is-anim .zn-line path { stroke-dasharray: 1; stroke-dashoffset: 1; }
+  .zn.is-anim .zn-line :is(circle, .zn-line-tip) { opacity: 0; }
+  .zn.is-anim.is-in .zn-other { opacity: 1; transition: opacity .6s ease; }
+  .zn.is-anim.is-in .zn-area { opacity: 1; transform: none; transition: opacity .55s ease calc(var(--i) * 130ms), transform .75s cubic-bezier(.2, 1.3, .4, 1) calc(var(--i) * 130ms); }
+  .zn.is-anim.is-in .zn-city { opacity: 1; transform: none; transition: opacity .35s ease calc(500ms + var(--i) * 130ms), transform .5s cubic-bezier(.2, 1.5, .4, 1) calc(500ms + var(--i) * 130ms); }
+  .zn.is-anim.is-in .zn-panel { opacity: 1; transform: none; transition: opacity .5s ease calc(var(--i) * 110ms), transform .6s cubic-bezier(.2, .8, .2, 1) calc(var(--i) * 110ms); }
+  .zn.is-anim.is-in .zn-line path { stroke-dashoffset: 0; transition: stroke-dashoffset .9s cubic-bezier(.5, 0, .2, 1) calc(900ms + var(--i) * 130ms); }
+  .zn.is-anim.is-in .zn-line circle { opacity: 1; transition: opacity .3s ease calc(850ms + var(--i) * 130ms); }
+  .zn.is-anim.is-in .zn-line .zn-line-tip { opacity: 1; transition: opacity .3s ease calc(1700ms + var(--i) * 130ms); }
+  .zn.is-live .zn-pulse { display: block; animation: zn-pulse 2.6s cubic-bezier(.2, .6, .4, 1) calc(var(--i) * 320ms) infinite backwards; }
+  .zn.is-live .zn-line .zn-line-flow { display: block; animation: zn-flow 3.2s linear calc(var(--i) * 420ms) infinite backwards; }
+}
+@keyframes zn-pulse { from { transform: scale(1); opacity: .55; } 70%, to { transform: scale(3.4); opacity: 0; } }
+@keyframes zn-flow { from { stroke-dashoffset: .07; } 55%, to { stroke-dashoffset: -1; } }
+.zn-motion { display: inline-flex; min-height: 24px; align-items: center; gap: .35rem; font-size: 13px; font-weight: 600; color: var(--c-heading); }
+.zn-motion[hidden] { display: none; }
+.zn-motion:hover { text-decoration: underline; text-underline-offset: 3px; }
+.zn-motion svg { height: 14px; width: 14px; }
+.zn-motion.is-paused .is-pause, .zn-motion:not(.is-paused) .is-play { display: none; }
+
+/* legend = zone switch */
+.zn-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; margin-top: 1.25rem; }
+.zn-legend button { display: inline-flex; min-height: 44px; align-items: center; gap: .5rem; border: 1px solid var(--c-border); border-radius: var(--r-control); background: var(--c-surface); padding: 0 .85rem; font-size: 14.5px; font-weight: 600; color: var(--c-heading); transition: border-color .18s ease, background-color .18s ease; }
+.zn-legend button:hover { border-color: rgb(var(--brand-400, 122 137 190)); }
+.zn-legend button[aria-pressed="true"] { border-color: var(--zc, rgb(var(--brand-900, 11 42 91))); background: var(--zc, rgb(var(--brand-900, 11 42 91))); color: #fff; }
+.zn-legend button span { font-weight: 500; }
+.zn-legend i, .zn-tag i, .zn-org-zones i { display: inline-block; height: 12px; width: 12px; flex: none; border-radius: 3px; background: var(--zf); }
+.zn-legend button[aria-pressed="true"] i { background: #fff; }
+@media (max-width: 639.98px) { .zn-legend { display: none; } }
+.zn-credit { display: flex; flex-wrap: wrap; justify-content: center; gap: .35rem 1.25rem; margin-top: 1rem; font-size: 13px; line-height: 1.5; color: var(--c-muted); }
+.zn-credit a { text-decoration: underline; text-underline-offset: 2px; }
+.zn-key { display: inline-flex; align-items: center; gap: .4rem; }
+.zn-key i { height: 8px; width: 8px; border-radius: 999px; background: var(--c-body); }
+.zn-key i.is-hq { height: 13px; width: 13px; }
+.zn-note { display: flex; flex-wrap: wrap; align-items: center; gap: .9rem 1.25rem; margin-top: 2.5rem; border-radius: var(--r-card); background: var(--c-warm); padding: 1.1rem 1.25rem; font-size: 15px; line-height: 1.6; color: var(--c-body); }
+.zn-note > svg { color: var(--c-flame-text); }
+.zn-note p { flex: 1 1 22rem; }
+.zn-note strong { color: var(--c-heading); }
+
+/* head office + structure */
+.zn-depts { display: grid; margin-top: .75rem; }
+.zn-depts > li { padding: .7rem 0; border-top: 1px solid var(--c-line); font-size: 15.5px; font-weight: 500; color: var(--c-heading); }
+@media (min-width: 480px) { .zn-depts { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1.5rem; } }
+.zn-org { display: grid; gap: 1.75rem; margin-top: 1.75rem; }
+.zn-org > li { position: relative; }
+.zn-org > li + li::before { content: ''; position: absolute; left: 50%; top: -1.75rem; height: 1.35rem; width: 2px; margin-left: -1px; background: rgb(var(--brand-300, 150 162 205)); }
+.zn-org > li + li::after { content: ''; position: absolute; left: 50%; top: -.55rem; margin-left: -5px; border: 5px solid transparent; border-top: 7px solid rgb(var(--brand-300, 150 162 205)); border-bottom: 0; }
+.zn-org-box { border: 1px solid var(--c-line); border-radius: var(--r-card); background: var(--c-surface); padding: .85rem 1.1rem; text-align: center; font-size: 14.5px; line-height: 1.5; color: var(--c-body); }
+.zn-org-box > strong { display: block; font-family: theme('fontFamily.display'); font-size: 1.0625rem; font-weight: 700; color: var(--c-heading); }
+.zn-org-box.is-top { border-color: rgb(var(--brand-900, 11 42 91)); background: rgb(var(--brand-900, 11 42 91)); color: rgb(255 255 255 / .85); }
+.zn-org-box.is-top > strong { color: #fff; }
+.zn-org-zones { display: flex; flex-wrap: wrap; justify-content: center; gap: .3rem 1.1rem; margin-top: .3rem; }
+.zn-org-zones li, .zn-tag { display: inline-flex; align-items: center; gap: .45rem; white-space: nowrap; }
+
+/* offices, activities, directory */
+.zn-offices { display: grid; gap: 1.75rem 2rem; }
+@media (min-width: 640px) { .zn-offices { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1280px) { .zn-offices { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.zn-offices > li { border-top: 1px solid var(--c-line); padding-top: 1.25rem; font-size: 15px; line-height: 1.6; color: var(--c-body); }
+.zn-icon { display: inline-flex; height: 40px; width: 40px; align-items: center; justify-content: center; border-radius: 10px; background: rgb(var(--brand-50, 238 243 250)); color: rgb(var(--brand-900, 11 42 91)); }
+.zn-offices h3 { margin-top: .9rem; font-family: theme('fontFamily.display'); font-size: 1.125rem; font-weight: 700; line-height: 1.35; color: var(--c-heading); }
+.zn-place { margin: .15rem 0 .4rem; font-weight: 600; color: var(--c-flame-text); }
+.zn-list > li { display: flex; min-height: 52px; align-items: center; gap: .75rem; padding: .7rem 0; border-top: 1px solid var(--c-line); font-size: 15.5px; font-weight: 500; line-height: 1.45; color: var(--c-heading); }
+.zn-list svg { flex: none; color: var(--c-flame-text); }
+@media (min-width: 640px) { .zn-list.is-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2rem; } }
+.zn-find { display: grid; gap: .75rem; }
+.zn-find[hidden] { display: none; }
+@media (min-width: 640px) { .zn-find { grid-template-columns: minmax(0, 1fr) 13rem; } .zn-find .finder-search { grid-column: auto; } }
+.zn-count { margin: .9rem 0 .6rem; font-size: 14.5px; font-weight: 600; color: var(--c-body); }
+.zn-hq-tag { margin-left: .35rem; font-size: 13px; color: var(--c-muted); white-space: nowrap; }
+.zn-empty { border: 1px solid var(--c-border); border-radius: var(--r-card); padding: 1.5rem; font-size: 15px; color: var(--c-body); }
+.dir-table tbody th { background: none; padding: .8rem 1rem; border-top: 1px solid var(--c-border); font-size: inherit; white-space: normal; }
+@media (max-width: 639.98px) { .zn-section .sec-head { margin-bottom: 1.25rem; } [data-directory] .dir-table { font-size: 14.5px; } [data-directory] .dir-table :is(th, td) { padding: .7rem .6rem; } [data-directory] .dir-table :is(th, td):first-child { padding-left: .9rem; } .zn-hq-tag { display: block; margin-left: 0; } }
+:is(.section-ink, .on-dark) .htimeline > li::before { background: rgb(255 255 255 / .22); }
+:is(.section-ink, .on-dark) .htimeline-step { color: rgb(var(--accent-300, 246 160 131)); }
+:is(.section-ink, .on-dark) .htimeline-step::before { background: rgb(var(--brand-950, 7 26 59)); border-color: rgb(var(--accent-400, 243 122 82)); }
+:is(.section-ink, .on-dark) .htimeline-title { color: #fff; }
+:is(.section-ink, .on-dark) .htimeline-text { color: rgb(255 255 255 / .75); }
+
+@media screen {
+  [data-theme="dark"] .zn-north { --zc: #B09BFF; }
+  [data-theme="dark"] .zn-central { --zc: #FFC95C; }
+  [data-theme="dark"] .zn-west { --zc: #FF9C73; }
+  [data-theme="dark"] .zn-north-east { --zc: #55DB98; }
+  [data-theme="dark"] .zn-east { --zc: #74B6FF; }
+  [data-theme="dark"] .zn-south { --zc: #FF8DB9; }
+  [data-theme="dark"] .zn-city circle:not(.zn-pulse) { fill: #fff; }
+  [data-theme="dark"] .zn-city.is-hq circle:not(.zn-pulse) { stroke-width: 3; }
+  [data-theme="dark"] .zn-map use { stroke: var(--c-surface); }
+  [data-theme="dark"] .zn-other use { fill: #2A3550; }
+  [data-theme="dark"] .zn-city circle, [data-theme="dark"] .zn-line circle, [data-theme="dark"] .zn-line .zn-line-tip { stroke: #0B1426; }
+  [data-theme="dark"] .zn-city text { fill: #F1F4FA; stroke: rgb(11 20 38 / .85); }
+  [data-theme="dark"] .zn-line-halo { stroke: rgb(11 20 38 / .85); }
+  [data-theme="dark"] .zn-pin, [data-theme="dark"] .zn-legend button[aria-pressed="true"][class] { color: #0B1426; }
+  [data-theme="dark"] .zn-legend button[aria-pressed="true"] i { background: #0B1426; }
+  [data-theme="dark"] .zn-icon { background: rgb(255 255 255 / .08); color: #C7D4F2; }
+  [data-theme="dark"] .zn-org-box.is-top { background: var(--c-navy); border-color: var(--c-navy); }
+}

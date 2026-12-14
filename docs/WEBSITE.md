@@ -1,5 +1,23 @@
 # GIMT website platform — React islands + CSS3 motion
 
+> **Design v3.1 (December 2026) is the current look.** Rules: `docs/UI-UX-GUIDE.md`. Styles: `assets/css/src/refine.css`
+> plus `refine-header.css` and `refine-footer.css`, appended after `style.css` in the website build. Where this file
+> describes the v3 header, footer, ticker or decoration, the guide wins.
+>
+> - **Header** (`topbar()`, `includes/navbar.php`): blue top bar (phone, WhatsApp, e-mail, admission badge, notices, real
+>   social links, theme button), main bar (Home + CMS menu `header`, search, Apply Now, Login menu) and from 1024 px a second
+>   bar with icon links (CMS menu `header_quick`, up to 9). Only the main bar is sticky.
+> - **Footer** (`includes/footer.php`): newsletter band + admission helpline, brand, four CMS link columns (accordions below
+>   768 px), contact column, program directory, six policy links, copyright bar. Default links: `cms_menu_fallback()`. Every public
+>   page is linked there (policies after the Disclaimer only on /policies) — add new pages to one of the menus.
+> - **ProgramExplorer** options added: `bar` (one filter row with a live count), `pageSize` ("Show all" button after n cards)
+>   and the `tools` slot. **EnquiryForm** / `enquiry_form()`: `showLabels` shows field labels in compact forms.
+> - **Zone map** (`zones_map()` in `includes/partials/zones.php`; homepage section `zones` and `/office-network`): state
+>   outlines in `assets/images/india-states.svg`, city points in `india_map.php`, arrow lines from 1280 px. Bright zone
+>   colours (`--zf`), strong ones for pins and lines (`--zc`). `assets/js/zones.js` plays the entrance once, then a light runs
+>   along the lines while the map is on screen ("Pause animation" button; nothing moves with reduced motion). All offices
+>   are "Proposed".
+
 Reference for building public pages (`/*.php`). Live examples of everything below: **`/site-kit.php`** (dev only,
 noindex — copy from it). Client brief: `docs/REQUIREMENTS.md` → "Client update — website technology & motion".
 
@@ -648,11 +666,11 @@ print `consent_head()`.
 | `newsletter_signup` | `form:success` of a plain `form[data-ajax-form]` posting to `/newsletter` (or `data-secure="newsletter"`) | `form_location` | consent.js |
 | `generate_lead` | `form:success` of any other plain `form[data-ajax-form]` | `form` (`data-track-form` / `data-secure` key, default `enquiry`) | consent.js |
 | `generate_lead` | lead sent by an island: EnquiryForm (`enquiry` / `counselling` / `contact` …), SmartEnquiry, chat callback card (`chatbot_lead`), ApplyWizard (`application`) | `form`, optional `variant` / `program` (name) | `pushLead()` forms/security.ts |
-| `submit_application` | ApplyWizard final submit succeeded | `program` (slug), `program_code` (when the page passes `code`), `level` | ApplyWizard.tsx |
+| `submit_application` | application stored: first view of the acknowledgement after the /apply form (`&new=1`), or ApplyWizard final submit succeeded | `program` (slug), `program_code` (when the page passes `code`), `level` | ApplyWizard.tsx |
 | `enquiry_popup_open` / `notice_popup_open` | the popups open (§10, §14) | `trigger`, `notice` | core/popup.ts |
 | `consent_update` | the visitor saves a cookie choice | `consent_analytics`, `consent_marketing`, `consent_action` | consent.js |
 
-* `link_location` values: `header`, `mobile_menu`, `announcement_bar`, `mobile_bar`, `floating_button` (call / WhatsApp
+* `link_location` values: `header`, `top_bar` (blue top bar; reported as `announcement_bar` before v3.1), `second_bar` (icon bar), `mobile_menu`, `mobile_bar`, `floating_button` (call / WhatsApp
   buttons), `chatbot`, `popup` (any dialog), `footer`, `content` (inside `<main>`) or `page`. An ancestor
   `data-track-location="hero"` overrides the value.
 * `track_click_events = 0` turns off the automatic click and view events (`*_click`, `brochure_download`, `course_view`,

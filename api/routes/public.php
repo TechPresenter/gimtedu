@@ -39,7 +39,7 @@ function pf_api(string $form, callable $handler, int $max, int $window, string $
     $raw = pf_post_too_large() ? [] : api_input();
     $in = pf_prepare_input($raw);
     $fid = is_string($in['_fid'] ?? null) && preg_match('/^[a-z0-9-]{4,40}$/', $in['_fid']) ? $in['_fid'] : null;
-    $back = pf_back_url('/', $anchor, is_string($in['_back'] ?? null) ? $in['_back'] : null);
+    $back = pf_back_url('/', $fid !== null ? '#' . $fid : $anchor, is_string($in['_back'] ?? null) ? $in['_back'] : null);
     $backPath = (string) parse_url($back, PHP_URL_PATH);
     $inline = $fid !== null || pf_flash_page_match($form, $backPath);
     $fail = function (string $message, int $status, array $errors = []) use ($form, $html, $back, $inline, $window, $fid, $raw): void {

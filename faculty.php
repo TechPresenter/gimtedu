@@ -56,7 +56,7 @@ site_header([
     'image' => $heroImg,
     'preload' => [asset($heroImg)],
     'schema' => array_values(array_filter([
-        sa_breadcrumb_ld([['Home', ''], ['About', 'about'], ['Faculty', null]]),
+        sa_breadcrumb_ld([['Home', ''], ['Academics', 'academics'], ['Faculty', null]]) /* the menu lists Faculty under Academics */,
         !$faculty || sa_seo_schema_has('ItemList', 'route', null, '/faculty') ? null : (function () use ($faculty) {
             // Person entries only from the faculty records listed in the directory (public fields: name, designation,
             // specialisation, bio, uploaded photo, LinkedIn); worksFor = the site organisation @id
@@ -74,26 +74,23 @@ site_header([
     ])),
 ]);
 
-page_hero('Our Faculty', 'Mentors Who Inspire Excellence', ['About' => '/about', 'Faculty'], $heroImg,
-    'Experienced academics, researchers and industry practitioners who teach, mentor and guide every GIMT student towards their goals.',
-    // numbers only once profiles are published (no "0 Faculty Members" chips on an empty directory)
-    $faculty ? [
-        ['icon' => 'users', 'label' => count($faculty) . ' Faculty Members'],
-        ['icon' => 'graduation-cap', 'label' => $counts['phd'] . ' PhD Holders'],
-        ['icon' => 'briefcase', 'label' => $avgExp . '+ Yrs Avg. Experience'],
-        ['icon' => 'book-open', 'label' => sa_round_label($counts['publications']) . ' Publications'],
-    ] : [
-        ['icon' => 'users', 'label' => 'Experienced Faculty'],
-        ['icon' => 'briefcase', 'label' => 'Industry Practitioners'],
-        ['icon' => 'handshake', 'label' => 'Mentorship for Every Student'],
-    ],
-    ['image_alt' => 'GIMT students and faculty on campus']);
+// figures and the descriptive line only once profiles are published: nothing is claimed about people who are not listed
+page_hero('Our Faculty', $faculty ? 'Mentors Who Inspire Excellence' : '', ['Academics' => '/academics', 'Faculty'], $heroImg,
+    $faculty ? 'The teachers and mentors of GIMT’s departments: their subjects, qualifications and research.'
+        : 'Faculty profiles are being updated and will be listed here by department. Until then, see what each department teaches.',
+    $faculty ? array_values(array_filter([
+        ['icon' => 'users', 'label' => count($faculty) . ' faculty member' . (count($faculty) === 1 ? '' : 's')],
+        $counts['phd'] > 0 ? ['icon' => 'graduation-cap', 'label' => $counts['phd'] . ' PhD holder' . ($counts['phd'] === 1 ? '' : 's')] : null,
+        $avgExp > 0 ? ['icon' => 'briefcase', 'label' => $avgExp . ' years’ average experience'] : null,
+        $counts['publications'] > 0 ? ['icon' => 'book-open', 'label' => sa_round_label($counts['publications']) . ' publications'] : null,
+    ])) : [],
+    ['image_alt' => 'Students talking around a table in a bright atrium']);
 ?>
 
-<?= section_open(['id' => 'directory', 'bg' => 'brand-soft', 'class' => 'scroll-mt-20']) ?>
-  <?= section_heading('Faculty Directory', 'Filter by department or search by name, subject or research area. Select a profile to read more.', 'Meet the Team') ?>
+<?php if ($faculty): ?>
+<?= section_open(['id' => 'directory']) ?>
+  <?= section_heading('Faculty directory', 'Filter by department or search by name, subject or research area. Select a profile to read more.') ?>
 
-  <?php if ($faculty): ?>
     <div class="mb-8 flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
       <nav class="pill-row scrollbar-none" aria-label="Filter faculty by department">
         <a href="<?= e(site_url('faculty') . ($q !== '' ? '?q=' . rawurlencode($q) : '') . '#directory') ?>" class="chip<?= $dept === 'all' ? ' chip-active' : '' ?>" data-fac-dept="all"<?= $dept === 'all' ? ' aria-current="true"' : '' ?>><?= icon('layout-grid', 'h-4 w-4') ?>All<span class="chip-count<?= $dept === 'all' ? ' is-active' : '' ?>"><?= count($faculty) ?></span></a>
@@ -106,18 +103,18 @@ page_hero('Our Faculty', 'Mentors Who Inspire Excellence', ['About' => '/about',
         <label class="search-field">
           <?= icon('search', 'h-4 w-4 shrink-0 text-slate-400') ?>
           <span class="sr-only">Search faculty</span>
-          <input type="search" name="q" value="<?= e($q) ?>" maxlength="80" placeholder="Search name, subject, research…" class="min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-0" data-fac-search autocomplete="off">
+          <input type="search" name="q" value="<?= e($q) ?>" maxlength="80" placeholder="Name, subject or research" class="min-w-0 flex-1 border-0 bg-transparent p-0 text-base text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-0" data-fac-search autocomplete="off">
         </label>
         <button type="submit" class="btn btn-primary btn-sm [.js_&]:hidden">Search</button>
       </form>
     </div>
 
     <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
-      <p class="text-sm text-slate-500" aria-live="polite" data-fac-status>Showing <strong class="text-brand-900" data-fac-count><?= $matching ?></strong> of <?= count($faculty) ?> faculty members</p>
+      <p class="text-[15px] text-slate-600" aria-live="polite" data-fac-status>Showing <strong class="text-brand-900" data-fac-count><?= $matching ?></strong> of <?= count($faculty) ?> faculty members</p>
       <div class="hidden [.js_&]:block"><?= view_mode_toggle('faculty', ['grid', 'list', 'compact', 'detailed'], view_mode_default('faculty')) ?><?= function_exists('site_view_sync_script') ? site_view_sync_script('faculty') : '' ?></div>
     </div>
 
-    <ul class="faculty-views grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" data-fac-grid<?= sa_view_scope_attrs('faculty') ?>>
+    <ul class="faculty-views grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" data-fac-grid<?= sa_view_scope_attrs('faculty') ?>>
       <?= sa_view_scope_script('faculty') ?>
       <?php $shown = 0; foreach ($faculty as $f): $ok = $matches($f); if ($ok) { $shown++; } ?>
         <li class="<?= !$ok ? 'hidden' : ($shown > $perPage ? '[.js_&]:hidden' : '') ?>" data-fac-item data-dept="<?= e(strtolower((string) $f['department_code'])) ?>" data-search="<?= e($searchText($f)) ?>">
@@ -129,51 +126,52 @@ page_hero('Our Faculty', 'Mentors Who Inspire Excellence', ['About' => '/about',
     <div class="<?= $matching ? 'hidden' : '' ?> empty-state mt-2 rounded-2xl border border-dashed border-slate-200 bg-white" data-fac-empty>
       <span class="empty-state-icon"><?= icon('search', 'h-6 w-6') ?></span>
       <p class="mt-3 font-semibold text-brand-900">No faculty members match your search.</p>
-      <p class="mt-1 text-sm text-slate-500">Try another name or subject, or browse all departments.</p>
+      <p class="mt-1 text-[15px] text-slate-600">Try another name or subject, or browse all departments.</p>
       <a href="<?= e(site_url('faculty')) ?>#directory" class="btn btn-secondary btn-sm mt-4" data-fac-reset>Show all faculty</a>
     </div>
 
     <div class="mt-10 text-center">
       <button type="button" class="btn btn-outline hidden" data-fac-more><?= icon('plus', 'h-4 w-4') ?><span data-fac-more-label>Load more faculty</span></button>
     </div>
-  <?php else: ?>
-    <div class="empty-state rounded-2xl border border-dashed border-slate-200 bg-white">
-      <span class="empty-state-icon"><?= icon('users', 'h-6 w-6') ?></span>
-      <p class="mt-3 font-semibold text-brand-900">Faculty profiles are being updated.</p>
-      <p class="mt-1 text-sm text-slate-500">Please check back soon or explore our academic departments.</p>
-      <a href="<?= e(site_url('academics')) ?>#departments" class="btn btn-secondary btn-sm mt-4">View Departments</a>
+    <div class="mt-10 flex flex-wrap gap-x-8 gap-y-3 border-t border-warm-2 pt-6">
+      <a href="<?= e(site_url('academics')) ?>#departments" class="link-arrow">Explore departments<?= icon('arrow-right', 'h-4 w-4') ?></a>
+      <a href="<?= e(site_url('research')) ?>" class="link-arrow">Research at GIMT<?= icon('arrow-right', 'h-4 w-4') ?></a>
     </div>
-  <?php endif; ?>
 <?= section_close() ?>
-
-<!-- Why our faculty -->
-<?= section_open(['id' => 'expertise']) ?>
-  <div class="grid items-center gap-10 lg:grid-cols-12">
-    <div class="<?= $faculty ? 'lg:col-span-5' : 'lg:col-span-12' ?>"<?= reveal_attr('slide-left') ?>>
-      <p class="eyebrow mb-2">Teaching Excellence</p>
-      <h2 class="section-title">Academics With Industry Insight</h2>
-      <p class="section-lead">Our faculty combine doctoral research with consulting and corporate experience, so classroom learning stays connected to how organisations really work.</p>
-      <?= check_list(['Faculty development programmes every semester', 'Mentor assigned to every student from day one', 'Guest faculty and practitioners from partner companies', 'Research guidance for student projects and publications'], 'mt-6') ?>
-      <div class="mt-7 flex flex-wrap gap-3"><?= button_link('Explore Departments', '/academics#departments', 'navy') ?><?= button_link('Research at GIMT', '/academics#research', 'outline', ['icon' => '']) ?></div>
+<?php else: $fc = sa_institute_facts(); // no public profile yet: the departments + how to reach them ?>
+<?= section_open(['id' => 'directory']) ?>
+  <div class="grid gap-10 lg:grid-cols-12 lg:gap-12">
+    <div class="lg:col-span-7">
+      <h2 class="section-title">Departments</h2>
+      <ul class="linklist mt-6">
+        <?php foreach (array_filter(sa_departments(), fn ($d) => !empty($d['programs'])) as $d): ?>
+          <li><a href="<?= e(($d['url'] ?? '') ?: site_url('academics') . '#departments') ?>"><span class="min-w-0 flex-1 items-center justify-between gap-4 sm:flex"><span class="linklist-title"><?= e($d['name']) ?></span><span class="linklist-meta block"><?= e(sa_department_offer($d)) ?></span></span><?= icon('arrow-right') ?></a></li>
+        <?php endforeach; ?>
+      </ul>
+      <a href="<?= e(site_url('research')) ?>" class="link-arrow mt-6">Research at GIMT<?= icon('arrow-right', 'h-4 w-4') ?></a>
     </div>
-    <?php if ($faculty): ?>
-    <div class="lg:col-span-7"<?= reveal_attr('fade-up', 100) ?>>
-      <?= stat_counter([
-          ['value' => count($faculty), 'label' => 'Faculty members', 'icon' => 'users'],
-          ['value' => $counts['phd'], 'label' => 'Doctorate holders', 'icon' => 'graduation-cap'],
-          ['value' => $avgExp, 'suffix' => '+ yrs', 'label' => 'Average experience', 'icon' => 'briefcase'],
-          ['value' => sa_round($counts['publications'])[0], 'suffix' => sa_round($counts['publications'])[1], 'label' => 'Research publications', 'icon' => 'book-open'],
-      ], ['variant' => 'cards', 'gridClass' => 'grid-cols-1 sm:grid-cols-2']) ?>
-    </div>
-    <?php endif; ?>
+    <aside class="lg:col-span-5" aria-labelledby="fac-contact">
+      <div class="inst-panel">
+        <h2 id="fac-contact" class="font-display text-xl font-bold text-brand-900">Speak to a department</h2>
+        <p class="mt-2 text-slate-600">Call or write to the institute office. We will connect you with the right department.</p>
+        <dl class="facts inst-facts is-narrow mt-5">
+          <?php if ($fc['phone'] !== ''): ?><div><dt>Phone</dt><dd><a href="<?= e(site_tel($fc['phone'])) ?>"><?= e($fc['phone']) ?></a></dd></div><?php endif; ?>
+          <?php if ($fc['email'] !== ''): ?><div><dt>E-mail</dt><dd><a href="mailto:<?= e($fc['email']) ?>"><?= e($fc['email']) ?></a></dd></div><?php endif; ?>
+          <?php if ($fc['hours'] !== ''): ?><div><dt>Office hours</dt><dd><?= e($fc['hours']) ?></dd></div><?php endif; ?>
+        </dl>
+        <div class="mt-6"><?= button_link('Contact Us', '/contact', 'explore') ?></div>
+      </div>
+    </aside>
   </div>
 <?= section_close() ?>
+<?php endif; ?>
 
+<?php if ($faculty): ?>
 <!-- Profile modal (vanilla data-modal; body filled from the card's <template>) -->
 <div id="faculty-profile" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="faculty-profile-title" data-modal>
   <div class="modal-scrim" data-modal-close></div>
   <div class="modal-card !max-w-2xl sm:!p-8">
-    <button type="button" class="absolute right-3 top-3 inline-flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-slate-600 transition hover:rotate-90 hover:bg-brand-900 hover:text-white" data-modal-close aria-label="Close profile"><?= icon('x', 'h-4 w-4') ?></button>
+    <button type="button" class="absolute right-3 top-3 inline-flex h-11 w-11 items-center justify-center rounded-xl text-slate-600 transition-colors hover:bg-slate-100 hover:text-brand-900" data-modal-close aria-label="Close profile"><?= icon('x', 'h-4 w-4') ?></button>
     <div id="faculty-profile-body"><h2 id="faculty-profile-title" class="sr-only">Faculty profile</h2></div>
   </div>
 </div>
@@ -270,10 +268,11 @@ page_hero('Our Faculty', 'Mentors Who Inspire Excellence', ['About' => '/about',
   apply(false);
 })();
 </script>
+<?php endif; ?>
 
 <?php site_footer([
-    'cta_title' => 'Learn From Mentors Who Care',
-    'cta_text' => 'Join a campus where faculty know every student by name and guide them all the way to their career.',
+    'cta_title' => 'Ready to choose a program?',
+    'cta_text' => 'Compare the programs and their fees, then fill the online application form.',
     'cta_primary' => ['label' => 'Apply for Admission', 'url' => '/apply'],
     'cta_secondary' => ['label' => 'Explore Programs', 'url' => '/programs', 'icon' => 'graduation-cap'],
 ]);

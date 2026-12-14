@@ -38,7 +38,7 @@ const NO_GREETING_PATHS = /^\/(apply|contact|portal|student-portal|faculty-porta
  * 1280–1440 px the left gutter is narrow, so the bubble waits for a genuinely empty spot (or never shows). */
 const AVOID = 'h1, h2, h3, h4, h5, p, li, dt, dd, blockquote, figcaption, label, a[href], img, table, form, input, select, textarea, button, .btn, [role="tablist"], [role="tab"], .chip, .pill-tabs, [data-filter], [data-chat-avoid]';
 /** Other floating widgets it must never overlap. */
-const FLOATING = '.enquiry-tab, .wa-fab, .whatsapp-fab, .chat-tab, .call-fab, .back-to-top.is-visible, .cc-banner, #cc-modal, .cookie-consent';
+const FLOATING = '.contact-rail, .enquiry-tab, .wa-fab, .whatsapp-fab, .chat-tab, .call-fab, .back-to-top.is-visible, .cc-banner, #cc-modal, .cookie-consent';
 /** Lead forms that block the bubble entirely on campaign landing pages. */
 const LEAD_FORMS = 'form, [data-island="EnquiryForm"], [data-island="ApplyWizard"], [data-island="SmartEnquiry"], [data-chat-avoid]';
 const BUBBLE_W = 256; // px (phones: 100vw - 170px, so it clears the back-to-top / WhatsApp buttons on the right)

@@ -90,8 +90,10 @@ export default function ChatWindow({ cfg, open, staticMode, onClose, initialMess
     return () => window.clearTimeout(t);
   }, [open, staticMode]);
 
+  const hiddenNow = phase === 'hidden';
   useEffect(() => {
-    if (!open || !root.current) return;
+    // a hidden element cannot take focus: on a repeat opening wait until the window is shown
+    if (!open || hiddenNow || !root.current) return;
     const release = trapFocus(root.current, field.current);
     const unlock = window.matchMedia('(max-width: 639px)').matches ? lockScroll() : null;
     const returnTo = returnFocusRef.current;
@@ -100,7 +102,7 @@ export default function ChatWindow({ cfg, open, staticMode, onClose, initialMess
       unlock?.();
       window.requestAnimationFrame(() => returnTo?.focus({ preventScroll: true }));
     };
-  }, [open, returnFocusRef]);
+  }, [open, hiddenNow, returnFocusRef]);
 
   /* ---------------------------------------------------------------- persistence + resume */
   useEffect(() => {
@@ -315,7 +317,7 @@ export default function ChatWindow({ cfg, open, staticMode, onClose, initialMess
         }}
         className={clsx(
           'gcb-window fixed inset-x-0 bottom-[var(--mobile-cta-h,0px)] z-[58] flex h-[min(86vh,680px)] flex-col overflow-hidden rounded-t-[1.6rem] bg-white shadow-[0_-18px_60px_-20px_rgba(7,26,59,.55)] supports-[height:100dvh]:h-[min(86dvh,680px)]',
-          'sm:inset-x-auto sm:bottom-5 sm:left-5 sm:h-[min(580px,calc(100vh-40px))] sm:w-[380px] sm:rounded-[1.6rem] sm:shadow-[0_28px_70px_-24px_rgba(7,26,59,.6)] sm:ring-1 sm:ring-brand-900/10 sm:supports-[height:100dvh]:h-[min(580px,calc(100dvh-40px))] lg:bottom-6 lg:left-6',
+          'sm:inset-x-auto sm:bottom-5 sm:left-5 sm:h-[min(580px,calc(100vh-40px))] sm:w-[380px] sm:rounded-3xl sm:shadow-soft sm:ring-1 sm:ring-brand-900/10 sm:supports-[height:100dvh]:h-[min(580px,calc(100dvh-40px))] lg:bottom-6 lg:left-6',
           'origin-bottom sm:origin-bottom-left',
           !staticMode && 'transition-[opacity,transform] duration-[260ms] ease-[cubic-bezier(.2,.8,.2,1)] motion-reduce:transition-none',
           shown ? 'translate-y-0 scale-100 opacity-100' : 'translate-y-4 scale-[.94] opacity-0',

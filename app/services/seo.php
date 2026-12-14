@@ -1664,8 +1664,8 @@ function seo_default_robots_rules(): array
 {
     $base = base_path();
     $rules = [[true, '/']];
-    // "/search$" + "/search?" block the internal search page only (not CMS pages such as /search-engine-marketing)
-    foreach (['/admin/', '/api/', '/portal/', '/storage/', '/search$', '/search?'] as $p) {
+    // "/search?" blocks the search result pages; the bare /search page stays readable so that its noindex tag is seen (the footer links to it)
+    foreach (['/admin/', '/api/', '/portal/', '/storage/', '/search?'] as $p) {
         $rules[] = [false, $base . $p];
     }
     foreach (seo_robots_blocked_params() as $param) {
@@ -1929,7 +1929,10 @@ function seo_sitemap_images(): array
     foreach ($try("SELECT g.title, g.slug, g.cover_image, gi.image, gi.caption, m.path AS media_path FROM galleries g LEFT JOIN gallery_items gi ON gi.gallery_id = g.id
                    LEFT JOIN media m ON m.id = gi.media_id WHERE g.status = 'published' ORDER BY g.id, gi.sort_order, gi.id") as $r) {
         $add('/gallery/' . $r['slug'], $r['cover_image'], (string) $r['title']);
-        $add('/gallery/' . $r['slug'], $r['image'] ?: $r['media_path'], trim((string) ($r['caption'] ?: $r['title'])));
+        $photo = (string) ($r['image'] ?: $r['media_path']);
+        if (!cms_photo_hidden($photo)) {
+            $add('/gallery/' . $r['slug'], $photo, cms_photo_caption($r['caption']) ?: trim((string) $r['title']));
+        }
     }
     foreach ($try("SELECT title, slug, is_system, banner_image FROM pages WHERE status = 'published' AND banner_image IS NOT NULL AND banner_image <> ''") as $r) {
         $add(cms_page_url($r), $r['banner_image'], (string) $r['title']);

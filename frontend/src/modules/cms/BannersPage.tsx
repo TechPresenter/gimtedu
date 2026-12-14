@@ -56,7 +56,10 @@ export default function BannersPage() {
   const [savingOrder, setSavingOrder] = useState(false);
   const [peek, setPeek] = useState<Peek | null>(null);
   const pages = useCrudList('pages', { per_page: 100, sort: 'title', dir: 'asc' });
-  const splitHero = (heroSection?.content?.layout ?? 'layered') === 'split';
+  const heroLayout = String(heroSection?.content?.layout ?? 'slider');
+  /** Only the light layered layout shows the banners below; the slider keeps its slides in Home Page Sections › Hero. */
+  const ownHero = heroLayout !== 'layered';
+  const heroName = { slider: 'Colourful slider', split: 'Navy split layout' }[heroLayout] ?? 'Light layered photos';
 
   /** Preview of one banner on the real page where its placement shows (Banners › Preview; site_banner_preview()). */
   const bannerPeek = (r: Row): Peek => {
@@ -70,12 +73,12 @@ export default function BannersPage() {
       case 'popup':
         return { ...base, path: '/', note: `Opens as a popup on the home page after 3 seconds (once per visit for visitors).${notLive}` };
       default:
-        return splitHero
-          ? { ...base, path: '/', note: 'The home page banner uses the “Split” layout, which does not show Home hero slider banners — this slide is not on the website. To show it, set Home Page Sections › Hero › Layout to “Light layered photos” (the slide then rotates in the spotlight card of the banner).' }
+        return ownHero
+          ? { ...base, path: '/', note: `The home page hero uses the layout “${heroName}”, which does not show these banners, so this one is not on the website. The slides of the home page are edited in Home Page Sections › Hero. To show this banner, set the layout there to “Light layered photos”.` }
           : { ...base, path: '/', note: `Rotates in the spotlight card of the home page banner.${notLive}` };
     }
   };
-  const heroThumb = heroSection ? String(heroSection.content?.[splitHero ? 'person_image' : 'image'] ?? '') : '';
+  const heroThumb = heroSection ? String(heroSection.content?.[ownHero ? 'person_image' : 'image'] ?? '') : '';
   // pages whose banner has a photo (legal / text pages only have a title band)
   const pageRows = (pages.data?.rows ?? []).filter((p) => p.status !== 'archived' && String(p.banner_image ?? '').trim() !== '');
 
@@ -157,7 +160,7 @@ export default function BannersPage() {
           <BuiltInRow
             thumb={heroThumb}
             title="Home page banner"
-            sub={heroSection ? `${heroSection.title || 'Home hero'} · ${splitHero ? 'Split layout (photo beside the form)' : 'Layered layout'}` : 'Home Page Sections › Hero'}
+            sub={heroSection ? `${heroSection.title || 'Home hero'} · ${heroName}` : 'Home Page Sections › Hero'}
             editTo="/cms/homepage?section=hero"
             canEdit={can('cms', 'edit')}
             onPreview={() => setPeek({ title: 'Preview · Home page banner', path: '/' })}
@@ -260,7 +263,7 @@ export default function BannersPage() {
                   </div>
                 </div>
               </div>
-              {slideView === 'real' && splitHero && <Alert variant="warning" className="mb-3">The home page banner uses the “Split” layout, which does not show these slides — the real home page below has no spotlight card. Set Home Page Sections › Hero › Layout to “Light layered photos” to show them.</Alert>}
+              {slideView === 'real' && ownHero && <Alert variant="warning" className="mb-3">The home page hero uses the layout “{heroName}”, which does not show these banners. Its slides are edited in Home Page Sections › Hero; choose the layout “Light layered photos” there to show the banners.</Alert>}
               {currentReason && <Alert variant="warning" className="mb-3">{currentReason}</Alert>}
               {current && slideView === 'real' ? (
                 <BrowserChrome url={appUrl('/')}>

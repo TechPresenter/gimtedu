@@ -5,7 +5,7 @@
  *
  * Rules kept here:
  *   - every query is read-only (except pc_submit_alumni_registration), prepared, LIMITed and wrapped in pc_try() so the
- *     pages still render with friendly empty states when a table is empty or missing;
+ *     pages still render (empty sections are left out) when a table is empty or missing;
  *   - numbers are computed from the placement / alumni tables — nothing is invented; a stat without data is hidden;
  *   - no student / alumni PII beyond what the brief allows: offers show first name + last initial, program, company and
  *     CTC only; alumni stories are the ones the alumni office published to the website; alumni counts are aggregates of
@@ -14,10 +14,6 @@
  * a valid offer (offered / accepted / joined) ÷ students eligible for at least one campus drive of the season (+ placed
  * students). That computation is heavy, so its public subset is cached per season in storage/cache (fingerprinted on
  * the offer / drive / application tables, 6 h TTL).
- *
- * Tailwind classes used dynamically below (kept literal for the scanner):
- *   badge-blue badge-green badge-amber badge-purple badge-cyan badge-orange badge-slate badge-navy
- *   tint-navy tint-orange tint-sky tint-aqua tint-lavender tint-blush tint-pistachio tint-sun
  */
 
 /* ============================================================================ Basics */
@@ -95,25 +91,26 @@ function pc_dept_label(string $name): string
 }
 
 /**
- * Big stat number with the vanilla count-up (server renders the final value — readable without JS).
- * $o: prefix, suffix, unit, decimals, note, dark (bool), size (font-size classes of the number; literal Tailwind classes)
+ * Stat of a .cn-stats row with the vanilla count-up (server renders the final value — readable without JS).
+ * $o: prefix, suffix, unit, decimals, note
  */
 function pc_stat($value, string $label, array $o = []): string
 {
     $dec = (int) ($o['decimals'] ?? pc_decimals($value));
     $shown = ($o['prefix'] ?? '') . number_format((float) $value, $dec) . ($o['suffix'] ?? '');
-    $dark = !empty($o['dark']);
     $unit = (string) ($o['unit'] ?? '');
-    $size = (string) ($o['size'] ?? 'text-[clamp(1.75rem,1.3rem+1.4vw,2.5rem)]');
-    return '<div class="min-w-0">'
-        . '<span class="block whitespace-nowrap font-display ' . $size . ' font-extrabold leading-none tracking-tight ' . ($dark ? 'text-white' : 'text-brand-900') . '">'
+    return '<p class="statline-value whitespace-nowrap">'
         . '<span data-count="' . e((string) (float) $value) . '"' . ($dec ? ' data-decimals="' . $dec . '"' : '')
         . (isset($o['prefix']) ? ' data-prefix="' . e($o['prefix']) . '"' : '') . (isset($o['suffix']) ? ' data-suffix="' . e($o['suffix']) . '"' : '') . '>' . e($shown) . '</span>'
-        . ($unit !== '' ? '<span class="ml-1 text-[0.5em] font-bold tracking-normal ' . ($dark ? 'text-accent-300' : 'text-accent-700') . '">' . e($unit) . '</span>' : '')
-        . '</span>'
-        . '<span class="mt-2 block text-[13.5px] font-semibold leading-snug ' . ($dark ? 'text-white/80' : 'text-slate-600') . '">' . e($label) . '</span>'
-        . (!empty($o['note']) ? '<span class="mt-0.5 block text-xs ' . ($dark ? 'text-white/55' : 'text-slate-500') . '">' . e($o['note']) . '</span>' : '')
-        . '</div>';
+        . ($unit !== '' ? ' <span class="cn-unit">' . e($unit) . '</span>' : '') . '</p>'
+        . '<p class="statline-label"><span class="cn-stat-label">' . e($label) . '</span>' . (!empty($o['note']) ? e($o['note']) : '') . '</p>';
+}
+
+/** Row of pc_stat() items: equal columns without a short last row where possible, two on phones. */
+function pc_stats(array $tiles, string $class = ''): string
+{
+    $n = count($tiles);
+    return $n ? '<ul class="cn-stats ' . ($n === 5 ? 'is-five ' : '') . $class . '" style="--cols:' . ($n === 4 || $n > 6 ? 4 : min(3, $n)) . '">' . implode('', array_map(fn ($t) => '<li>' . $t . '</li>', $tiles)) . '</ul>' : '';
 }
 
 /** Plain text from stored rich text / entity-encoded text (for e() output and JSON-LD). */
@@ -151,35 +148,13 @@ function pc_image_ok(?string $path): ?string
     return preg_match('#^https?://#i', $path) || is_file(APP_ROOT . '/' . ltrim($path, '/')) ? $path : null;
 }
 
-/** Live count as a "1,200+" style label (rounded down so it never overstates). */
-function pc_round_label(int $n): string
-{
-    if ($n >= 1000) {
-        return number_format(intdiv($n, 100) * 100) . '+';
-    }
-    if ($n >= 100) {
-        return number_format(intdiv($n, 50) * 50) . '+';
-    }
-    return (string) $n;
-}
-
-/** Friendly empty state card. */
-function pc_empty(string $icon, string $title, string $text, string $actions = ''): string
-{
-    return '<div class="empty-state rounded-3xl border border-dashed border-slate-300 bg-white">'
-        . '<span class="empty-state-icon">' . icon($icon, 'h-7 w-7') . '</span>'
-        . '<p class="mt-4 font-display text-lg font-bold text-brand-900">' . e($title) . '</p>'
-        . '<p class="mt-1 max-w-md text-sm text-slate-600">' . e($text) . '</p>'
-        . ($actions !== '' ? '<div class="mt-5 flex flex-wrap justify-center gap-3">' . $actions . '</div>' : '') . '</div>';
-}
-
-/** "On this page" chip row. $items: [anchor => label] */
+/** "On this page" chip row (only useful on a page with several filled sections). $items: [anchor => label] */
 function pc_page_nav(array $items, string $label = 'On this page'): string
 {
-    if (!$items) {
+    if (count($items) < 4) {
         return '';
     }
-    $h = '<nav class="container-site mt-8" aria-label="' . e($label) . '"><ul class="pill-row scrollbar-none justify-start lg:justify-center">';
+    $h = '<nav class="container-site pt-8" aria-label="' . e($label) . '"><ul class="pill-row scrollbar-none">';
     foreach ($items as $id => $text) {
         $h .= '<li class="shrink-0"><a href="#' . e($id) . '" class="chip">' . e($text) . '</a></li>';
     }
@@ -187,25 +162,19 @@ function pc_page_nav(array $items, string $label = 'On this page'): string
 }
 
 /**
- * Company tile: the official logo stored by the institute (companies.logo, alt = company name) or a text wordmark
- * (initials chip) when NULL, then the name and industry · offers. With a logo the visible name is a caption only
- * (aria-hidden) so screen readers hear the name once, from the alt text.
+ * Company tile: the official logo stored by the institute (companies.logo, alt = company name) with the name as caption
+ * (aria-hidden, so screen readers hear it once), or the name as a wordmark when NULL; then industry · offers.
  */
-function pc_company_tile(array $c, int $i = 0): string
+function pc_company_tile(array $c): string
 {
-    $tints = ['tint-sky', 'tint-lavender', 'tint-aqua', 'tint-blush', 'tint-pistachio', 'tint-sun'];
     $name = (string) $c['name'];
     $hires = (int) ($c['hires'] ?? 0);
     $logo = !empty($c['logo']) ? site_image((string) $c['logo']) : '';
-    $mark = $logo !== ''
-        ? '<img src="' . e($logo) . '" alt="' . e($name) . '" loading="lazy" decoding="async" width="150" height="32" class="h-7 w-auto max-w-full object-contain grayscale transition duration-300 group-hover:grayscale-0 sm:h-8 sm:max-w-[150px]">'
-        : '<span class="inline-flex h-9 w-9 items-center justify-center rounded-xl font-display text-[13px] font-extrabold sm:h-10 sm:w-10 sm:text-sm ' . $tints[$i % 6] . '" aria-hidden="true">'
-          . e(mb_strtoupper(mb_substr((string) preg_replace('/[^\p{L}\p{N}]/u', '', $name), 0, 2))) . '</span>';
-    $meta = (trim((string) ($c['industry'] ?? '')) !== '' ? (string) $c['industry'] : 'Recruiter') . ($hires ? ' · ' . $hires . ' offer' . ($hires === 1 ? '' : 's') : '');
-    return '<li class="group flex h-full min-w-0 flex-col items-center justify-center gap-1.5 rounded-2xl border border-warm-2 bg-white px-2 py-3.5 text-center transition duration-300 hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-soft sm:gap-2 sm:px-3 sm:py-5">'
-        . '<span class="flex h-9 w-full items-center justify-center sm:h-10">' . $mark . '</span>'
-        . '<span class="block w-full break-words text-[12px] font-bold leading-snug text-brand-900 sm:text-[13.5px]"' . ($logo !== '' ? ' aria-hidden="true"' : '') . '>' . e($name) . '</span>'
-        . '<span class="block text-[10.5px] font-medium leading-snug text-slate-500 sm:text-[11.5px]">' . e($meta) . '</span></li>';
+    $meta = array_filter([trim((string) ($c['industry'] ?? '')), $hires ? $hires . ' offer' . ($hires === 1 ? '' : 's') : '']);
+    return '<li class="cn-company">'
+        . ($logo !== '' ? '<span class="cn-company-logo"><img src="' . e($logo) . '" alt="' . e($name) . '" loading="lazy" decoding="async" width="150" height="32"></span><span class="cn-company-name" aria-hidden="true">' . e($name) . '</span>'
+            : '<span class="cn-company-logo cn-wordmark">' . e($name) . '</span>')
+        . implode('', array_map(fn ($m) => '<span class="cn-company-meta">' . e($m) . '</span>', $meta)) . '</li>';
 }
 
 /* ============================================================================ Placement data */
@@ -318,7 +287,7 @@ function pc_training_types(): array
 {
     return ['training' => ['Training', 'presentation', 'badge-blue', 'training sessions'], 'mock_test' => ['Mock test', 'clipboard-check', 'badge-orange', 'mock tests'],
         'mock_interview' => ['Mock interview', 'messages-square', 'badge-purple', 'mock interviews'], 'workshop' => ['Workshop', 'wrench', 'badge-cyan', 'workshops'],
-        'seminar' => ['Seminar', 'megaphone', 'badge-green', 'seminars'], 'certification' => ['Certification', 'award', 'badge-amber', 'certification programmes']];
+        'seminar' => ['Seminar', 'megaphone', 'badge-green', 'seminars'], 'certification' => ['Certification', 'award', 'badge-amber', 'certification programs']];
 }
 
 /**
@@ -355,27 +324,26 @@ function pc_training_overview(): array
     return $out;
 }
 
-/** Training session card. */
+/** Training session row (.cn-rows): title and trainer, then date, type, hours and place. */
 function pc_training_card(array $t): string
 {
-    $types = pc_training_types();
-    [$label, $ic, $badge] = $types[$t['type']] ?? [label_from_key((string) $t['type']), 'presentation', 'badge-slate', ''];
+    $label = pc_training_types()[$t['type']][0] ?? label_from_key((string) $t['type']);
     $start = strtotime((string) $t['start_date']);
     $end = !empty($t['end_date']) && $t['end_date'] !== $t['start_date'] ? strtotime((string) $t['end_date']) : null;
-    $when = date('d M Y', $start) . ($end ? ' – ' . date('d M Y', $end) : '');
+    $when = date('d M Y', $start);
+    if ($end) {
+        $when = date(date('Y-m', $start) === date('Y-m', $end) ? 'd' : (date('Y', $start) === date('Y', $end) ? 'd M' : 'd M Y'), $start) . ' to ' . date('d M Y', $end);
+    }
     $meta = array_filter([
-        $t['duration_hours'] ? pc_num($t['duration_hours'], 1) . ' hrs' : '',
+        $label,
+        $t['duration_hours'] ? pc_num($t['duration_hours'], 1) . ' hours' : '',
         ['offline' => 'On campus', 'online' => 'Online', 'hybrid' => 'Hybrid'][$t['mode'] ?? ''] ?? '',
-        $t['status'] === 'completed' && (int) $t['participants_count'] ? (int) $t['participants_count'] . ' participants' : '',
+        $t['status'] === 'completed' && (int) $t['participants_count'] ? (int) $t['participants_count'] . "\u{00A0}participants" : '',
+        $t['status'] === 'ongoing' ? 'In progress' : '',
     ]);
-    return '<article class="flex h-full flex-col rounded-[20px] border border-warm-2 bg-white p-5 transition duration-300 hover:-translate-y-0.5 hover:shadow-soft">'
-        . '<div class="flex items-center justify-between gap-3"><span class="badge ' . $badge . '">' . icon($ic, 'h-3.5 w-3.5') . e($label) . '</span>'
-        . ($t['status'] === 'ongoing' ? '<span class="badge badge-green">In progress</span>' : '') . '</div>'
-        . '<h4 class="mt-3 font-display text-[16px] font-bold leading-snug text-brand-900">' . e($t['title']) . '</h4>'
-        . (!empty($t['trainer']) ? '<p class="mt-1 text-[13px] text-slate-600">' . e(str_limit((string) $t['trainer'], 90)) . '</p>' : '')
-        . '<p class="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-4 text-[12.5px] font-medium text-slate-500"><span class="inline-flex items-center gap-1.5">' . icon('calendar-days', 'h-3.5 w-3.5 text-accent-700')
-        . '<time datetime="' . e(date('Y-m-d', $start)) . '">' . e($when) . '</time></span>'
-        . ($meta ? '<span>' . e(implode(' · ', $meta)) . '</span>' : '') . '</p></article>';
+    return '<li><time datetime="' . e(date('Y-m-d', $start)) . '">' . e($when) . '</time>'
+        . '<div><h4>' . e($t['title']) . '</h4>' . (!empty($t['trainer']) ? '<p>' . e(str_limit((string) $t['trainer'], 90)) . '</p>' : '')
+        . '<p class="cn-rows-meta">' . e(implode(' · ', $meta)) . '</p></div></li>';
 }
 
 /**
@@ -408,23 +376,22 @@ function pc_success_stories(int $limit = 8, bool $withTestimonials = true): arra
     return array_values(array_filter($items, fn ($i) => ($i['name'] ?? '') !== '' && ($i['quote'] ?? '') !== ''));
 }
 
-/** Compact alumni story card (title, quote, avatar, name, role · program). $s = pc_success_stories() item. */
+/** Alumni story (title, quote, name, role · program). $s = pc_success_stories() item. */
 function pc_story_card(array $s): string
 {
     $avatar = !empty($s['photo'])
-        ? '<img src="' . e($s['photo']) . '" alt="" loading="lazy" decoding="async" width="40" height="40" class="h-10 w-10 shrink-0 rounded-full object-cover">'
-        : '<span class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-50 text-[13px] font-bold text-brand-800" aria-hidden="true">' . e(site_initials((string) $s['name'])) . '</span>';
+        ? '<img src="' . e($s['photo']) . '" alt="" loading="lazy" decoding="async" width="48" height="48" class="h-12 w-12 shrink-0 rounded-full object-cover">' : '';
     $role = trim((string) ($s['role'] ?? ''));
     $company = trim((string) ($s['company'] ?? ''));
     $career = trim($role . ($role !== '' && $company !== '' ? ' at ' : '') . $company);
     $program = trim((string) ($s['program'] ?? ''));
-    return '<li class="flex h-full flex-col rounded-[22px] border border-warm-2 bg-white p-6 transition duration-300 hover:-translate-y-0.5 hover:shadow-soft">'
-        . (!empty($s['title']) ? '<h3 class="font-display text-[16px] font-bold leading-snug text-brand-900">' . e($s['title']) . '</h3>' : '')
-        . '<p class="mt-2 text-[14px] leading-relaxed text-slate-600">“' . e(str_limit((string) $s['quote'], 170)) . '”</p>'
-        . '<div class="mt-auto flex items-start gap-3 pt-5">' . $avatar
-        . '<p class="min-w-0 text-[13px] leading-snug"><span class="block font-semibold text-brand-900">' . e($s['name']) . '</span>'
-        . ($career !== '' ? '<span class="mt-0.5 block text-slate-600">' . e($career) . '</span>' : '')
-        . ($program !== '' ? '<span class="block text-[12px] text-slate-500">' . e($program) . '</span>' : '')
+    return '<li class="card flex h-full flex-col p-6">'
+        . (!empty($s['title']) ? '<h3 class="font-display text-[17px] font-bold leading-snug text-brand-900">' . e($s['title']) . '</h3>' : '')
+        . '<p class="' . (!empty($s['title']) ? 'mt-2 ' : '') . 'text-[15px] leading-relaxed text-slate-600">“' . e((string) $s['quote']) . '”</p>'
+        . '<div class="mt-auto flex items-center gap-3 pt-5">' . $avatar
+        . '<p class="min-w-0 text-[14px] leading-snug text-slate-600"><span class="block text-[15px] font-semibold text-brand-900">' . e($s['name']) . '</span>'
+        . ($career !== '' ? '<span class="mt-0.5 block">' . e($career) . '</span>' : '')
+        . ($program !== '' ? '<span class="block">' . e($program) . '</span>' : '')
         . '</p></div></li>';
 }
 
@@ -480,29 +447,17 @@ function pc_alumni_jobs(int $limit = 6): array
     ];
 }
 
-/** Alumni job card (title, company, type / experience / salary, skills, location, deadline, apply link). */
+/** Alumni job row (.cn-jobs): title, company, facts, skills, last date and apply link. */
 function pc_job_card(array $j, array $jobTypes): string
 {
     $apply = !empty($j['apply_link']) && preg_match('#^https?://#i', (string) $j['apply_link']) ? (string) $j['apply_link'] : '';
-    $mark = mb_strtoupper(mb_substr((string) preg_replace('/[^\p{L}\p{N}]/u', '', (string) $j['company']), 0, 2));
-    $h = '<li class="flex h-full flex-col rounded-[20px] border border-warm-2 bg-white p-5 transition duration-300 hover:-translate-y-0.5 hover:shadow-soft">'
-        . '<div class="flex items-start gap-3"><span class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 font-display text-sm font-extrabold text-brand-800" aria-hidden="true">' . e($mark) . '</span>'
-        . '<div class="min-w-0"><h3 class="font-display text-[16px] font-bold leading-snug text-brand-900">' . e($j['title']) . '</h3>'
-        . '<p class="text-[13.5px] font-medium text-slate-600">' . e($j['company']) . '</p></div></div>'
-        . '<p class="mt-3 flex flex-wrap gap-1.5"><span class="badge badge-blue">' . e($jobTypes[$j['job_type']] ?? label_from_key((string) $j['job_type'])) . '</span>'
-        . (!empty($j['experience']) ? '<span class="badge badge-slate">' . e($j['experience']) . '</span>' : '')
-        . (!empty($j['salary_range']) ? '<span class="badge badge-green">' . e($j['salary_range']) . '</span>' : '') . '</p>'
-        . (!empty($j['skills']) ? '<p class="mt-3 line-clamp-2 text-[13px] text-slate-600"><span class="font-semibold text-brand-900">Skills:</span> ' . e($j['skills']) . '</p>' : '')
-        . '<div class="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-slate-100 pt-4 text-[12.5px] text-slate-500">'
-        . '<span class="inline-flex items-center gap-1.5">' . icon('map-pin', 'h-3.5 w-3.5') . e($j['location'] ?: 'Location flexible') . '</span>'
-        . (!empty($j['last_date']) ? '<span>Apply by <time datetime="' . e($j['last_date']) . '">' . e(format_date($j['last_date'], 'd M Y')) . '</time></span>' : '')
-        . '</div><div class="mt-3">';
-    $h .= $apply !== ''
-        ? '<a href="' . e($apply) . '" target="_blank" rel="noopener nofollow" class="link-arrow text-[14px]">View &amp; apply' . icon('external-link', 'h-4 w-4')
-          . '<span class="sr-only"> for ' . e($j['title']) . ' at ' . e($j['company']) . ' (opens in a new tab)</span></a>'
-        : '<a href="' . e(site_url('contact?type=placement')) . '#message" class="link-arrow text-[14px]">Ask the placement cell' . icon('arrow-right', 'h-4 w-4')
-          . '<span class="sr-only"> about ' . e($j['title']) . ' at ' . e($j['company']) . '</span></a>';
-    return $h . '</div></li>';
+    $facts = array_filter([$jobTypes[$j['job_type']] ?? label_from_key((string) $j['job_type']), $j['location'] ?: 'Location flexible', (string) ($j['experience'] ?? ''), (string) ($j['salary_range'] ?? '')]);
+    $for = '<span class="sr-only"> for ' . e($j['title']) . ' at ' . e($j['company']) . ($apply !== '' ? ' (opens in a new tab)' : '') . '</span>';
+    return '<li><div class="min-w-0"><h3>' . e($j['title']) . '</h3><p class="cn-jobs-company">' . e($j['company']) . '</p>'
+        . '<p>' . e(implode(' · ', $facts)) . '</p>' . (!empty($j['skills']) ? '<p>Skills: ' . e($j['skills']) . '</p>' : '') . '</div>'
+        . '<div class="cn-jobs-side">' . (!empty($j['last_date']) ? '<p>Apply by <time datetime="' . e($j['last_date']) . '">' . e(format_date($j['last_date'], 'd M Y')) . '</time></p>' : '')
+        . ($apply !== '' ? '<a href="' . e($apply) . '" target="_blank" rel="noopener nofollow" class="link-arrow">View and apply' . $for . icon('external-link', 'h-4 w-4') . '</a>'
+            : '<a href="' . e(site_url('contact?type=placement')) . '#message" class="link-arrow">Ask the placement cell' . $for . icon('arrow-right', 'h-4 w-4') . '</a>') . '</div></li>';
 }
 
 /** Mentorship programme numbers: mentors, active / completed pairings, sessions held, top focus areas. */

@@ -2,7 +2,7 @@ import {
   ArrowRight, Award, BadgeCheck, BadgeIndianRupee, BedDouble, BookOpen, Briefcase, BriefcaseBusiness, Building, Building2, Bus, Calculator, CalendarCheck,
   CalendarDays, ChartColumn, Check, CircleCheck, CircleHelp, CirclePlay, ClipboardCheck, Clock, CodeXml, Compass, Cpu, Download, Dumbbell, Eye, Factory, FileCheck,
   FileText, Flag, FlaskConical, Gift, Globe, GraduationCap, Handshake, Heart, Image, Images, IndianRupee, Landmark, Laptop, LayoutGrid, LayoutTemplate, Layers, Leaf,
-  Library, Lightbulb, Lock, Mail, MapPin, Medal, Megaphone, MessageCircle, Microscope, Monitor, Network, Newspaper, Palette, PanelsTopLeft, PenTool, Phone,
+  Library, Lightbulb, Lock, Mail, Map as MapIcon, MapPin, Medal, Megaphone, MessageCircle, Microscope, Monitor, Network, Newspaper, Palette, PanelsTopLeft, PenTool, Phone,
   Presentation, Rocket, School, Search, Send, ShieldCheck, Smile, Sparkles, Star, Stethoscope, Target, ThumbsUp, Trees, TrendingUp, Trophy, University, Upload, User,
   UserCheck, UserRound, Users, UsersRound, Utensils, Wallet, Zap, type LucideIcon,
 } from 'lucide-react';
@@ -17,7 +17,7 @@ export const ICONS: Record<string, LucideIcon> = {
   'flask-conical': FlaskConical, 'chart-column': ChartColumn, 'trending-up': TrendingUp, calculator: Calculator, wallet: Wallet, 'indian-rupee': IndianRupee,
   'badge-indian-rupee': BadgeIndianRupee, 'calendar-days': CalendarDays, 'calendar-check': CalendarCheck, clock: Clock, 'clipboard-check': ClipboardCheck,
   'file-text': FileText, 'file-check': FileCheck, newspaper: Newspaper, megaphone: Megaphone, 'message-circle': MessageCircle, mail: Mail, phone: Phone,
-  'map-pin': MapPin, bus: Bus, 'bed-double': BedDouble, dumbbell: Dumbbell, trees: Trees, leaf: Leaf, palette: Palette, 'pen-tool': PenTool,
+  'map-pin': MapPin, map: MapIcon, bus: Bus, 'bed-double': BedDouble, dumbbell: Dumbbell, trees: Trees, leaf: Leaf, palette: Palette, 'pen-tool': PenTool,
   presentation: Presentation, 'layout-grid': LayoutGrid, search: Search, upload: Upload, download: Download, 'circle-play': CirclePlay, image: Image, check: Check,
   'circle-check': CircleCheck, 'arrow-right': ArrowRight, send: Send, network: Network, layers: Layers, zap: Zap, flag: Flag, gift: Gift, smile: Smile,
   'thumbs-up': ThumbsUp, stethoscope: Stethoscope, utensils: Utensils, lock: Lock,

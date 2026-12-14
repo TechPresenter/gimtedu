@@ -24,12 +24,21 @@ $session = sf_session_name();
 
 /* ---------------------------------------------------------------- acknowledgement view */
 if (isset($_GET['ack'])) {
-    $ack = pf_find_ack((string) $_GET['ack'], (string) ($_GET['t'] ?? ''));
+    // the number and token leave the page address after the first check: analytics tags record the address, and the next page gets it as referrer
+    $ackRef = [(string) $_GET['ack'], (string) ($_GET['t'] ?? '')];
+    if ($ackRef === ['view', '']) {
+        $ackRef = $_SESSION['apply_ack'] ?? $ackRef;
+    }
+    $ack = pf_find_ack($ackRef[0], $ackRef[1]);
+    if ($ack && isset($_GET['t'])) {
+        $_SESSION['apply_ack'] = $ackRef;
+        redirect(pf_site_url('apply') . '?ack=view' . (!empty($_GET['new']) ? '&new=1' : ''), 303);
+    }
     if (!$ack) {
         http_response_code(404);
     }
     site_header([
-        'title' => $ack ? 'Application Acknowledgement ' . $ack['application_no'] : 'Acknowledgement Not Found',
+        'title' => $ack ? 'Application Acknowledgement' : 'Acknowledgement Not Found',
         'description' => 'Acknowledgement of your online application to Global Institute of Management & Technology.',
         'robots' => 'noindex,nofollow', 'active' => 'admissions', 'loader' => false, 'cursor' => false, 'canonical' => absolute_url('apply'),
     ]);
@@ -38,13 +47,15 @@ if (isset($_GET['ack'])) {
     <?= section_open(['bg' => 'light', 'class' => 'print:bg-white']) ?>
       <?php if ($ack): ?>
         <?= sf_ack_view($ack, !empty($_GET['new'])) ?>
+        <?php if (!empty($_GET['new'])): $tp = pf_find_program((string) $ack['program_id']); ?>
+        <script<?= site_nonce_attr() ?>>(function(k){try{if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,'1');}catch(e){}if(window.gimtTrack){gimtTrack('generate_lead',<?= js_json(['form' => 'application', 'program' => $ack['program_short'] . ' — ' . $ack['program_name']]) ?>);gimtTrack('submit_application',<?= js_json(['program' => $tp['slug'] ?? '', 'program_code' => $tp['code'] ?? '', 'level' => program_level_label($ack['program_level'])]) ?>);}})('gimt_applied_<?= (int) $ack['id'] ?>');</script>
+        <?php endif; ?>
       <?php else: ?>
-        <div class="mx-auto max-w-xl rounded-3xl border border-slate-100 bg-white p-8 text-center shadow-soft">
-          <span class="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-600"><?= icon('file-clock', 'h-7 w-7') ?></span>
-          <h1 class="mt-4 font-display text-2xl font-extrabold text-brand-900">We couldn't find that acknowledgement</h1>
-          <p class="mt-2 text-sm text-slate-600">The link may be incomplete. Use the "Download Acknowledgement" link shown after submitting, or contact the admission office with your application number.</p>
-          <div class="mt-6 flex flex-wrap justify-center gap-3">
-            <?= button_link('Contact Admissions', '/contact?type=admission#message', 'accent') ?>
+        <div class="apf-notice">
+          <h1>We could not find that acknowledgement</h1>
+          <p>Open the full link you saved when you applied. If you do not have it, contact the admission office with your application number.</p>
+          <div class="mt-6 flex flex-wrap gap-3">
+            <?= button_link('Contact Admissions', '/contact?type=admission#message', 'explore', ['icon' => '']) ?>
             <?= button_link('Back to Admissions', '/admissions', 'outline', ['icon' => '']) ?>
           </div>
         </div>
@@ -97,42 +108,53 @@ site_header([
     'title' => $title,
     'description' => 'Apply online to Global Institute of Management & Technology (GIMT), Noida for the ' . $session . ' session. Simple 7-step application, secure document upload, instant application number. Application (registration) fee ' . sa_application_fee() . '.',
     'active' => 'admissions', 'seo' => ['route', '/apply'], 'canonical' => absolute_url('apply'),
-    'announce' => false, 'loader' => false,
+    // task page: logo, phone and form only (no menu, no "Apply Now" that would lead back here)
+    'header' => 'minimal', 'announce' => false, 'admission_bar' => false, 'loader' => false, 'body_class' => 'apf-page',
     'schema' => [sf_breadcrumb_schema(['Home' => '', 'Admissions' => 'admissions', 'Apply Online' => 'apply'])],
 ]);
 
 // form page: quiet header, the application is the only focus
 site_form_page_hero(
-    ($initial ? 'Apply for ' . $initial['short_name'] : 'Apply Online') . ' — Admissions ' . $session,
-    'One simple form — fill in your details, attach your documents and submit. It takes about 10 minutes.',
+    $initial ? 'Apply for ' . $initial['short_name'] . ', session ' . $session : 'Apply online for ' . $session,
+    'Keep your photo, marksheets and ID proof ready to attach.',
     ['Admissions' => '/admissions', 'Apply Online'],
-    [['clock', 'About 10 minutes'], ['shield-check', 'Secure document upload'], ['badge-check', 'Instant application number'], ['wallet', 'Application fee ' . sa_application_fee()]]
+    [['clock', 'About 10 minutes'], ['wallet', 'Application fee ' . sa_application_fee()], ['shield-check', 'Secure document upload'], ['badge-check', 'Instant application number']]
 );
 ?>
 
-<?= section_open(['id' => 'application', 'bg' => 'light', 'label' => 'Online application form', 'class' => 'scroll-mt-24 !pt-8 sm:!pt-10']) ?>
+<?= section_open(['id' => 'application', 'bg' => 'light', 'label' => 'Online application form', 'class' => 'apf-section']) ?>
   <?php if (!$programs): ?>
-    <div class="mx-auto max-w-xl rounded-3xl border border-slate-100 bg-white p-8 text-center shadow-soft">
-      <span class="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-50 text-brand-800"><?= icon('graduation-cap', 'h-7 w-7') ?></span>
-      <h2 class="mt-4 font-display text-2xl font-extrabold text-brand-900">Programs will be announced soon</h2>
-      <p class="mt-2 text-sm text-slate-600">Online applications open as soon as programs for the <?= e($session) ?> session are published. Leave your details and a counsellor will call you.</p>
+    <div class="apf-notice">
+      <h2>Programs will be announced soon</h2>
+      <p>Online applications open as soon as programs for the <?= e($session) ?> session are published. Leave your details and a counsellor will call you.</p>
       <div class="mt-6"><?= button_link('Request a Call Back', '/admissions#enquiry', 'accent') ?></div>
     </div>
   <?php elseif (!$open): ?>
-    <div class="mx-auto max-w-2xl rounded-3xl border border-slate-100 bg-white p-8 text-center shadow-soft">
-      <span class="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-600"><?= icon('calendar-clock', 'h-7 w-7') ?></span>
-      <h2 class="mt-4 font-display text-2xl font-extrabold text-brand-900">Online applications are currently closed</h2>
-      <p class="mt-2 text-sm text-slate-600">Register your interest and our admission team will inform you as soon as applications open for the next intake.</p>
-      <div class="mt-6 flex flex-wrap justify-center gap-3"><?= button_link('Register Your Interest', '/admissions#enquiry', 'accent') ?><?= button_link('Call ' . $c['phone'], sf_tel($c['phone']), 'outline', ['icon' => '', 'icon_left' => 'phone']) ?></div>
+    <div class="apf-notice">
+      <h2>Online applications are currently closed</h2>
+      <p>Register your interest and our admission team will inform you as soon as applications open for the next intake.</p>
+      <div class="mt-6 flex flex-wrap gap-3"><?= button_link('Register Your Interest', '/admissions#enquiry', 'accent') ?><?= button_link('Call ' . $c['phone'], sf_tel($c['phone']), 'outline', ['icon' => '', 'icon_left' => 'phone']) ?></div>
     </div>
   <?php elseif ($classic): ?>
-    <div class="mx-auto max-w-4xl">
-      <div class="mb-5 flex flex-col gap-2 text-sm text-slate-600 sm:flex-row sm:items-center sm:justify-between">
-        <p>Fields marked <span class="form-required">*</span> are required.</p>
-        <p>Need help? Call <a href="<?= e(sf_tel($c['phone'])) ?>" class="font-semibold text-brand-900 hover:text-accent-700"><?= e($c['phone']) ?></a><?= $c['whatsapp_url'] ? ' or <a href="' . e($c['whatsapp_url']) . '" target="_blank" rel="noopener" class="font-semibold text-brand-900 hover:text-accent-700">chat on WhatsApp<span class="sr-only"> (opens WhatsApp)</span></a>' : '' ?></p>
+    <div class="apf-layout">
+      <div class="apf-side">
+        <nav class="apf-nav" aria-label="Sections of the form" data-apf-nav>
+          <p class="apf-now" data-apf-now></p>
+          <div class="apf-bar" aria-hidden="true"><span data-apf-bar></span></div>
+          <ol>
+            <?php foreach (sf_apply_steps() as $i => $step): ?>
+            <li><a href="#apply-step-<?= $i + 1 ?>" data-name="<?= e($step) ?>"><span class="apf-num" aria-hidden="true"><?= $i + 1 ?></span><?= icon('check', 'apf-tick h-4 w-4') ?><span><?= e($step) ?></span><span class="sr-only"></span></a></li>
+            <?php endforeach; ?>
+          </ol>
+        </nav>
+        <div class="apf-help">
+          <h2>Need help with the form?</h2>
+          <p><span class="apf-help-short">Need help? </span>Call <a href="<?= e(sf_tel($c['phone'])) ?>" class="link"><?= e($c['phone']) ?></a><?= $c['whatsapp_url'] ? ' or <a href="' . e($c['whatsapp_url']) . '" target="_blank" rel="noopener" class="link">chat on WhatsApp<span class="sr-only"> (opens WhatsApp)</span></a>' : '' ?>.</p>
+        </div>
       </div>
-      <?= apply_with_token(sf_apply_classic_form($programs, $initial, $old, $classicErrors, $classicMessage, true)) ?>
+      <div class="min-w-0"><?= apply_with_token(sf_apply_classic_form($programs, $initial, $old, $classicErrors, $classicMessage, true)) ?></div>
     </div>
+    <?= sf_apply_script() ?>
   <?php else: ?>
     <?= island('ApplyWizard', sf_apply_props($programs, $initial) + ['security' => ['token' => pf_form_token(), 'captcha' => pf_captcha_public()]], sf_apply_skeleton(count($programs)) . apply_with_token(sf_apply_classic_form($programs, $initial)), ['eager' => true, 'class' => 'block']) ?>
   <?php endif; ?>
@@ -140,8 +162,13 @@ site_form_page_hero(
 
 <?php $applyFaqs = sf_faqs(['admissions', 'fees'], sf_admission_faq_defaults(), 8); ?>
 <?= section_open(['id' => 'faq', 'bg' => 'white']) ?>
-  <?= section_heading('Application FAQs', 'Answers to the questions applicants ask most often.', '', 'left', '<a href="' . e(site_url('admissions#faq')) . '" class="link-arrow">Admissions FAQs' . icon('arrow-right', 'h-4 w-4') . '</a>') ?>
-  <?= faq_accordion(array_slice($applyFaqs, 0, 6), ['columns' => 2, 'defaultOpen' => -1]) ?>
+  <div class="grid gap-8 lg:grid-cols-12 lg:gap-12">
+    <div class="lg:col-span-4">
+      <h2 class="section-title">Application questions</h2>
+      <a href="<?= e(site_url('admissions#faq')) ?>" class="link-arrow mt-5">All admission questions<?= icon('arrow-right', 'h-4 w-4') ?></a>
+    </div>
+    <div class="min-w-0 lg:col-span-8"><?= faq_accordion(array_slice($applyFaqs, 0, 6), ['defaultOpen' => -1]) ?></div>
+  </div>
 <?= section_close() ?>
 
 <?php site_footer(site_form_page_footer());

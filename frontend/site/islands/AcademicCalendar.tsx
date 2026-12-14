@@ -132,7 +132,7 @@ export default function AcademicCalendar({ session, today, items, types, fullUrl
   const kinds = (Object.keys(types) as Kind[]).filter((k) => counts[k]);
 
   return (
-    <div className="academic-calendar overflow-hidden rounded-[30px] border border-warm-2 bg-white shadow-[0_24px_60px_-46px_rgba(7,26,59,.5)]">
+    <div className="academic-calendar overflow-hidden rounded-3xl border border-warm-2 bg-white">
       <div className="flex flex-col gap-4 border-b border-warm-2 p-5 sm:p-6 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex items-center gap-3">
           <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-brand-900 text-white">
@@ -175,21 +175,21 @@ export default function AcademicCalendar({ session, today, items, types, fullUrl
                     setSelected(null);
                     setFocusDay(today);
                   }}
-                  className="mr-1 rounded-full px-3 py-1.5 text-[13px] font-semibold text-accent-700 hover:bg-accent-50"
+                  className="mr-1 rounded-lg px-3 py-1.5 text-[13px] font-semibold text-accent-700 hover:bg-accent-50"
                 >
                   Today
                 </button>
               )}
-              <button type="button" onClick={() => goMonth(-1)} disabled={month <= first} aria-label="Previous month" className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-warm-2 text-brand-900 transition hover:bg-brand-900 hover:text-white disabled:pointer-events-none disabled:opacity-35">
+              <button type="button" onClick={() => goMonth(-1)} disabled={month <= first} aria-label="Previous month" className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-warm-2 text-brand-900 transition hover:bg-brand-900 hover:text-white disabled:pointer-events-none disabled:opacity-35">
                 <ChevronLeft className="h-4 w-4" aria-hidden="true" />
               </button>
-              <button type="button" onClick={() => goMonth(1)} disabled={month >= last} aria-label="Next month" className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-warm-2 text-brand-900 transition hover:bg-brand-900 hover:text-white disabled:pointer-events-none disabled:opacity-35">
+              <button type="button" onClick={() => goMonth(1)} disabled={month >= last} aria-label="Next month" className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-warm-2 text-brand-900 transition hover:bg-brand-900 hover:text-white disabled:pointer-events-none disabled:opacity-35">
                 <ChevronRight className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
           </div>
           <div ref={gridRef} role="grid" aria-labelledby="ac-month" className="mt-4">
-            <div role="row" className="grid grid-cols-7 text-center text-[11.5px] font-bold uppercase tracking-wider text-slate-500">
+            <div role="row" className="grid grid-cols-7 text-center text-[12.5px] font-semibold text-slate-500">
               {WEEKDAYS.map((d) => (
                 <span key={d} role="columnheader" aria-label={d} className="py-1">
                   {d.slice(0, 3)}
@@ -219,7 +219,7 @@ export default function AcademicCalendar({ session, today, items, types, fullUrl
                         aria-label={`${formatDay(day, { weekday: true, year: true })}${isToday ? ', today' : ''}${on.length ? `, ${on.length} ${on.length === 1 ? 'entry' : 'entries'}: ${on.map((o) => o.title).join('; ')}` : ''}`}
                         className={clsx(
                           'relative flex h-11 w-full flex-col items-center justify-center rounded-xl text-[14px] font-semibold transition sm:h-14 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500',
-                          isSel ? 'bg-brand-900 text-white' : isToday ? 'bg-accent-600 text-white' : on.length ? 'bg-[#FAF8F5] text-brand-900 hover:bg-warm' : 'text-slate-600 hover:bg-[#FAF8F5]',
+                          isSel ? 'bg-brand-900 text-white' : isToday ? 'bg-accent-600 text-white' : on.length ? 'bg-warm-50 text-brand-900 hover:bg-warm' : 'text-slate-600 hover:bg-warm-50',
                         )}
                       >
                         {parseInt(day.slice(8), 10)}
@@ -237,7 +237,7 @@ export default function AcademicCalendar({ session, today, items, types, fullUrl
               </div>
             ))}
           </div>
-          <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-slate-500">
+          <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-slate-600">
             <span className="inline-flex items-center gap-1.5">
               <span className="h-3 w-3 rounded bg-accent-600" aria-hidden="true" />
               Today
@@ -257,7 +257,7 @@ export default function AcademicCalendar({ session, today, items, types, fullUrl
               {selected ? formatDay(selected, { weekday: true, year: true }) : `${monthLabel} · ${inMonth.length} ${inMonth.length === 1 ? 'entry' : 'entries'}`}
             </p>
             {selected && (
-              <button type="button" onClick={() => setSelected(null)} className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12.5px] font-semibold text-accent-700 hover:bg-accent-50">
+              <button type="button" onClick={() => setSelected(null)} className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[13px] font-semibold text-accent-700 hover:bg-accent-50">
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
                 Whole month
               </button>
@@ -268,7 +268,7 @@ export default function AcademicCalendar({ session, today, items, types, fullUrl
               <li key={it.id} className="flex items-start gap-3 rounded-2xl border border-warm-2 p-3">
                 <span className="w-11 shrink-0 text-center">
                   <span className="block font-display text-lg font-extrabold leading-none text-brand-900">{it.start.slice(8)}</span>
-                  <span className="text-[10.5px] font-bold uppercase text-slate-500">{MONTHS[parseInt(it.start.slice(5, 7), 10) - 1].slice(0, 3)}</span>
+                  <span className="text-[12.5px] font-semibold text-slate-500">{MONTHS[parseInt(it.start.slice(5, 7), 10) - 1].slice(0, 3)}</span>
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-[14px] font-semibold leading-snug text-brand-900">
@@ -280,15 +280,15 @@ export default function AcademicCalendar({ session, today, items, types, fullUrl
                       it.title
                     )}
                   </span>
-                  <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-slate-500">
-                    <span className={clsx('rounded-full px-2 py-0.5 text-[11px] font-bold', CHIP[it.type])}>{types[it.type]}</span>
+                  <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-slate-600">
+                    <span className={clsx('rounded-md px-2 py-0.5 text-[12.5px] font-semibold', CHIP[it.type])}>{types[it.type]}</span>
                     {range(it)}
                     {it.meta ? <span className="text-slate-500">· {it.meta}</span> : null}
                   </span>
                 </span>
               </li>
             ))}
-            {!agenda.length && <li className="rounded-2xl border border-dashed border-[#E2DAD0] p-5 text-center text-[14px] text-slate-500">{selected ? 'Nothing scheduled on this day.' : 'Nothing scheduled this month.'}</li>}
+            {!agenda.length && <li className="rounded-2xl border border-dashed border-warm-line p-5 text-center text-[14px] text-slate-500">{selected ? 'Nothing scheduled on this day.' : 'Nothing scheduled this month.'}</li>}
           </ul>
           {fullUrl && (
             <a href={fullUrl} className="link-arrow mt-auto pt-5 text-[14px]">

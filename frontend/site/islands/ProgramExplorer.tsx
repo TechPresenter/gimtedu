@@ -3,7 +3,7 @@ import { ArrowRight, Search, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useDebounced, useStaticMode } from '../lib/hooks';
 import { Icon } from '../lib/Icon';
-import type { IslandBaseProps, LinkProp } from '../lib/types';
+import type { IslandBaseProps, LinkProp, SlotItem } from '../lib/types';
 
 export interface ProgramExplorerProps extends IslandBaseProps {
   /**
@@ -30,6 +30,13 @@ export interface ProgramExplorerProps extends IslandBaseProps {
   /** Noun for the live count and the empty-state button, e.g. {one: 'course', many: 'courses'}. Default program(s). */
   itemLabel?: { one: string; many: string };
   viewAll?: LinkProp;
+  /**
+   * Listing pages (/programs, /certifications): search, a visible result count and the `tools` slot (view switch) share
+   * one row under the category chips.
+   */
+  bar?: boolean;
+  /** Show only the first N cards until "Show all" is pressed (a category or a search always shows every match). */
+  pageSize?: number;
 }
 
 /** Tile rows that never squeeze: one row only where there is room for every tile (literal classes for Tailwind). */
@@ -42,10 +49,18 @@ const tileGrid = (n: number) => TILE_GRID[n] ?? 'grid grid-cols-2 gap-3 sm:grid-
 
 const norm = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^\w\s]/g, ' ');
 
+/** Puts server-rendered nodes (a slot) back into the page; inline scripts have already run and are left out. */
+function SlotNodes({ items, className }: { items: SlotItem[]; className: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    items.forEach(({ node }) => node && node.tagName !== 'SCRIPT' && ref.current?.appendChild(node));
+  }, [items]);
+  return <div ref={ref} className={className} />;
+}
+
 /**
  * Program explorer: category pills/tiles + search over server-rendered program cards (`data-slot="items"`, each
- * child with data-category="ug management" and optional data-search="keywords"). Animated filtering: moving cards
- * glide to their new position (FLIP, transform only) and new cards fade/scale in.
+ * child with data-category="ug management" and optional data-search="keywords"). A changed filter fades the new list in.
  */
 export default function ProgramExplorer({
   categories,
@@ -60,6 +75,8 @@ export default function ProgramExplorer({
   tileClass,
   itemLabel = { one: 'program', many: 'programs' },
   viewAll,
+  bar = false,
+  pageSize = 0,
   slots,
   fallbackState,
 }: ProgramExplorerProps) {
@@ -112,50 +129,32 @@ export default function ProgramExplorer({
 
   const visible = cards.filter((c) => (cat === 'all' || c.cats.includes(cat.toLowerCase())) && (!q || q.split(/\s+/).every((w) => c.text.includes(w))));
 
-  // FLIP: remember positions before the DOM updates
+  // long lists start with the first `pageSize` cards; the others stay in the page (hidden) so their links can be found
+  const [expanded, setExpanded] = useState(false);
+  const limited = pageSize > 0 && !expanded && cat === 'all' && !q && visible.length > pageSize;
   const gridRef = useRef<HTMLDivElement>(null);
-  const prevRects = useRef(new Map<string, DOMRect>());
-  const snapshot = () => {
-    const map = new Map<string, DOMRect>();
-    gridRef.current?.querySelectorAll<HTMLElement>('[data-card-key]').forEach((el) => map.set(el.dataset.cardKey!, el.getBoundingClientRect()));
-    prevRects.current = map;
+  const showAll = () => {
+    setExpanded(true);
+    // keyboard and screen-reader users continue at the first new card
+    window.setTimeout(() => gridRef.current?.children[pageSize]?.querySelector<HTMLElement>('a:not([tabindex="-1"])')?.focus({ preventScroll: true }), 0);
   };
 
   const firstRender = useRef(true);
   useLayoutEffect(() => {
-    const grid = gridRef.current;
-    // first render: nothing moved yet — no layout reads (forced layout) and no enhance pass (the moved cards are already
-    // enhanced; runtime/mount.tsx enhances the island once after mounting)
+    // first render: the moved cards are already enhanced (runtime/mount.tsx enhances the island once after mounting)
     if (firstRender.current) {
       firstRender.current = false;
       return;
     }
+    const grid = gridRef.current;
     if (!grid || isStatic) return;
-    grid.querySelectorAll<HTMLElement>('[data-card-key]').forEach((el, i) => {
-      const before = prevRects.current.get(el.dataset.cardKey!);
-      const after = el.getBoundingClientRect();
-      if (before) {
-        const dx = before.left - after.left;
-        const dy = before.top - after.top;
-        if (dx || dy) el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }], { duration: 420, easing: 'cubic-bezier(.2,.8,.2,1)' });
-      } else if (prevRects.current.size) {
-        el.animate(
-          [
-            { opacity: 0, transform: 'translateY(14px) scale(.97)' },
-            { opacity: 1, transform: 'none' },
-          ],
-          { duration: 380, delay: Math.min(i, 8) * 40, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' },
-        );
-      }
-    });
-    prevRects.current = new Map();
+    grid.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
     const runtime = window.__gimtSite;
     if (runtime && runtime !== 'fallback') runtime.enhance(grid);
-  }, [cat, q, isStatic]);
+  }, [cat, q, expanded, isStatic]);
 
   const select = (key: string) => {
     if (key === cat) return;
-    snapshot();
     setCat(key);
     if (syncParam) {
       const url = new URL(window.location.href);
@@ -167,7 +166,7 @@ export default function ProgramExplorer({
 
   return (
     <div className="program-explorer">
-      <div className={clsx('mb-8 flex flex-col gap-4', layout === 'pills' && 'lg:flex-row lg:items-center lg:justify-between')}>
+      <div className={clsx(bar ? 'pg-filter' : 'mb-8 flex flex-col gap-4', !bar && layout === 'pills' && 'lg:flex-row lg:items-center lg:justify-between')}>
         <div className={clsx(layout === 'tiles' ? tileClass || tileGrid(categories.length) : 'pill-row scrollbar-none')} role="toolbar" aria-label={`Filter ${itemLabel.many} by category`}>
           {categories.map((c) => {
             const active = c.key === cat;
@@ -184,6 +183,7 @@ export default function ProgramExplorer({
               ) : (
                 <a key={c.key} href={c.href} className="chip">
                   {c.label}
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </a>
               );
             }
@@ -204,7 +204,7 @@ export default function ProgramExplorer({
           })}
         </div>
         {(search || viewAll) && (
-          <div className="flex items-center gap-3">
+          <div className={bar ? 'pg-tools' : 'flex items-center gap-3'}>
             {search && (
               <label className="search-field">
                 <Search className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
@@ -213,10 +213,7 @@ export default function ProgramExplorer({
                   ref={searchRef}
                   type="search"
                   value={query}
-                  onChange={(e) => {
-                    snapshot();
-                    setQuery(e.target.value);
-                  }}
+                  onChange={(e) => setQuery(e.target.value)}
                   placeholder={searchPlaceholder}
                   className="min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-0"
                 />
@@ -233,29 +230,45 @@ export default function ProgramExplorer({
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </a>
             )}
+            {bar && (
+              <p className="pg-count" aria-live="polite">
+                <strong>{visible.length}</strong> {visible.length === 1 ? itemLabel.one : itemLabel.many}
+              </p>
+            )}
+            {bar && slots?.tools && <SlotNodes items={slots.tools} className="pg-view" />}
           </div>
         )}
       </div>
 
-      <p className="sr-only" aria-live="polite">
-        {visible.length} {visible.length === 1 ? itemLabel.one : itemLabel.many} shown
-      </p>
+      {!bar && (
+        <p className="sr-only" aria-live="polite">
+          {visible.length} {visible.length === 1 ? itemLabel.one : itemLabel.many} shown
+        </p>
+      )}
       <div ref={gridRef} className={clsx('grid gap-6', gridClass)}>
-        {visible.map((c) =>
+        {visible.map((c, i) =>
           c.node ? (
             <div
               key={c.key}
               data-card-key={c.key}
+              hidden={limited && i >= pageSize}
               className="h-full [&>*]:h-full"
               ref={(el) => {
                 if (el && c.node && c.node.parentElement !== el) el.appendChild(c.node);
               }}
             />
           ) : (
-            <div key={c.key} data-card-key={c.key} className="h-full [&>*]:h-full" dangerouslySetInnerHTML={{ __html: c.html }} />
+            <div key={c.key} data-card-key={c.key} hidden={limited && i >= pageSize} className="h-full [&>*]:h-full" dangerouslySetInnerHTML={{ __html: c.html }} />
           ),
         )}
       </div>
+      {limited && (
+        <div className="pg-more">
+          <button type="button" className="btn btn-outline" onClick={showAll}>
+            Show all {visible.length} {itemLabel.many}
+          </button>
+        </div>
+      )}
       {!visible.length && (
         <div className="empty-state rounded-2xl border border-dashed border-slate-200 bg-slate-50/60">
           <span className="empty-state-icon">

@@ -108,13 +108,10 @@ function button_link(string $label, string $url, string $variant = 'primary', ar
 {
     $defaultIcon = in_array($variant, ['apply', 'accent', 'orange', 'explore', 'primary', 'ink', 'navy'], true) ? 'arrow-right' : '';
     $iconR = $o['icon'] ?? $defaultIcon;
-    $cls = 'btn btn-' . $variant . (!empty($o['size']) ? ' btn-' . $o['size'] : '') . (!empty($o['shine']) || !empty($o['gleam']) ? ' btn-shine' : '') . (!empty($o['gleam']) ? ' btn-gleam' : '') . (!empty($o['attention']) ? ' btn-attention' : '') . (!empty($o['class']) ? ' ' . $o['class'] : '');
+    $cls = 'btn btn-' . $variant . (!empty($o['size']) ? ' btn-' . $o['size'] : '') . (!empty($o['class']) ? ' ' . $o['class'] : '');
     $attrs = '';
     foreach (($o['attrs'] ?? []) as $k => $v) {
         $attrs .= ' ' . e($k) . '="' . e($v) . '"';
-    }
-    if (!empty($o['magnetic'])) {
-        $attrs .= ' data-magnetic="' . (is_numeric($o['magnetic']) ? (float) $o['magnetic'] : 0.25) . '"';
     }
     if (!empty($o['target'])) {
         $attrs .= ' target="' . e($o['target']) . '"' . ($o['target'] === '_blank' ? ' rel="noopener"' : '');
@@ -174,13 +171,12 @@ function dept_chip(array $p, string $class = ''): string
 }
 
 /**
- * Program card (Design v2): light-grey rounded card, rounded photo with a yellow "Most Popular"/"Featured" tag (only
- * for programs flagged is_popular / is_featured in the DB) and a level pill, pastel department chip overlapping the
- * photo, title, meta (duration · level · fee — no ratings), actions and a black short-name tag in the bottom-right
- * corner. $p is a `programs` row (ideally from site_programs(), which adds the department).
+ * Program card (Design v3.1): white bordered card, the course picture shown whole, department line, title, facts
+ * (duration · level, fee — no ratings) and the actions. $p is a `programs` row (ideally from site_programs(), which adds
+ * the department).
  * $o: reveal (effect or false), delay (ms), ribbon (override tag text; '' = none), heading (h2|h3), variant
  *     ('default' | 'landing' = centred Apply Now pill, eligibility line), summary (bool, default true), actions (bool,
- *     default true), apply_url, details_label.
+ *     default true), apply_url, details_label, meta (extra facts as [icon, text] pairs).
  */
 function program_card(array $p, array $o = []): string
 {
@@ -198,18 +194,19 @@ function program_card(array $p, array $o = []): string
     $variant = $o['variant'] ?? 'default';
     $url = site_url('programs/' . ($p['slug'] ?? ''));
     $apply = $o['apply_url'] ?? site_url('apply?program=' . rawurlencode((string) ($p['slug'] ?? '')));
-    $ribbon = $o['ribbon'] ?? (!empty($p['is_popular']) ? 'Most Popular' : (!empty($p['is_featured']) && $variant === 'landing' ? 'Featured' : ''));
+    $ribbon = $o['ribbon'] ?? (!empty($p['is_popular']) ? 'Popular' : (!empty($p['is_featured']) && $variant === 'landing' ? 'Featured' : ''));
     $h = $o['heading'] ?? 'h3';
     $fee = isset($p['fee_per_year']) && (float) $p['fee_per_year'] > 0 ? money($p['fee_per_year']) . ' ' . ($p['fee_label'] ?? '/ Year') : '';
     $reveal = ($o['reveal'] ?? false) ? reveal_attr((string) $o['reveal'], (int) ($o['delay'] ?? 0)) : '';
-    $short = (string) ($p['short_name'] ?? '');
-    $html = '<article class="program-card group ' . dept_hue($p) . ($variant === 'landing' ? ' program-card-landing' : '') . '" data-tilt="4"' . $reveal . '>';
+    $html = '<article class="program-card group ' . dept_hue($p) . ($variant === 'landing' ? ' program-card-landing' : '') . '"' . $reveal . '>';
     // the thumbnail is a finished 16:9 graphic: nothing on top of it — the tags sit in a row under it (owner request 2026-11-10)
     $cardImg = site_image($p['image'] ?? null);
     $html .= '<a href="' . e($url) . '" class="program-card-media" tabindex="-1" aria-hidden="true">'
         . '<img src="' . e($cardImg) . '"' . site_img_attrs($cardImg, 'auto, (min-width: 1280px) 400px, (min-width: 640px) 50vw, 100vw') . ' alt="" loading="lazy" decoding="async" width="640" height="360"></a>';
-    $html .= '<div class="program-tags">' . ($ribbon !== '' ? '<span class="program-ribbon">' . e($ribbon) . '</span>' : '')
-        . '<span class="program-level">' . e(program_level_label($p['level'] ?? '')) . '</span>' . dept_chip($p, 'program-chip') . '</div>';
+    // one quiet line above the title: department (the level sits in the meta line), plus a tag only for popular programs
+    $dept = trim((string) ($p['department_label'] ?? '')) ?: trim((string) ($p['category'] ?? ''));
+    $html .= '<div class="program-tags"><span class="program-kicker">' . e($dept !== '' ? $dept : program_level_label($p['level'] ?? '')) . '</span>'
+        . ($ribbon !== '' ? '<span class="program-ribbon">' . e($ribbon) . '</span>' : '') . '</div>';
     $html .= '<div class="program-card-body">';
     $html .= '<' . $h . ' class="program-card-title"><a href="' . e($url) . '" class="hover:text-accent-700">' . e($p['name'] ?? '') . (program_title_suffix($p) !== '' ? ' <span class="whitespace-nowrap">(' . e(program_title_suffix($p)) . ')</span>' : '') . '</a></' . $h . '>';
     $html .= '<ul class="program-meta">';
@@ -223,6 +220,9 @@ function program_card(array $p, array $o = []): string
     }
     if ($variant === 'landing' && !empty($p['eligibility'])) {
         $html .= '<li class="!items-start">' . icon('graduation-cap', 'mt-0.5') . '<span class="line-clamp-2">' . e(str_limit(strip_tags((string) $p['eligibility']), 90)) . '</span></li>';
+    }
+    foreach ($o['meta'] ?? [] as [$metaIcon, $metaText]) {
+        $html .= '<li>' . icon($metaIcon, '') . e($metaText) . '</li>';
     }
     $html .= '</ul>';
     if (($o['summary'] ?? $variant === 'default') && !empty($p['overview'])) {
@@ -238,7 +238,7 @@ function program_card(array $p, array $o = []): string
     } else {
         $html .= '<div class="h-6"></div>';
     }
-    $html .= '</div>' . ($short !== '' ? '<span class="program-tag" aria-hidden="true">' . e($short) . '</span>' : '') . '</article>';
+    $html .= '</div></article>';
     return $html;
 }
 
@@ -296,14 +296,13 @@ function cta_band(array $o = []): string
     // intrinsic size of the bundled default (990×375) so the browser reserves the box (no CLS); uploads keep their ratio via CSS
     [$iw, $ih] = cta_band_image_size((string) ($o['image'] ?? 'assets/images/site/graduation.jpg'));
     $card .= '<img src="' . e($img) . '" alt="" class="cta-band-media" loading="lazy" decoding="async" width="' . $iw . '" height="' . $ih . '"><div class="cta-band-bg"></div>';
-    $card .= geo_shapes('band', 'hidden md:block') . blob('-left-24 -bottom-32 h-[420px] w-[420px]', 'flame');
     $card .= '<div class="relative flex flex-col items-start gap-7 px-6 ' . (!empty($o['compact']) ? 'py-9' : 'py-10 sm:px-12 sm:py-14') . ' md:max-w-[62%]">';
     $card .= '<div>' . (!empty($o['eyebrow']) ? '<p class="eyebrow mb-3 !text-accent-300">' . e($o['eyebrow']) . '</p>' : '')
-        . '<h2 class="cta-band-title" data-text-reveal>' . (!empty($o['gold']) ? gold_text($title, (string) $o['gold']) : scribble_text($title, !empty($o['highlight']) ? (string) $o['highlight'] : false, 'orange')) . '</h2>'
+        . '<h2 class="cta-band-title">' . (!empty($o['gold']) ? gold_text($title, (string) $o['gold']) : scribble_text($title, !empty($o['highlight']) ? (string) $o['highlight'] : false, 'orange')) . '</h2>'
         . (($o['text'] ?? '') !== '' ? '<p class="mt-3 max-w-xl text-white/75">' . e($o['text']) . '</p>' : '') . '</div>';
     $card .= '<div class="flex flex-wrap gap-3">';
     if (!empty($o['primary'])) {
-        $card .= button_link($o['primary']['label'], $o['primary']['url'], 'apply', ['size' => 'lg', 'gleam' => true, 'magnetic' => true, 'icon' => $o['primary']['icon'] ?? 'arrow-right']);
+        $card .= button_link($o['primary']['label'], $o['primary']['url'], 'apply', ['size' => 'lg', 'icon' => $o['primary']['icon'] ?? 'arrow-right']);
     }
     if (!empty($o['secondary'])) {
         $card .= button_link($o['secondary']['label'], $o['secondary']['url'], 'outline-light', ['size' => 'lg', 'icon' => '', 'icon_left' => $o['secondary']['icon'] ?? null]);
@@ -365,9 +364,8 @@ function glass_chip(string $icon, string $label, string $variant = 'dark', strin
  */
 function scribble(string $word, string $tone = 'orange'): string
 {
-    $tone = in_array($tone, ['orange', 'light', 'ink'], true) ? $tone : 'orange';
-    return '<span class="scribble' . ($tone !== 'orange' ? ' scribble-' . $tone : '') . '" data-draw>' . e($word)
-        . '<svg class="scribble-svg" viewBox="0 0 200 70" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path pathLength="100" d="M176 10C134 1 52 3 22 19C1 31 5 53 39 62C83 73 161 67 187 49C205 36 196 16 158 9C138 5 116 4 97 6"/></svg></span>';
+    // Design v3.1: the hand-drawn ellipse became a plain word in the accent colour (one highlight style site-wide)
+    return '<span class="hl' . ($tone === 'light' ? ' hl-light' : '') . '">' . e($word) . '</span>';
 }
 
 /**
@@ -434,11 +432,8 @@ function gold_highlight(string $text, array $o = []): string
     if ($variant === 'soft') {
         return '<' . $tag . ' class="hl-gold-soft' . $extra . '">' . e($text) . '</' . $tag . '>';
     }
-    $words = [];
-    foreach (preg_split('/\s+/u', $text) ?: [] as $i => $w) {
-        $words[] = '<span class="hl-gold-w"' . ($i ? ' style="--w:' . $i . '"' : '') . '>' . e($w) . '</span>';
-    }
-    return '<' . $tag . ' class="hl-gold' . (!empty($o['tall']) ? ' hl-gold-tall' : '') . $extra . '"' . (($o['draw'] ?? true) ? ' data-draw' : '') . '>' . implode(' ', $words) . '</' . $tag . '>';
+    // Design v3.1: the yellow marker became the same accent-coloured text as scribble()
+    return '<' . $tag . ' class="hl' . $extra . '">' . e($text) . '</' . $tag . '>';
 }
 
 /**
@@ -504,11 +499,7 @@ function emblem(string $name, string $class = ''): string
  */
 function sticker(string $text, array $o = []): string
 {
-    $color = in_array($o['color'] ?? 'sun', ['sun', 'sky', 'blush', 'lavender', 'pistachio', 'white'], true) ? ($o['color'] ?? 'sun') : 'sun';
-    $rot = (float) ($o['rotate'] ?? -10);
-    $size = ($o['size'] ?? 'md') === 'sm' ? ' !px-3 !py-1.5 !text-[11.5px]' : '';
-    return '<span class="sticker sticker-' . $color . (!empty($o['wiggle']) ? ' wiggle' : '') . $size . (!empty($o['class']) ? ' ' . e($o['class']) : '') . '" style="--r:' . $rot . 'deg" aria-hidden="true">'
-        . (!empty($o['icon']) ? icon($o['icon'], 'h-3.5 w-3.5') : '') . e($text) . '</span>';
+    return ''; // Design v3.1: rotated sticker tags are retired (they repeated text that is already on the page)
 }
 
 /** Red ribbon tab for the top edge of a card (the card needs position: relative). */
@@ -599,6 +590,66 @@ function announcement_strip(?array $items = null, array $o = []): string
 }
 
 /**
+ * Top bar above the header (Design v3.1, owner request 2026-12-13: purple bar with icon buttons).
+ * Left (lg+): phone, WhatsApp, e-mail (xl+) and the admission notice as a badge (setting admission_bar_text, else
+ * admissions_open_text). Right: the CMS announcements (topbar / ticker) or the strip text of the settings — more than one
+ * line rotates every 7 s with a pause button (core/header.ts, static under reduced motion) — the social profiles that are
+ * really set in the settings, and the theme button. Below lg the bar is one line: the admission notice, then the notices.
+ * @param array $o full (bool: contact buttons, social links, theme), items (override, like site_announcement_items())
+ */
+function topbar(array $o = []): string
+{
+    $full = $o['full'] ?? true;
+    $session = trim((string) setting('admission_bar_text', '')) ?: trim((string) setting('admissions_open_text', 'Admissions Open for 2026-27'));
+    $items = $session !== '' ? [['text' => $session, 'url' => site_url('admissions-open'), 'narrow' => $full]] : [];
+    foreach ((array) ($o['items'] ?? site_announcement_items()) as $it) {
+        // the admission line is already there: skip other "Admission(s) Open …" lines and the phone line of the strip text
+        // (shown as a button); announcements published in the CMS always show
+        if ($items && empty($it['cms']) && preg_match('/^(admissions?\s+open|talk to an admission)/i', (string) $it['text'])) {
+            continue;
+        }
+        $items[] = $it;
+    }
+    if (!$items) {
+        return '';
+    }
+    $h = '<div class="topbar no-print" role="region" aria-label="Contact and notices"><div class="container-site topbar-in">';
+    if ($full) {
+        $phone = trim((string) setting('phone', ''));
+        $email = trim((string) setting('email', ''));
+        $wa = site_whatsapp_url();
+        $h .= '<div class="topbar-contact">'
+            . ($phone !== '' ? '<a href="' . e(site_tel($phone)) . '" class="topbar-pill">' . icon('phone', 'h-4 w-4') . e($phone) . '</a>' : '')
+            . ($wa ? '<a href="' . e($wa) . '" class="topbar-pill topbar-wa" target="_blank" rel="noopener">' . icon('whatsapp-brand', 'h-4 w-4') . 'WhatsApp<span class="sr-only"> (opens in a new tab)</span></a>' : '')
+            . ($email !== '' ? '<a href="mailto:' . e($email) . '" class="topbar-mail">' . icon('mail', 'h-4 w-4') . e($email) . '</a>' : '')
+            . ($session !== '' ? '<a href="' . e(site_url('admissions-open')) . '" class="topbar-pill topbar-badge">' . icon('graduation-cap', 'h-4 w-4') . e($session) . '</a>' : '')
+            . '</div>';
+    }
+    $others = count(array_filter($items, fn ($it) => empty($it['narrow'])));   // notices shown from lg, where the admission line is the badge
+    $h .= '<div class="topbar-news' . ($others ? '' : ' lg:hidden') . '">' . icon('megaphone', 'topbar-news-icon h-4 w-4') . '<div class="topbar-ticker" data-ticker>';
+    $wideFirst = $full && $session !== '';   // lg+: the admission line is the badge, so the first notice opens the ticker
+    foreach (array_values($items) as $i => $it) {
+        $cls = trim(($i === 0 ? 'is-active' : '') . (!empty($it['narrow']) ? ' topbar-narrow' : '') . ($wideFirst && $i === 1 ? ' topbar-first' : ''));
+        $h .= '<span data-ticker-item' . ($cls !== '' ? ' class="' . $cls . '"' : '') . '>' . (!empty($it['url']) ? '<a href="' . e($it['url']) . '">' . e($it['text']) . '</a>' : e($it['text'])) . '</span>';
+    }
+    $h .= '</div>';
+    if (count($items) > 1) {
+        $h .= '<button type="button" class="topbar-pause' . ($others > 1 ? '' : ' lg:hidden') . '" data-ticker-toggle aria-pressed="false" aria-label="Pause the notices">' . icon('pause', 'h-3 w-3') . '</button>';
+    }
+    $h .= '</div>';
+    if ($full) {
+        $labels = ['facebook' => 'Facebook', 'instagram' => 'Instagram', 'linkedin' => 'LinkedIn', 'youtube' => 'YouTube', 'x-twitter' => 'X'];
+        $tools = '';
+        foreach (social_links() as $k => $url) {
+            $tools .= '<a href="' . e($url) . '" class="topbar-social is-' . e($k) . '" target="_blank" rel="noopener" aria-label="GIMT on ' . e($labels[$k] ?? ucfirst($k)) . ' (opens in a new tab)">' . icon($k, 'h-3.5 w-3.5') . '</a>';
+        }
+        $tools .= function_exists('site_theme_toggle') ? site_theme_toggle(['variant' => 'cycle', 'class' => 'topbar-theme']) : '';
+        $h .= $tools !== '' ? '<div class="topbar-tools' . ($others ? '' : ' ml-auto') . '">' . $tools . '</div>' : '';
+    }
+    return $h . '</div></div>';
+}
+
+/**
  * Dismissible admission notification bar (orange-red) — e.g. "Admissions Open 2026-27 · Rolling admissions" + Apply Now.
  * Dismissal is remembered per message in localStorage (core/widgets.ts [data-dismiss]). Returns '' without text.
  * @param array $o text (default setting admission_bar_text, else admissions_open_text + real deadline), cta
@@ -629,36 +680,7 @@ function admission_bar(array $o = []): string
  */
 function geo_shapes(string $preset = 'hero', string $class = ''): string
 {
-    $sets = [
-        'hero' => [
-            // top-right corner, clear of the breadcrumb / eyebrow row of left-aligned and centred heroes (behind the photo in split heroes)
-            ['geo-ring', 'right-[4%] top-6 h-20 w-20 hidden xl:block', '0s', '0deg'],
-            ['geo-dots', 'right-[3%] bottom-12 h-24 w-28 hidden md:block', '1s', '0deg'],
-            ['geo-square', 'left-[4%] bottom-16 h-4 w-4 hidden sm:block', '2s', '18deg'],
-            ['geo-plus', 'right-[44%] bottom-10 h-5 w-5 hidden lg:block', '.5s', '0deg'],
-        ],
-        // text-only / centred heroes: the ring sits low on the right so long breadcrumbs and titles never run under it
-        'hero-text' => [
-            ['geo-ring', 'right-[4%] bottom-8 h-16 w-16 hidden xl:block', '0s', '0deg'],
-            ['geo-dots', 'right-[10%] top-10 h-20 w-24 hidden lg:block opacity-70', '1s', '0deg'],
-            ['geo-square', 'left-[4%] bottom-16 h-4 w-4 hidden sm:block', '2s', '18deg'],
-        ],
-        'band' => [
-            ['geo-ring', 'right-[38%] -top-8 h-28 w-28', '0s', '0deg'],
-            ['geo-dots', 'left-6 bottom-6 h-16 w-24', '1s', '0deg'],
-            ['geo-square', 'right-[46%] bottom-8 h-3.5 w-3.5', '2s', '24deg'],
-            ['geo-plus', 'left-[44%] top-8 h-4 w-4', '.6s', '0deg'],
-        ],
-        'card' => [
-            ['geo-ring-flame', '-right-6 -top-6 h-20 w-20', '0s', '0deg'],
-            ['geo-dots', 'right-6 bottom-6 h-12 w-16', '1.2s', '0deg'],
-        ],
-    ];
-    $html = '';
-    foreach ($sets[$preset] ?? $sets['hero'] as [$type, $pos, $delay, $rot]) {
-        $html .= '<span class="geo ' . $type . ' ' . $pos . ($class !== '' ? ' ' . e($class) : '') . '" style="--d:' . $delay . ';--rot:' . $rot . '" aria-hidden="true"></span>';
-    }
-    return $html;
+    return ''; // Design v3.1: floating shapes are retired (docs/UI-UX-GUIDE.md: nothing decorative may compete with content)
 }
 
 /**
@@ -668,19 +690,7 @@ function geo_shapes(string $preset = 'hero', string $class = ''): string
  */
 function blob(string $class = '', string $tone = 'flame'): string
 {
-    static $n = 0;
-    $id = 'blob-g-' . (++$n);
-    $stops = [
-        'flame' => ['#F05A28', '.20', '#F05A28', '0'],
-        'navy' => ['#1F4A94', '.22', '#0B2A5B', '0'],
-        'warm' => ['#EDE8E2', '1', '#F5F2EE', '.6'],
-    ][$tone] ?? ['#F05A28', '.2', '#F05A28', '0'];
-    $a = 'M100,20C140,20 180,55 180,100C180,145 145,180 100,180C55,180 20,145 20,100C20,55 60,20 100,20Z';
-    $b = 'M110,14C156,24 186,64 176,110C166,160 120,186 84,176C40,166 14,130 24,86C34,40 68,6 110,14Z';
-    $c = 'M94,26C136,10 176,50 182,96C188,142 150,178 104,182C58,186 20,150 18,104C14,58 54,40 94,26Z';
-    return '<svg class="blob-svg ' . e($class) . '" viewBox="0 0 200 200" aria-hidden="true" focusable="false" data-blob>'
-        . '<defs><radialGradient id="' . $id . '" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="' . $stops[0] . '" stop-opacity="' . $stops[1] . '"/><stop offset="1" stop-color="' . $stops[2] . '" stop-opacity="' . $stops[3] . '"/></radialGradient></defs>'
-        . '<path fill="url(#' . $id . ')" d="' . $a . '"><animate attributeName="d" dur="22s" repeatCount="indefinite" calcMode="spline" keyTimes="0;.33;.66;1" keySplines=".45 0 .55 1;.45 0 .55 1;.45 0 .55 1" values="' . $a . ';' . $b . ';' . $c . ';' . $a . '"/></path></svg>';
+    return ''; // Design v3.1: retired
 }
 
 /**
@@ -717,8 +727,8 @@ function whatsapp_cta(string $label = 'Chat with us on WhatsApp', string $text =
  */
 function enquiry_tab(string $label = 'Enquire Now', string $modalId = 'enquiry-modal'): string
 {
-    return '<button type="button" class="enquiry-tab no-print group/etab max-[1535px]:!gap-0 max-[1535px]:!px-1 max-[1535px]:!pb-3 max-[1535px]:!pt-3 max-[1535px]:!text-[12.5px] max-[1535px]:hover:!gap-2 max-[1535px]:hover:!px-2 max-[1535px]:focus-visible:!gap-2 max-[1535px]:focus-visible:!px-2" data-modal-open="#' . e($modalId) . '" aria-haspopup="dialog">'
-        . '<span class="enquiry-tab-icon max-[1535px]:!hidden max-[1535px]:group-hover/etab:!inline-flex max-[1535px]:group-focus-visible/etab:!inline-flex">' . icon('message-circle', 'h-4 w-4') . '</span><span class="enquiry-tab-text">' . e($label) . '</span></button>';
+    return '<button type="button" class="enquiry-tab no-print" data-modal-open="#' . e($modalId) . '" aria-haspopup="dialog" title="' . e($label) . '">'
+        . '<span class="enquiry-tab-icon">' . icon('message-circle', 'h-5 w-5') . '</span><span class="enquiry-tab-text">' . e($label) . '</span></button>';
 }
 
 /** Name of the session admissions are open for ("2026-27"): admissions_open session, else the current one. Cached. */
@@ -812,19 +822,19 @@ function enquiry_modal(array $o = []): string
     $plainTitle = trim(str_replace(['[', ']'], '', $title));
     $ribbon = (string) ($o['ribbon'] ?? (trim((string) setting('enquiry_popup_ribbon', '')) ?: 'Admissions Open {session}'));
     $ribbon = trim((string) preg_replace('/\s+/', ' ', str_replace('{session}', $session, $ribbon)));
-    $subtitle = (string) ($o['subtitle'] ?? 'Share your details — our admission counsellor will call you within 24 hours.');
+    $subtitle = (string) ($o['subtitle'] ?? 'Share your details — our admission counsellor will call you within one working day.');
     $maxSch = site_max_scholarship();
     $chips = [
         ['user-round-check', 'Free expert counselling'],
         ['award', $maxSch ? 'Scholarships up to ' . $maxSch . '%' : 'Scholarships for eligible students'],
-        ['phone', 'Callback within 24 hours'],
+        ['phone', 'Callback within one working day'],
     ];
     $img = enquiry_popup_image();
     $options = site_program_select_options();
     $form = enquiry_form([
         'endpoint' => base_url('api/public/enquiry'), 'theme' => 'plain', 'compact' => true, 'captureUtm' => true,
         'submitLabel' => $o['submit'] ?? 'Get Free Counselling', 'hidden' => ['source' => (string) ($o['source'] ?? 'website'), 'form' => 'enquiry-popup'],
-        'successTitle' => 'Thank you!', 'successMessage' => 'Our admission counsellor will call you within 24 hours.',
+        'successTitle' => 'Thank you!', 'successMessage' => 'Our admission counsellor will call you within one working day.',
         'consent' => (string) ($o['consent'] ?? 'I agree to be contacted by GIMT about admissions by phone, SMS, email or WhatsApp.'),
         'fields' => [
             ['name' => 'name', 'label' => 'Full Name', 'required' => true, 'maxLength' => 150, 'autocomplete' => 'name'],
@@ -891,7 +901,7 @@ function mobile_cta_bar(array $o = []): string
     return '<div class="mobile-cta no-print' . ($wa ? ' has-wa' : '') . '" role="region" aria-label="Quick actions">'
         . '<a href="' . e(site_tel($phone)) . '" class="btn btn-brochure" data-no-ripple>' . icon('phone', 'h-4 w-4') . 'Call</a>'
         . ($wa ? '<a href="' . e($wa) . '" target="_blank" rel="noopener" class="wa-action" aria-label="Chat with us on WhatsApp (opens in a new tab)">' . icon('whatsapp-brand', '') . '</a>' : '')
-        . '<a href="' . e(cms_link($apply['url'] ?? '/apply')) . '" class="btn btn-apply btn-shine btn-gleam">' . e($apply['label'] ?? 'Apply Now') . icon('arrow-right', 'h-4 w-4') . '</a></div>';
+        . '<a href="' . e(cms_link($apply['url'] ?? '/apply')) . '" class="btn btn-apply">' . e($apply['label'] ?? 'Apply Now') . icon('arrow-right', 'h-4 w-4') . '</a></div>';
 }
 
 /* ============================================================================ Island wrappers (fallback + island) */
@@ -934,7 +944,7 @@ function hero_slider(array $props): string
     $dark = ($props['theme'] ?? 'light') === 'dark';
     $stats = $props['stats'] ?? [];
     $html = '<section class="hero-slider ' . ($dark ? 'hero-dark' : 'hero-light') . ($stats ? ' has-stats' : '') . '" aria-label="' . e($props['ariaLabel'] ?? 'Featured highlights') . '">';
-    $html .= '<div class="hero-bg" aria-hidden="true"></div><div class="contents" data-slot="backdrop"><span class="hero-swirl" aria-hidden="true">' . doodle('swirl', 'h-auto w-full') . '</span></div>';
+    $html .= '<div class="hero-bg" aria-hidden="true"></div><div class="contents" data-slot="backdrop"></div>';
     $html .= '<div class="container-site hero-inner"><div><div class="hero-copy"><div class="hero-copy-item is-active">';
     if (!empty($first['eyebrow'])) {
         $html .= '<p class="hero-eyebrow"><span class="hero-eyebrow-dot"></span>' . e($first['eyebrow']) . '</p>';
@@ -1000,12 +1010,7 @@ function hero_slider(array $props): string
  * its 'doodles' slot): gradient ring, morphing blob, geometric shapes and an optional sticker. */
 function hero_doodles(string $sticker = '', bool $dark = false): string
 {
-    return '<span class="page-hero-ring hero-doodle" aria-hidden="true"></span>'
-        . blob('hero-doodle -left-16 -top-12 h-[115%] w-[115%]', $dark ? 'navy' : 'flame')
-        . '<span class="geo geo-dots -bottom-6 -right-6 h-24 w-24" style="--d:1s" aria-hidden="true"></span>'
-        . '<span class="geo geo-square -left-3 top-[22%] h-4 w-4" style="--d:2s;--rot:18deg" aria-hidden="true"></span>'
-        . '<span class="geo geo-plus -right-4 top-[46%] h-5 w-5" style="--d:.6s" aria-hidden="true"></span>'
-        . ($sticker !== '' ? '<span class="hero-doodle -left-4 bottom-[18%] z-[2] sm:-left-8">' . sticker($sticker, ['color' => 'white', 'rotate' => -8]) . '</span>' : '');
+    return '';
 }
 
 /** Default ProgramExplorer categories (keys match program_filter_tokens()). */
@@ -1470,6 +1475,7 @@ function enquiry_form(array $props): string
     require_once APP_ROOT . '/app/services/public_forms.php';
     $theme = $props['theme'] ?? 'light';
     $compact = !empty($props['compact']);
+    $hideLabels = $compact && empty($props['showLabels']); // the island (EnquiryForm.tsx) follows the same rule
     if (!empty($props['captureUtm'])) {
         $props['hidden'] = ($props['hidden'] ?? []) + site_utm_params();
     }
@@ -1502,7 +1508,7 @@ function enquiry_form(array $props): string
     }
     $html = '<div class="enquiry enquiry-' . e($theme) . ($compact ? ' enquiry-compact' : '') . '">';
     if ($title !== '' || !empty($props['icon'])) {
-        $html .= '<div class="mb-5' . (in_array($theme, ['dark', 'lead'], true) ? ' text-center' : '') . '">' . (!empty($props['icon']) ? '<span class="enquiry-icon">' . icon($props['icon'], 'h-7 w-7') . '</span>' : '')
+        $html .= '<div class="mb-5' . ($theme === 'dark' ? ' text-center' : '') . '">' . (!empty($props['icon']) ? '<span class="enquiry-icon">' . icon($props['icon'], 'h-7 w-7') . '</span>' : '')
             . ($title !== '' ? (($props['titleTag'] ?? 'h3') === 'h2' ? '<h2 class="enquiry-title">' . $titleHtml . '</h2>' : '<h3 class="enquiry-title">' . $titleHtml . '</h3>') : '');
         if (!empty($props['tags'])) {
             $html .= '<p class="enquiry-tags">';
@@ -1513,7 +1519,7 @@ function enquiry_form(array $props): string
         }
         $html .= (!empty($props['subtitle']) ? '<p class="enquiry-subtitle">' . e($props['subtitle']) . '</p>' : '') . '</div>';
     }
-    $html .= '<form action="' . e($endpoint) . '" method="post" data-ajax-form data-success="' . e($props['successMessage'] ?? 'Thank you! We will contact you shortly.') . '" class="grid grid-cols-2 gap-3.5" novalidate>'
+    $html .= '<form id="' . e($fid) . '" action="' . e($endpoint) . '" method="post" data-ajax-form data-success="' . e($props['successMessage'] ?? 'Thank you! We will contact you shortly.') . '" class="grid grid-cols-2 gap-3.5" novalidate>'
         . csrf_field() . '<input type="hidden" name="_ft" value="' . e($props['formToken']) . '"><input type="hidden" name="_fid" value="' . e($fid) . '"><input type="hidden" name="_back" value="' . e($back) . '">'
         . '<input type="text" name="website" tabindex="-1" autocomplete="off" class="hidden" aria-hidden="true">';
     foreach (($props['hidden'] ?? []) as $k => $v) {
@@ -1538,8 +1544,8 @@ function enquiry_form(array $props): string
         $err = $errs[$name] ?? null;
         $val = array_key_exists($name, $old) ? (string) $old[$name] : (isset($f['value']) ? (string) $f['value'] : null);
         $describedBy = trim(($err ? $id . '-err ' : '') . (!empty($f['help']) ? $id . '-help' : ''));
-        $label = '<label for="' . $id . '" class="form-label' . ($compact ? ' sr-only' : '') . '">' . e($f['label']) . ($req ? '<span class="form-required"> *</span>' : '') . '</label>';
-        $ph = $f['placeholder'] ?? ($compact ? $f['label'] . ($req ? ' *' : '') : '');
+        $label = '<label for="' . $id . '" class="form-label' . ($hideLabels ? ' sr-only' : '') . '">' . e($f['label']) . ($req ? '<span class="form-required"> *</span>' : '') . '</label>';
+        $ph = $f['placeholder'] ?? ($hideLabels ? $f['label'] . ($req ? ' *' : '') : '');
         $common = 'id="' . $id . '" name="' . e($name) . '"' . ($req ? ' required aria-required="true"' : '') . (!empty($f['maxLength']) ? ' maxlength="' . (int) $f['maxLength'] . '"' : '')
             . (!empty($f['pattern']) ? ' pattern="' . e($f['pattern']) . '"' : '') . (!empty($f['autocomplete']) ? ' autocomplete="' . e($f['autocomplete']) . '"' : '')
             . ($err ? ' aria-invalid="true"' . ($firstInvalid ? ' autofocus' : '') : '') . ($describedBy !== '' ? ' aria-describedby="' . $describedBy . '"' : '');
@@ -1582,7 +1588,7 @@ function enquiry_form(array $props): string
             $opts .= '<option value="">Other — type +code</option>';
             $html .= $label . '<div class="phone-field form-input' . $inv . ' flex items-stretch !p-0 focus-within:border-brand-500 focus-within:ring-4 focus-within:ring-brand-500/10">'
                 . '<select name="' . e($name) . '_country" aria-label="Country calling code for ' . e($f['label']) . '" class="w-[6.25rem] shrink-0 cursor-pointer truncate rounded-l-[inherit] border-0 border-r border-black/10 bg-black/[.035] py-0 pl-2 pr-1 text-[14px] font-semibold text-inherit focus:outline-none focus:ring-2 focus:ring-inset focus:ring-accent-500">' . $opts . '</select>'
-                . '<input ' . $common . ' type="tel" inputmode="tel" class="min-w-0 flex-1 rounded-r-[inherit] border-0 bg-transparent px-3.5 ' . ($compact ? 'py-2.5' : 'py-3') . ' text-sm text-inherit placeholder:text-slate-400 focus:outline-none focus:ring-0" placeholder="' . e($compact ? $f['label'] . ($req ? ' *' : '') : ($f['placeholder'] ?? '')) . '"' . ($val !== null ? ' value="' . e($val) . '"' : '') . '></div>';
+                . '<input ' . $common . ' type="tel" inputmode="tel" class="min-w-0 flex-1 rounded-r-[inherit] border-0 bg-transparent px-3.5 ' . ($compact ? 'py-2.5' : 'py-3') . ' text-sm text-inherit placeholder:text-slate-400 focus:outline-none focus:ring-0" placeholder="' . e($hideLabels ? $f['label'] . ($req ? ' *' : '') : ($f['placeholder'] ?? '')) . '"' . ($val !== null ? ' value="' . e($val) . '"' : '') . '></div>';
         } elseif ($type === 'state') {
             $listId = $id . '-states';
             $html .= $label . '<input ' . $common . ' type="text" list="' . $listId . '" class="form-input' . $inv . '" placeholder="' . e($ph) . '"' . ($val !== null ? ' value="' . e($val) . '"' : '') . '>'
@@ -1653,8 +1659,8 @@ function skeleton_list(array $props): string
     $count = (int) ($props['count'] ?? 3);
     $variant = $props['variant'] ?? 'card';
     $one = $variant === 'card'
-        ? '<div class="overflow-hidden rounded-[18px] border border-slate-200 bg-white" aria-hidden="true"><span class="skeleton block aspect-[16/10]"></span><span class="block space-y-3 p-5"><span class="skeleton block h-3 w-1/3 rounded"></span><span class="skeleton block h-5 w-11/12 rounded"></span><span class="skeleton block h-3 w-full rounded"></span><span class="skeleton block h-3 w-2/3 rounded"></span></span></div>'
-        : '<div class="flex gap-4 rounded-[18px] border border-slate-200 bg-white p-4" aria-hidden="true"><span class="skeleton h-16 w-16 shrink-0 rounded-2xl"></span><span class="flex-1 space-y-2.5 py-1"><span class="skeleton block h-3 w-1/4 rounded"></span><span class="skeleton block h-4 w-4/5 rounded"></span><span class="skeleton block h-3 w-1/2 rounded"></span></span></div>';
+        ? '<div class="overflow-hidden rounded-2xl border border-slate-200 bg-white" aria-hidden="true"><span class="skeleton block aspect-[16/10]"></span><span class="block space-y-3 p-5"><span class="skeleton block h-3 w-1/3 rounded"></span><span class="skeleton block h-5 w-11/12 rounded"></span><span class="skeleton block h-3 w-full rounded"></span><span class="skeleton block h-3 w-2/3 rounded"></span></span></div>'
+        : '<div class="flex gap-4 rounded-2xl border border-slate-200 bg-white p-4" aria-hidden="true"><span class="skeleton h-16 w-16 shrink-0 rounded-2xl"></span><span class="flex-1 space-y-2.5 py-1"><span class="skeleton block h-3 w-1/4 rounded"></span><span class="skeleton block h-4 w-4/5 rounded"></span><span class="skeleton block h-3 w-1/2 rounded"></span></span></div>';
     $grid = $variant === 'card' ? 'grid gap-6 ' . ($props['gridClass'] ?? 'sm:grid-cols-2 lg:grid-cols-3') : 'grid gap-3';
     $fallback = '<div class="' . e($grid) . '" role="status" aria-busy="true"><span class="sr-only">Loading…</span>' . str_repeat($one, max(1, $count)) . '</div>'
         . (!empty($props['viewAll']) ? '<noscript><a href="' . e(cms_link($props['viewAll']['url'])) . '" class="link-arrow mt-6">' . e($props['viewAll']['label']) . '</a></noscript>' : '');

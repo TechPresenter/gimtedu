@@ -2,7 +2,7 @@ import { $, rafThrottle, staticMode } from './dom';
 
 /**
  * Scroll-driven chrome:
- *  - #site-header: `.is-scrolled` (glass + shadow + compact logo) after 8px, `.is-hidden` when scrolling down past
+ *  - #site-header: `.is-scrolled` (hairline shadow) after 8px, `.is-hidden` when scrolling down past
  *    the fold (re-appears on scroll up). Never hides while a menu is open or focus is inside the header.
  *  - [data-read-progress]: top reading-progress bar (scaleX).
  *  - [data-back-to-top]: appears after 600px; its SVG ring (.btt-ring, pathLength=100) shows scroll progress.
@@ -74,21 +74,40 @@ export function initHeader(): void {
     }
   });
 
-  // Top bar announcement ticker: rotate [data-ticker] > [data-ticker-item] every 4.5s (fade)
+  // Utility bar notices: rotate [data-ticker] > [data-ticker-item] every 7 s (fade), with a pause button
   const ticker = $('[data-ticker]');
-  if (ticker) {
-    const items = Array.from(ticker.querySelectorAll<HTMLElement>('[data-ticker-item]'));
-    if (items.length > 1 && !staticMode()) {
-      let i = 0;
-      let paused = false;
-      ticker.addEventListener('mouseenter', () => (paused = true));
-      ticker.addEventListener('mouseleave', () => (paused = false));
-      window.setInterval(() => {
-        if (paused || document.hidden) return;
-        items[i].classList.remove('is-active');
-        i = (i + 1) % items.length;
-        items[i].classList.add('is-active');
-      }, 4500);
-    }
+  if (!ticker) return;
+  const items = Array.from(ticker.querySelectorAll<HTMLElement>('[data-ticker-item]'));
+  const toggle = $<HTMLButtonElement>('[data-ticker-toggle]');
+  if (items.length < 2 || staticMode()) {
+    toggle?.remove();
+    return;
   }
+  // from 1024 px the admission line is a badge on the left, so the ticker shows the other notices only
+  const wide = window.matchMedia('(min-width: 1024px)');
+  const current = () => (wide.matches ? items.filter((el) => !el.classList.contains('topbar-narrow')) : items);
+  ticker.classList.add('is-running');
+  const show = (el?: HTMLElement) => items.forEach((x) => x.classList.toggle('is-active', x === el));
+  show(current()[0]);
+  wide.addEventListener?.('change', () => { i = 0; show(current()[0]); });
+  let i = 0;
+  let hover = false;
+  let paused = false;
+  ticker.addEventListener('pointerenter', () => (hover = true));
+  ticker.addEventListener('pointerleave', () => (hover = false));
+  ticker.addEventListener('focusin', () => (hover = true));
+  ticker.addEventListener('focusout', () => (hover = false));
+  toggle?.addEventListener('click', () => {
+    paused = !paused;
+    toggle.setAttribute('aria-pressed', paused ? 'true' : 'false');
+    toggle.setAttribute('aria-label', paused ? 'Play the notices' : 'Pause the notices');
+    toggle.classList.toggle('is-paused', paused);
+  });
+  window.setInterval(() => {
+    if (hover || paused || document.hidden) return;
+    const list = current();
+    if (list.length < 2) return;
+    i = (i + 1) % list.length;
+    show(list[i]);
+  }, 7000);
 }

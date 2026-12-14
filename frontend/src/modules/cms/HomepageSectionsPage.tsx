@@ -19,7 +19,7 @@ import type { CmsSchema, HomeSection, PreviewData, SectionDef } from './site/typ
 /** Element id of a home section on the website (mirrors hm_anchor() in includes/partials/home.php). */
 const SECTION_ANCHORS: Record<string, string> = {
   hero: 'top', stats: 'at-a-glance', features: 'highlights', programs: 'programs', why: 'why-gimt', academic_excellence: 'about', admission_process: 'admissions',
-  campus_life: 'campus-life', placements: 'placements', recruiters: 'recruiters', testimonials: 'stories', events_news: 'news', faqs: 'faqs', cta: 'enquiry',
+  campus_life: 'campus-life', placements: 'placements', recruiters: 'recruiters', testimonials: 'stories', events_news: 'news', faqs: 'faqs', cta: 'enquiry', zones: 'zones',
 };
 const sectionAnchor = (s: HomeSection): string => {
   const own = String((s.content as Record<string, unknown> | undefined)?.anchor ?? '').toLowerCase().replace(/[^a-z0-9-]/g, '');

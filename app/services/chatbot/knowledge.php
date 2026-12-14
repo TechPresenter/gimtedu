@@ -404,7 +404,7 @@ function chatbot_build_snippets(array $on): array
                 if ($fares) {
                     $text .= ' Annual transport fare: ' . money(min($fares)) . ' to ' . money(max($fares)) . ' depending on the route.';
                 }
-                $add('transport:all', 'transport', 'Transport routes', $text, chatbot_route('/campus#transport'), ['keywords' => 'transport bus buses route van fare pick drop']);
+                $add('transport:all', 'transport', 'Transport routes', $text, chatbot_route('/campus'), ['keywords' => 'transport bus buses route van fare pick drop']);
             }
         }
         if ($on['placements']) {

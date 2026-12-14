@@ -158,9 +158,20 @@ function image_variant_path(string $path, int $width): string
     return preg_replace('/\.[A-Za-z0-9]+$/', '', $path) . '-' . $width . 'w.webp';
 }
 
-/** True for a relative path whose variants this module manages (local public jpg / png / webp, not a variant itself). */
+/**
+ * True for a relative path whose variants this module manages (local public jpg / png / webp, not a variant itself).
+ * Copies are named after the file without its extension, so "x.webp" next to "x.jpg" has none of its own: they would be
+ * the copies of the jpg (a photo without background would get a white box).
+ */
 function image_variant_source_ok(string $path): bool
 {
+    if (preg_match('#\.webp$#i', $path) && !str_contains($path, '..')) {
+        foreach (['.jpg', '.jpeg', '.png'] as $ext) {
+            if (is_file(APP_ROOT . '/' . substr($path, 0, -5) . $ext)) {
+                return false;
+            }
+        }
+    }
     return !str_contains($path, '..') && (bool) preg_match('#^assets/(uploads|images)/.+\.(jpe?g|png|webp)$#i', $path)
         && !preg_match('#-\d{2,4}w\.webp$#i', $path) && !preg_match('#-(fav\d+|touch\d+|logo\d+)\.(png|webp)$#i', $path);
 }

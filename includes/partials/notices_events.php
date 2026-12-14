@@ -43,6 +43,12 @@ function ne_get(string $key): string
     return is_scalar($v) ? trim((string) $v) : '';
 }
 
+/** Escaped title; a session such as "2026-27" is kept on one line. */
+function ne_title(string $title): string
+{
+    return (string) preg_replace('/\b\d{4}-\d{2,4}\b/', '<span class="whitespace-nowrap">$0</span>', e($title));
+}
+
 /**
  * Escaped text with the search words wrapped in <mark>. Matching runs on the raw text and every piece is escaped
  * separately, so a search such as "amp" or "39" can never split an HTML entity (&amp; / &#039;) of the output.
@@ -108,7 +114,7 @@ function ne_abs_image(?string $path, string $fallback = 'assets/images/site/news
 /** Plain-text excerpt of (rich) text. */
 function ne_excerpt(?string $html, int $limit = 180): string
 {
-    $text = str_replace(['</p>', '<br>', '<br/>', '<br />', '</li>', '</h2>', '</h3>', '</div>'], ' ', (string) $html);
+    $text = str_replace(['</p>', '<br>', '<br/>', '<br />', '</li>', '</h2>', '</h3>', '</h4>', '</th>', '</td>', '</div>'], ' ', (string) $html);
     $text = html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5, 'UTF-8');
     $text = trim((string) preg_replace('/\s+/u', ' ', $text));
     return mb_strlen($text) > $limit ? rtrim(mb_substr($text, 0, $limit - 1), " ,.;:-") . '…' : $text;
@@ -405,19 +411,18 @@ function ne_attachment(?string $path, string $title = 'notice'): ?array
         'type' => $type, 'size' => $size ? human_filesize($size) : null, 'bytes' => $size, 'icon' => $icon];
 }
 
-/** Attachment download card (detail page + detailed list view). */
+/** Attachment download row (detail page + detailed list view). */
 function ne_attachment_card(array $att, string $title, bool $compact = false): string
 {
     $meta = $att['type'] . ($att['size'] ? ' · ' . $att['size'] : '');
-    return '<div class="flex flex-col gap-3 rounded-2xl border border-warm-2 bg-warm-50 p-4 sm:flex-row sm:items-center' . ($compact ? '' : ' sm:p-5') . '">'
-        . '<span class="relative inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white text-accent-700 shadow-sm ring-1 ring-warm-2">' . icon($att['icon'], 'h-6 w-6')
-        . '<span class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded bg-accent-600 px-1 text-[9px] font-bold leading-4 text-white">' . e($att['short']) . '</span></span>'
-        . '<span class="min-w-0 flex-1"><span class="block text-sm font-semibold text-brand-900 [overflow-wrap:anywhere]">' . e($title) . '</span>'
-        . '<span class="block text-xs text-slate-500">' . e($meta) . '</span></span>'
+    $viewable = $att['ext'] === 'pdf' || in_array($att['ext'], ['jpg', 'jpeg', 'png', 'webp'], true);
+    return '<div class="nws-file' . ($compact ? ' is-compact' : '') . '">'
+        . '<span class="nws-file-icon" aria-hidden="true">' . icon($att['icon'], 'h-5 w-5') . '</span>'
+        . '<span class="min-w-0 flex-1"><span class="block text-[15px] font-semibold text-brand-900 [overflow-wrap:anywhere]">' . e($title) . '</span>'
+        . '<span class="block text-[14px] text-slate-600">' . e($meta) . '</span></span>'
         . '<span class="flex shrink-0 flex-wrap gap-2">'
-        . '<a href="' . e($att['url']) . '" class="btn btn-accent btn-sm" download="' . e($att['name']) . '">' . icon('download', 'h-4 w-4') . 'Download<span class="sr-only"> ' . e($att['type']) . ': ' . e($title) . '</span></a>'
-        . ($att['ext'] === 'pdf' || in_array($att['ext'], ['jpg', 'jpeg', 'png', 'webp'], true)
-            ? '<a href="' . e($att['url']) . '" class="btn btn-secondary btn-sm" target="_blank" rel="noopener">' . icon('external-link', 'h-4 w-4') . 'View<span class="sr-only"> ' . e($title) . ' (opens in a new tab)</span></a>' : '')
+        . '<a href="' . e($att['url']) . '" class="btn btn-explore btn-sm" download="' . e($att['name']) . '">' . icon('download', 'h-4 w-4') . 'Download<span class="sr-only"> ' . e($att['type']) . ': ' . e($title) . '</span></a>'
+        . ($viewable ? '<a href="' . e($att['url']) . '" class="btn btn-secondary btn-sm" target="_blank" rel="noopener">View<span class="sr-only"> ' . e($title) . ' (opens in a new tab)</span></a>' : '')
         . '</span></div>';
 }
 
@@ -425,102 +430,80 @@ function ne_attachment_card(array $att, string $title, bool $compact = false): s
  * Notices — render
  * ===================================================================================================================*/
 
-/** Small category badge. */
+/** Category label (plain text, one colour). */
 function ne_category_badge(array $cat, string $extra = ''): string
 {
-    return '<span class="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold tint-' . e($cat['tint']) . ($extra !== '' ? ' ' . $extra : '') . '">'
-        . icon($cat['icon'], 'h-3.5 w-3.5') . e($cat['label']) . '</span>';
+    return '<span class="nws-label' . ($extra !== '' ? ' ' . e($extra) : '') . '">' . e($cat['label']) . '</span>';
 }
 
 /** Status badges of a notice (pinned / new / archived). */
 function ne_notice_badges(array $n): string
 {
-    $archived = !empty($n['is_archived']);
-    $html = '';
-    if (!$archived && !empty($n['is_pinned'])) {
-        $html .= '<span class="inline-flex items-center gap-1 rounded-full bg-brand-900 px-2.5 py-0.5 text-xs font-semibold text-white">' . ne_pin_icon() . 'Pinned</span>';
+    if (!empty($n['is_archived'])) {
+        return '<span class="badge badge-slate">Archived</span>';
     }
-    if (!$archived && ne_is_new(ne_notice_date($n))) {
-        $html .= '<span class="pill-gold uppercase tracking-wide">New</span>';
-    }
-    if ($archived) {
-        $html .= '<span class="badge badge-slate">' . icon('archive', 'h-3.5 w-3.5') . 'Archived</span>';
-    }
-    return $html;
+    return (!empty($n['is_pinned']) ? '<span class="badge badge-navy">' . ne_pin_icon() . 'Pinned</span>' : '')
+        . (ne_is_new(ne_notice_date($n)) ? '<span class="badge badge-orange">New</span>' : '');
 }
 
 /**
- * Notice board item (works in every view mode of view_mode_open('notices', ['class' => 'group/vm'])):
- * date tile · category / pinned / new / archived badges · title · excerpt · meta (published, valid till, audience,
- * attachment) · detailed: attachment card.
+ * Notice board item (works in every view mode of view_mode_open('notices', ['class' => 'nws-host nws-rows group/vm'])):
+ * date · title · excerpt · one line with status, category, validity, audience (when limited) and attachment.
  * @param array $o heading (h2|h3), highlight (search words to <mark>)
  */
 function ne_notice_item(array $n, array $o = []): string
 {
     $cat = ne_notice_category((string) $n['category']);
-    $url = ne_notice_url($n);
     $pub = ne_notice_date($n);
     $pubTs = strtotime($pub) ?: time();
     $archived = !empty($n['is_archived']);
-    $pinned = !$archived && !empty($n['is_pinned']);
     $att = ne_attachment($n['attachment'] ?? null, (string) $n['title']);
-    $h = in_array($o['heading'] ?? 'h3', ['h2', 'h3'], true) ? ($o['heading'] ?? 'h3') : 'h3';
+    $h = ($o['heading'] ?? 'h3') === 'h2' ? 'h2' : 'h3';
     $expiry = !empty($n['expiry_date']) ? strtotime((string) $n['expiry_date']) : null;
     $mark = fn (string $text): string => ne_highlight($text, (array) ($o['highlight'] ?? []));
 
-    $cls = 'view-item !grid-cols-1' . ($pinned ? ' !border-accent-200 bg-gradient-to-br from-accent-50/80 via-white to-white' : '') . ($archived ? ' opacity-95' : '');
-    $tile = $pinned ? 'bg-brand-900 text-white' : 'bg-warm text-brand-900';
-    $html = '<article class="' . $cls . '">';
-    $html .= '<div class="vm-body"><div class="flex w-full items-start gap-4">';
-    $html .= '<time datetime="' . e(date('Y-m-d', $pubTs)) . '" class="flex h-12 w-12 shrink-0 flex-col sm:h-[3.75rem] sm:w-[3.75rem] items-center justify-center rounded-2xl ' . $tile . ' group-data-[view=compact]/vm:hidden">'
-        . '<span class="font-display text-lg font-extrabold leading-none sm:text-xl">' . date('d', $pubTs) . '</span>'
-        . '<span class="mt-1 text-[10.5px] font-bold uppercase tracking-wider ' . ($pinned ? 'text-accent-300' : 'text-accent-700') . '">' . date('M', $pubTs) . '</span>'
-        . '<span class="sr-only"> ' . date('Y', $pubTs) . '</span></time>';
+    $html = '<article class="view-item nws-notice"><div class="vm-body">';
+    $html .= '<time datetime="' . e(date('Y-m-d', $pubTs)) . '" class="nws-date"><span class="nws-date-day">' . date('d', $pubTs) . '</span><span class="nws-date-mon">' . date('M Y', $pubTs) . '</span></time>';
     $html .= '<div class="min-w-0 flex-1">';
-    $html .= '<p class="flex flex-wrap items-center gap-1.5">' . ne_category_badge($cat) . ne_notice_badges($n)
-        . '<span class="hidden text-xs font-medium text-slate-500 group-data-[view=compact]/vm:inline">' . e(date('d M Y', $pubTs)) . '</span></p>';
-    $html .= '<' . $h . ' class="mt-2 font-display text-[17px] font-bold leading-snug text-brand-900 group-data-[view=compact]/vm:mt-1 group-data-[view=compact]/vm:text-[15px]">'
-        . '<a href="' . e($url) . '" class="underline-offset-4 transition-colors hover:text-accent-700 hover:underline focus-visible:underline">' . $mark((string) $n['title']) . '</a></' . $h . '>';
+    $html .= '<' . $h . ' class="nws-title"><a href="' . e(ne_notice_url($n)) . '" class="stretched-link">' . (empty($o['highlight']) ? ne_title((string) $n['title']) : $mark((string) $n['title'])) . '</a></' . $h . '>';
     $excerpt = ne_excerpt($n['description'] ?? '', 200);
     // detailed view: a longer, unclamped summary replaces the 2-line excerpt
     $long = ne_excerpt($n['description'] ?? '', 520);
     $hasLong = $long !== '' && $long !== $excerpt;
     if ($excerpt !== '') {
-        $html .= '<p class="vm-text mt-1.5 line-clamp-2 text-sm leading-relaxed text-slate-600' . ($hasLong ? ' group-data-[view=detailed]/vm:hidden' : '') . '">' . $mark($excerpt) . '</p>';
+        $html .= '<p class="vm-text nws-text' . ($hasLong ? ' group-data-[view=detailed]/vm:hidden' : '') . '">' . $mark($excerpt) . '</p>';
     }
     if ($hasLong) {
-        $html .= '<p class="vm-extra mt-1.5 text-sm leading-relaxed text-slate-600">' . $mark($long) . '</p>';
+        $html .= '<p class="vm-extra nws-text is-long">' . $mark($long) . '</p>';
     }
-    $html .= '<ul class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[13px] text-slate-500 group-data-[view=compact]/vm:mt-1.5">';
-    $html .= '<li class="inline-flex items-center gap-1.5 group-data-[view=compact]/vm:hidden">' . icon('calendar', 'h-3.5 w-3.5') . 'Published ' . e(date('d M Y', $pubTs)) . '</li>';
+    $badges = ne_notice_badges($n);
+    $html .= '<ul class="nws-meta">' . ($badges !== '' ? '<li class="nws-badges">' . $badges . '</li>' : '')
+        . '<li>' . ne_category_badge($cat) . '</li>'
+        . '<li class="hidden group-data-[view=compact]/vm:block">' . e(date('d M Y', $pubTs)) . '</li>';
     if ($expiry) {
-        $html .= '<li class="inline-flex items-center gap-1.5">' . icon($archived ? 'history' : 'calendar-clock', 'h-3.5 w-3.5') . ($archived ? 'Expired ' : 'Valid till ') . e(date('d M Y', $expiry)) . '</li>';
+        $html .= '<li>' . ($archived ? 'Expired ' : 'Valid till ') . e(date('d M Y', $expiry)) . '</li>';
     }
-    $html .= '<li class="inline-flex items-center gap-1.5">' . icon('users', 'h-3.5 w-3.5') . e(ne_audience_label($n)) . '</li>';
+    if (!in_array((string) ($n['audience'] ?? 'all'), ['all', ''], true)) {
+        $html .= '<li>For ' . e(lcfirst(ne_audience_label($n))) . '</li>';
+    }
     if ($att) {
-        $html .= '<li><a href="' . e($att['url']) . '" download="' . e($att['name']) . '" class="relative z-[1] inline-flex items-center gap-1.5 font-semibold text-accent-700 hover:text-brand-900">' . icon('paperclip', 'h-3.5 w-3.5')
-            . e($att['short']) . ($att['size'] ? ' · ' . e($att['size']) : '') . '<span class="sr-only"> — download the attachment of ' . e((string) $n['title']) . '</span></a></li>';
+        $html .= '<li><a href="' . e($att['url']) . '" download="' . e($att['name']) . '" class="nws-meta-link">' . icon('download', 'h-4 w-4')
+            . e($att['short']) . ($att['size'] ? ', ' . e($att['size']) : '') . '<span class="sr-only"> — download the attachment of ' . e((string) $n['title']) . '</span></a></li>';
     }
     $html .= '</ul>';
     if ($att) {
-        $html .= '<div class="vm-extra mt-4">' . ne_attachment_card($att, 'Attachment: ' . $n['title'], true) . '</div>';
+        $html .= '<div class="vm-extra relative z-[1] mt-4">' . ne_attachment_card($att, (string) $n['title'], true) . '</div>';
     }
-    $html .= '<a href="' . e($url) . '" class="link-arrow mt-3 text-sm group-data-[view=compact]/vm:hidden">Read notice' . icon('arrow-right', 'h-4 w-4') . '<span class="sr-only">: ' . e((string) $n['title']) . '</span></a>';
-    $html .= '</div></div></div></article>';
-    return $html;
+    return $html . '</div></div></article>';
 }
 
-/** Compact "latest updates" list item (sidebar widget, related notices). */
+/** Small notice row (sidebar, related notices): title + date · category. */
 function ne_notice_line(array $n): string
 {
-    $cat = ne_notice_category((string) $n['category']);
     $pub = ne_notice_date($n);
-    return '<li class="group relative flex gap-3 py-3.5">'
-        . '<span class="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl tint-' . e($cat['tint']) . '">' . icon($cat['icon'], 'h-4 w-4') . '</span>'
-        . '<span class="min-w-0"><a href="' . e(ne_notice_url($n)) . '" class="stretched-link line-clamp-2 text-sm font-semibold leading-snug text-brand-900 group-hover:text-accent-700">' . e((string) $n['title']) . '</a>'
-        . '<span class="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-slate-500"><time datetime="' . e(date('Y-m-d', strtotime($pub) ?: time())) . '">' . e(time_ago($pub)) . '</time>'
-        . '<span aria-hidden="true">·</span>' . e($cat['label'])
-        . (ne_is_new($pub) && empty($n['is_archived']) ? '<span class="pill-gold !px-1.5 !py-0 !text-[10px] uppercase !leading-4">New</span>' : '') . '</span></span></li>';
+    return '<li><a href="' . e(ne_notice_url($n)) . '"><span class="min-w-0 flex-1"><span class="linklist-title">' . ne_title((string) $n['title']) . '</span>'
+        . '<span class="linklist-text"><time datetime="' . e(date('Y-m-d', strtotime($pub) ?: time())) . '">' . e(date('d M Y', strtotime($pub) ?: time())) . '</time> · '
+        . e(ne_notice_category((string) $n['category'])['label']) . '</span></span>' . icon('arrow-right') . '</a></li>';
 }
 
 /* =====================================================================================================================
@@ -710,13 +693,16 @@ function ne_event_gallery(array $e): ?array
     $rows = ne_try(fn () => db_all('SELECT gi.image, gi.caption, m.path, m.alt_text FROM gallery_items gi LEFT JOIN media m ON m.id = gi.media_id
         WHERE gi.gallery_id = ? AND (gi.image IS NOT NULL OR m.path IS NOT NULL) ORDER BY gi.sort_order, gi.id LIMIT 24', [(int) $g['id']]), []);
     $items = [];
+    require_once __DIR__ . '/news_gallery.php'; // same caption and hidden-photo rules as the album page
+    require_once __DIR__ . '/site_academic.php';
     foreach ($rows as $r) {
         $path = (string) ($r['image'] ?: $r['path']);
-        if ($path === '' || (!preg_match('#^https?://#', $path) && !is_file(APP_ROOT . '/' . ltrim($path, '/')))) {
+        if (in_array(basename($path), ng_hidden_photos(), true) || $path === '' || (!preg_match('#^https?://#', $path) && !is_file(APP_ROOT . '/' . ltrim($path, '/')))) {
             continue;
         }
         $src = site_image($path);
-        $items[] = ['src' => $src, 'thumb' => $src, 'alt' => (string) ($r['alt_text'] ?: $r['caption'] ?: $g['title']), 'caption' => (string) ($r['caption'] ?? '')];
+        $caption = sa_photo_caption((string) ($r['caption'] ?? ''));
+        $items[] = ['src' => $src, 'thumb' => $src, 'alt' => sa_photo_caption((string) ($r['alt_text'] ?? '')) ?: ($caption ?: 'Photo ' . (count($items) + 1) . ' of ' . $g['title']), 'caption' => $caption];
     }
     return $items ? $g + ['items' => $items] : null;
 }
@@ -826,8 +812,8 @@ function ne_date_tile(array $when, string $class = ''): string
 }
 
 /**
- * Event card for view_mode_open('events', ['class' => 'group/vm']): photo with date tile + category chip, status
- * badges, title, date · time, venue, excerpt (hidden in compact), detailed: organiser, deadline, seats bar; actions.
+ * Event card for view_mode_open('events', ['class' => 'nws-host group/vm']): photo with date tile, category + status,
+ * title, date · time, venue, excerpt (hidden in compact), detailed: organiser, deadline, seats bar; register / details.
  * @param array $o heading (h2|h3)
  */
 function ne_event_card(array $e, array $o = []): string
@@ -836,61 +822,50 @@ function ne_event_card(array $e, array $o = []): string
     $when = ne_event_when($e);
     $cat = ne_event_category((string) $e['category']);
     $url = ne_event_url($e);
-    $h = in_array($o['heading'] ?? 'h3', ['h2', 'h3'], true) ? ($o['heading'] ?? 'h3') : 'h3';
+    $h = ($o['heading'] ?? 'h3') === 'h2' ? 'h2' : 'h3';
     $img = site_image($e['image'] ?? null, 'assets/images/site/news-campus.jpg');
-    $html = '<article class="view-item group flex flex-col' . ($st['phase'] === 'cancelled' ? ' opacity-90' : '') . '">';
-    $html .= '<a href="' . e($url) . '" class="vm-media img-zoom" tabindex="-1" aria-hidden="true">'
+    $html = '<article class="view-item nws-card">';
+    $html .= '<a href="' . e($url) . '" class="vm-media" tabindex="-1" aria-hidden="true">'
         . '<img src="' . e($img) . '" alt="" loading="lazy" decoding="async" width="640" height="400"' . ($st['phase'] === 'cancelled' ? ' class="grayscale"' : '') . '>'
-        . '<span class="absolute left-3 top-3">' . ne_date_tile($when) . '</span>'
-        . '<span class="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-xs font-semibold text-brand-900 shadow-sm">' . icon($cat['icon'], 'h-3.5 w-3.5 text-accent-700') . e($cat['label']) . '</span>'
-        . '</a>';
+        . '<span class="absolute left-3 top-3">' . ne_date_tile($when) . '</span></a>';
     $html .= '<div class="vm-body flex-1">';
-    $badges = ($st['phase'] === 'ongoing' ? '<span class="badge badge-orange"><span class="h-1.5 w-1.5 rounded-full bg-accent-600" aria-hidden="true"></span>Happening now</span>' : '')
-        . ne_status_badge($st['badge']);
-    $html .= '<p class="flex flex-wrap items-center gap-1.5">' . '<span class="hidden items-center gap-1 text-xs font-semibold text-brand-900 group-data-[view=compact]/vm:inline-flex">' . icon($cat['icon'], 'h-3.5 w-3.5 text-accent-700') . e($cat['label']) . '</span>' . $badges . '</p>';
-    $html .= '<' . $h . ' class="font-display text-[17px] font-bold leading-snug text-brand-900"><a href="' . e($url) . '" class="transition-colors hover:text-accent-700">' . e((string) $e['title']) . '</a></' . $h . '>';
-    $html .= '<ul class="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-slate-600">'
-        . '<li class="inline-flex items-center gap-1.5">' . icon('calendar-days', 'h-3.5 w-3.5 text-accent-700') . '<time datetime="' . e(ne_iso($e['start_datetime']) ?? '') . '">' . e($when['date']) . '</time></li>'
-        . '<li class="inline-flex items-center gap-1.5">' . icon('clock', 'h-3.5 w-3.5 text-accent-700') . e($when['time']) . '</li>'
-        . (trim((string) $e['venue']) !== '' ? '<li class="inline-flex min-w-0 items-center gap-1.5">' . icon(ne_event_online($e['venue']) ? 'video' : 'map-pin', 'h-3.5 w-3.5 shrink-0 text-accent-700') . '<span class="truncate">' . e((string) $e['venue']) . '</span></li>' : '')
-        . '</ul>';
+    $html .= '<p class="nws-kicker">' . ne_category_badge($cat)
+        . ($st['phase'] === 'ongoing' ? '<span class="badge badge-orange">Happening now</span>' : '')
+        . ($st['reg'] !== 'ended' ? ne_status_badge($st['badge']) : '') . '</p>'; // "Completed" says nothing in a list of past events
+    $html .= '<' . $h . ' class="nws-title"><a href="' . e($url) . '" class="stretched-link">' . ne_title((string) $e['title']) . '</a></' . $h . '>';
+    $html .= '<p class="nws-when"><time datetime="' . e(ne_iso($e['start_datetime']) ?? '') . '">' . e($when['date']) . '</time><span class="nws-when-sep">, </span><span class="nws-when-time">' . e($when['time']) . '</span>'
+        . (trim((string) $e['venue']) !== '' ? '<br>' . e((string) $e['venue']) : '') . '</p>';
     $excerpt = ne_excerpt(($e['excerpt'] ?? '') ?: ($e['description'] ?? ''), 150);
     if ($excerpt !== '') {
-        $html .= '<p class="vm-text mt-1 line-clamp-2 text-sm leading-relaxed text-slate-600">' . e($excerpt) . '</p>';
+        $html .= '<p class="vm-text nws-text">' . e($excerpt) . '</p>';
     }
     // detailed view: organiser, deadline, seats
     $extra = '';
     if (trim((string) $e['organizer']) !== '') {
-        $extra .= '<p class="flex items-center gap-1.5 text-[13px] text-slate-600">' . icon('building-2', 'h-3.5 w-3.5 text-slate-400') . 'Organised by ' . e((string) $e['organizer']) . '</p>';
+        $extra .= '<p>Organised by ' . e((string) $e['organizer']) . '</p>';
     }
     if ($st['deadline'] && in_array($st['reg'], ['open', 'external'], true)) {
-        $extra .= '<p class="flex items-center gap-1.5 text-[13px] text-slate-600">' . icon('alarm-clock', 'h-3.5 w-3.5 text-slate-400') . 'Register by ' . e(date('d M Y, g:i A', $st['deadline'])) . '</p>';
+        $extra .= '<p>Register by ' . e(date('d M Y, g:i A', $st['deadline'])) . '</p>';
     }
     if ($st['cap'] && in_array($st['phase'], ['upcoming', 'ongoing'], true) && !empty($e['registration_enabled'])) {
-        $pct = min(1, $st['taken'] / max(1, $st['cap']));
-        $extra .= '<div><p class="flex justify-between text-xs font-medium text-slate-500"><span>' . number_format($st['taken']) . ' registered</span><span>' . number_format($st['cap']) . ' seats</span></p>'
-            . '<span class="progress-track mt-1.5" role="img" aria-label="' . e(number_format($st['taken']) . ' of ' . number_format($st['cap']) . ' seats taken') . '"><span class="progress-fill" style="--progress:' . round($pct, 3) . '"></span></span></div>';
+        $extra .= '<p>' . number_format($st['taken']) . ' of ' . number_format($st['cap']) . ' seats taken</p>'
+            . '<span class="progress-track mt-1.5" aria-hidden="true"><span class="progress-fill" style="--progress:' . round(min(1, $st['taken'] / max(1, $st['cap'])), 3) . '"></span></span>';
     }
     if ($extra !== '') {
-        $html .= '<div class="vm-extra mt-2 space-y-2 border-t border-warm-2 pt-3">' . $extra . '</div>';
+        $html .= '<div class="vm-extra nws-extra">' . $extra . '</div>';
     }
-    // compact rows: the title is the link (a wrapped "Event details" line made the rows ragged)
-    $html .= '<div class="mt-auto flex flex-wrap items-center gap-x-4 gap-y-2 pt-3 group-data-[view=compact]/vm:hidden">';
     if ($st['reg'] === 'open') {
-        $html .= '<a href="' . e(ne_event_url($e, '#register')) . '" class="btn btn-accent btn-sm group-data-[view=compact]/vm:hidden">Register<span class="sr-only"> for ' . e((string) $e['title']) . '</span>' . icon('arrow-right', 'h-4 w-4') . '</a>';
+        $html .= '<p class="nws-card-foot group-data-[view=compact]/vm:hidden"><a href="' . e(ne_event_url($e, '#register')) . '" class="link-arrow relative z-[1] text-[15px]">Register<span class="sr-only"> for ' . e((string) $e['title']) . '</span>' . icon('arrow-right', 'h-4 w-4') . '</a></p>';
     }
-    $html .= '<a href="' . e($url) . '" class="link-arrow text-sm">' . ($st['phase'] === 'past' ? 'Event recap' : 'Event details') . icon('arrow-right', 'h-4 w-4') . '<span class="sr-only">: ' . e((string) $e['title']) . '</span></a></div>';
-    $html .= '</div></article>';
-    return $html;
+    return $html . '</div></article>';
 }
 
-/** Small event row (sidebar / widgets): date tile + title + time · venue. */
+/** Small event row (sidebar): title + date and time. */
 function ne_event_line(array $e): string
 {
     $when = ne_event_when($e);
-    return '<li class="group relative flex gap-3 py-3">' . ne_date_tile($when, '!h-12 !w-12 !rounded-xl [&_.date-tile-day]:!text-base')
-        . '<span class="min-w-0"><a href="' . e(ne_event_url($e)) . '" class="stretched-link line-clamp-2 text-sm font-semibold leading-snug text-brand-900 group-hover:text-accent-700">' . e((string) $e['title']) . '</a>'
-        . '<span class="mt-0.5 block truncate text-xs text-slate-500"><time datetime="' . e(ne_iso($e['start_datetime']) ?? '') . '">' . e($when['date']) . '</time> · ' . e(date('g:i A', strtotime((string) $e['start_datetime']))) . '</span></span></li>';
+    return '<li><a href="' . e(ne_event_url($e)) . '"><span class="min-w-0 flex-1"><span class="linklist-title">' . ne_title((string) $e['title']) . '</span>'
+        . '<span class="linklist-text"><time datetime="' . e(ne_iso($e['start_datetime']) ?? '') . '">' . e($when['date']) . '</time>, ' . e(date('g:i A', strtotime((string) $e['start_datetime']))) . '</span></span>' . icon('arrow-right') . '</a></li>';
 }
 
 /* =====================================================================================================================
@@ -898,7 +873,7 @@ function ne_event_line(array $e): string
  * ===================================================================================================================*/
 
 /**
- * Server-side pagination (links keep every filter; rel prev/next; aria-current; ellipses).
+ * Server-side pagination (links keep every filter; rel prev/next; aria-current) in the site's one pagination style.
  * @param array    $pg  paginate() result
  * @param callable $url fn(int $page): string
  */
@@ -907,54 +882,21 @@ function ne_pagination(array $pg, callable $url, string $label = 'Pagination'): 
     if (($pg['pages'] ?? 1) <= 1) {
         return '';
     }
-    $page = (int) $pg['page'];
-    $pages = (int) $pg['pages'];
-    $btn = 'inline-flex h-10 min-w-[2.5rem] items-center justify-center gap-1.5 rounded-full border px-3 text-sm font-semibold transition';
-    $idle = $btn . ' border-slate-200 bg-white text-brand-900 hover:border-brand-900';
-    $off = $btn . ' cursor-not-allowed border-slate-100 bg-white text-slate-400';
-    $html = '<nav class="mt-10 flex flex-col items-center gap-3" aria-label="' . e($label) . '"><ul class="flex flex-wrap items-center justify-center gap-1.5">';
-    $html .= '<li>' . ($page > 1 ? '<a href="' . e($url($page - 1)) . '" rel="prev" class="' . $idle . '">' . icon('chevron-left', 'h-4 w-4') . '<span class="hidden sm:inline">Previous</span><span class="sr-only sm:hidden">Previous page</span></a>'
-        : '<span class="' . $off . '" aria-disabled="true">' . icon('chevron-left', 'h-4 w-4') . '<span class="hidden sm:inline">Previous</span></span>') . '</li>';
-    $set = array_unique(array_filter([1, 2, $page - 1, $page, $page + 1, $pages - 1, $pages], fn ($p) => $p >= 1 && $p <= $pages));
-    sort($set);
-    $prev = 0;
-    foreach ($set as $p) {
-        if ($p - $prev > 1) {
-            $html .= '<li class="px-1 text-slate-400" aria-hidden="true">…</li>';
-        }
-        $html .= '<li>' . ($p === $page
-            ? '<span class="' . $btn . ' border-brand-900 bg-brand-900 text-white" aria-current="page"><span class="sr-only">Page </span>' . $p . '</span>'
-            : '<a href="' . e($url($p)) . '" class="' . $idle . '"' . ($p === $page - 1 ? ' rel="prev"' : ($p === $page + 1 ? ' rel="next"' : '')) . '><span class="sr-only">Page </span>' . $p . '</a>') . '</li>';
-        $prev = $p;
-    }
-    $html .= '<li>' . ($page < $pages ? '<a href="' . e($url($page + 1)) . '" rel="next" class="' . $idle . '"><span class="hidden sm:inline">Next</span><span class="sr-only sm:hidden">Next page</span>' . icon('chevron-right', 'h-4 w-4') . '</a>'
-        : '<span class="' . $off . '" aria-disabled="true"><span class="hidden sm:inline">Next</span>' . icon('chevron-right', 'h-4 w-4') . '</span>') . '</li>';
-    return $html . '</ul><p class="text-xs text-slate-500">Showing ' . number_format((int) $pg['from']) . '–' . number_format((int) $pg['to']) . ' of ' . number_format((int) $pg['total']) . '</p></nav>';
+    require_once APP_ROOT . '/includes/partials/content.php'; // cp_pagination()
+    return cp_pagination($pg, $url, $label);
 }
 
-/**
- * Share row: copy link + native share (shown only with JS), WhatsApp, LinkedIn, X, Facebook, email.
- */
+/** Share row: copy link + native share (shown only with JS), WhatsApp, email. */
 function ne_share(string $url, string $title, string $label = 'Share'): string
 {
     $wa = 'https://wa.me/?text=' . rawurlencode($title . ' — ' . $url);
     $mail = 'mailto:?subject=' . rawurlencode($title) . '&body=' . rawurlencode($title . "\n\n" . $url);
-    $links = [
-        ['WhatsApp', $wa, 'whatsapp-brand', 'hover:bg-[#15800E] hover:text-white hover:border-[#15800E]'],
-        ['LinkedIn', 'https://www.linkedin.com/sharing/share-offsite/?url=' . rawurlencode($url), 'linkedin', 'hover:bg-[#0A66C2] hover:text-white hover:border-[#0A66C2]'],
-        ['X', 'https://twitter.com/intent/tweet?text=' . rawurlencode($title) . '&url=' . rawurlencode($url), 'x-twitter', 'hover:bg-slate-900 hover:text-white hover:border-slate-900'],
-        ['Facebook', 'https://www.facebook.com/sharer/sharer.php?u=' . rawurlencode($url), 'facebook', 'hover:bg-[#1877F2] hover:text-white hover:border-[#1877F2]'],
-    ];
-    $round = 'inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-brand-900 transition duration-200';
-    $html = '<div class="flex flex-wrap items-center gap-2" role="group" aria-label="' . e($label) . '">';
-    $html .= '<span class="mr-1 text-sm font-semibold text-brand-900">' . e($label) . '</span>';
-    $html .= '<button type="button" class="btn btn-secondary btn-sm hidden" data-ne-copy="' . e($url) . '">' . icon('link', 'h-4 w-4') . '<span data-ne-label>Copy link</span></button>';
-    $html .= '<button type="button" class="btn btn-secondary btn-sm hidden" data-ne-share="' . e($url) . '" data-title="' . e($title) . '">' . icon('share-2', 'h-4 w-4') . 'Share…</button>';
-    foreach ($links as [$name, $href, $ic, $hover]) {
-        $html .= '<a href="' . e($href) . '" target="_blank" rel="noopener" class="' . $round . ' ' . $hover . '" title="Share on ' . e($name) . '">' . icon($ic, 'h-4 w-4') . '<span class="sr-only">Share on ' . e($name) . ' (opens in a new tab)</span></a>';
-    }
-    $html .= '<a href="' . e($mail) . '" class="' . $round . ' hover:border-brand-900 hover:bg-brand-900 hover:text-white" title="Share by email">' . icon('mail', 'h-4 w-4') . '<span class="sr-only">Share by email</span></a>';
-    return $html . '<span class="sr-only" aria-live="polite" data-ne-live></span></div>';
+    return '<div class="nws-share" role="group" aria-label="' . e($label) . '">'
+        . '<button type="button" class="btn btn-secondary btn-sm hidden" data-ne-copy="' . e($url) . '">' . icon('link', 'h-4 w-4') . '<span data-ne-label>Copy link</span></button>'
+        . '<a href="' . e($wa) . '" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">' . icon('whatsapp-brand', 'h-4 w-4') . 'WhatsApp<span class="sr-only"> (opens in a new tab)</span></a>'
+        . '<a href="' . e($mail) . '" class="btn btn-secondary btn-sm">' . icon('mail', 'h-4 w-4') . 'Email</a>'
+        . '<button type="button" class="btn btn-secondary btn-sm hidden" data-ne-share="' . e($url) . '" data-title="' . e($title) . '">' . icon('share-2', 'h-4 w-4') . 'Share</button>'
+        . '<span class="sr-only" aria-live="polite" data-ne-live></span></div>';
 }
 
 /** Tiny progressive-enhancement script for copy-link / native share / print buttons (printed once). */
@@ -977,38 +919,62 @@ d.querySelectorAll('[data-ne-print]').forEach(function(b){show(b);b.addEventList
 HTML;
 }
 
-/** Empty state card. $actions = HTML buttons. */
+/** Message inside a listing whose filters match nothing. $actions = HTML buttons. */
 function ne_empty(string $icon, string $title, string $text = '', string $actions = ''): string
 {
-    return '<div class="empty-state rounded-[22px] border border-dashed border-warm-line bg-white" role="status">'
-        . '<span class="empty-state-icon">' . icon($icon, 'h-6 w-6') . '</span>'
-        . '<p class="mt-4 font-display text-lg font-bold text-brand-900">' . e($title) . '</p>'
-        . ($text !== '' ? '<p class="mt-1.5 max-w-md text-sm leading-relaxed text-slate-600">' . e($text) . '</p>' : '')
-        . ($actions !== '' ? '<div class="mt-5 flex flex-wrap justify-center gap-2.5">' . $actions . '</div>' : '') . '</div>';
+    return '<div class="nws-panel" role="status"><p class="nws-panel-title">' . e($title) . '</p>'
+        . ($text !== '' ? '<p class="nws-panel-text">' . e($text) . '</p>' : '')
+        . ($actions !== '' ? '<div class="nws-actions">' . $actions . '</div>' : '') . '</div>';
 }
 
-/** Sidebar card shell. */
+/** List of links (title, one line, arrow): [[label, url, text], …]; pages that do not exist are left out. */
+function ne_linklist(array $links, string $class = ''): string
+{
+    $html = '';
+    foreach ($links as [$label, $url, $text]) {
+        $route = trim((string) parse_url($url, PHP_URL_PATH), '/');
+        if ($route !== '' && !str_contains($route, '/') && !ne_route_exists($route)) {
+            continue;
+        }
+        $html .= '<li><a href="' . e(site_url(ltrim($url, '/'))) . '"><span class="min-w-0 flex-1"><span class="linklist-title">' . e($label) . '</span>'
+            . ($text !== '' ? '<span class="linklist-text">' . e($text) . '</span>' : '') . '</span>' . icon('arrow-right') . '</a></li>';
+    }
+    return '<ul class="linklist' . ($class !== '' ? ' ' . e($class) : '') . '">' . $html . '</ul>';
+}
+
+/**
+ * Whole content of a listing page while nothing is published: what will appear here + actions (left), related pages (right).
+ * Used by /notices, /events, /blog and /gallery. $links as in ne_linklist(); $body = extra HTML (e.g. the newsletter form).
+ */
+function ne_empty_page(string $icon, string $title, string $text, string $actions, array $links, string $body = ''): string
+{
+    return '<div class="nws-start"><div class="nws-panel is-page" role="status"><span class="nws-panel-icon" aria-hidden="true">' . icon($icon, 'h-6 w-6') . '</span>'
+        . '<h2 class="nws-panel-title">' . e($title) . '</h2><p class="nws-panel-text">' . e($text) . '</p>' . $body
+        . ($actions !== '' ? '<div class="nws-actions">' . $actions . '</div>' : '') . '</div>'
+        . '<nav aria-labelledby="nws-related"><h2 id="nws-related" class="nws-side-title">Related pages</h2>' . ne_linklist($links) . '</nav></div>';
+}
+
+/** Block of the sidebar or below an article: heading + list. */
 function ne_side_card(string $title, string $icon, string $body, string $footer = ''): string
 {
-    return '<section class="rounded-[22px] border border-warm-2 bg-white p-5 sm:p-6" aria-label="' . e($title) . '">'
-        . '<h2 class="flex items-center gap-2.5 font-display text-base font-bold text-brand-900"><span class="inline-flex h-8 w-8 items-center justify-center rounded-lg tint-orange">' . icon($icon, 'h-4 w-4') . '</span>' . e($title) . '</h2>'
-        . $body . ($footer !== '' ? '<div class="mt-2 border-t border-warm-2 pt-4">' . $footer . '</div>' : '') . '</section>';
+    return '<section class="nws-side" aria-label="' . e($title) . '"><h2 class="nws-side-title">' . e($title) . '</h2>' . $body
+        . ($footer !== '' ? '<div class="mt-4">' . $footer . '</div>' : '') . '</section>';
 }
 
-/** Help / contact sidebar card with the CTA system (Request a Callback = soft, Apply = primary). */
-function ne_help_card(string $title = 'Have a question?', string $text = 'Our team will help you with admissions, examinations and campus updates.'): string
+/** Contact card: phone, e-mail, office hours, call-back request. */
+function ne_help_card(string $title = 'Have a question?', string $text = 'Call or write to the office during working hours.'): string
 {
     $phone = (string) setting('phone', '+91 9955446477');
     $email = (string) setting('email', 'info@gimt.ac.in');
+    $hours = trim((string) setting('office_hours', 'Mon - Sat, 9:00 AM - 6:00 PM'));
     $modal = setting('site_enquiry_tab', '1') === '1' ? ' data-modal-open="#enquiry-modal" aria-haspopup="dialog"' : '';
-    return '<section class="relative overflow-hidden rounded-[22px] bg-brand-900 p-6 text-white/80" aria-label="' . e($title) . '">'
-        . '<span class="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full border-[14px] border-white/5" aria-hidden="true"></span>'
-        . '<h2 class="font-display text-lg font-bold text-white">' . e($title) . '</h2><p class="mt-1.5 text-sm leading-relaxed">' . e($text) . '</p>'
-        . '<ul class="mt-4 space-y-2 text-sm">'
-        . '<li><a href="' . e(site_tel($phone)) . '" class="inline-flex items-center gap-2 font-semibold text-white hover:text-accent-300">' . icon('phone', 'h-4 w-4 text-accent-300') . e($phone) . '</a></li>'
-        . '<li><a href="mailto:' . e($email) . '" class="inline-flex items-center gap-2 font-semibold text-white [overflow-wrap:anywhere] hover:text-accent-300">' . icon('mail', 'h-4 w-4 text-accent-300') . e($email) . '</a></li></ul>'
-        . '<div class="mt-5 flex flex-wrap gap-2.5"><a href="' . e(site_url('contact?type=admission#message')) . '" class="btn btn-callback btn-sm"' . $modal . '>' . icon('phone', 'h-4 w-4') . 'Request a Callback</a>'
-        . '<a href="' . e(cms_link((string) setting('header_cta_url', '/apply'))) . '" class="btn btn-apply btn-sm">Apply for Admission' . icon('arrow-right', 'h-4 w-4') . '</a></div></section>';
+    return '<section class="card p-5" aria-label="' . e($title) . '"><h2 class="font-display text-[17px] font-bold text-brand-900">' . e($title) . '</h2>'
+        . '<p class="mt-1.5 text-[14.5px] leading-relaxed text-slate-600">' . e($text) . '</p>'
+        . '<ul class="cp-contact">'
+        . '<li>' . icon('phone', 'h-4 w-4') . '<a href="' . e(site_tel($phone)) . '">' . e($phone) . '</a></li>'
+        . '<li>' . icon('mail', 'h-4 w-4') . '<a href="mailto:' . e($email) . '">' . e($email) . '</a></li>'
+        . ($hours !== '' ? '<li>' . icon('clock', 'h-4 w-4') . '<span>' . e($hours) . '</span></li>' : '') . '</ul>'
+        . '<a href="' . e(site_url('contact?type=admission#message')) . '" class="btn btn-secondary btn-sm mt-4"' . $modal . '>Request a Callback</a></section>';
 }
 
 /**

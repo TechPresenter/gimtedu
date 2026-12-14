@@ -1301,11 +1301,11 @@ form.is-success .newsletter-field { @apply border-emerald-400; }
 .epop-title { margin-top: .55rem; padding-right: 2.5rem; font-family: theme('fontFamily.display'); font-size: clamp(1.55rem, 1.2rem + 1.2vw, 2rem); font-weight: 800; line-height: 1.12; letter-spacing: -.025em; color: rgb(var(--brand-900, 11 42 91)); }
 .epop-sub { margin-top: .5rem; font-size: 14px; line-height: 1.55; color: #4A5568; text-wrap: pretty; }
 .epop-form { margin-top: 1.1rem; }
-.epop .enquiry-plain .form-input { border-color: #E2DAD0; background: #FAF8F5; border-radius: 12px; font-size: 14.5px; color: #0f172a; box-shadow: none; }
+.epop .enquiry-plain .form-input { border-color: #E2DAD0; background-color: #FAF8F5; border-radius: 12px; font-size: 14.5px; color: #0f172a; box-shadow: none; }
 /* 44 px touch targets in the popup (fallback and island alike): text inputs / selects, and the number input of the phone field */
 .epop .enquiry-plain .form-input:not(.phone-field), .epop .enquiry-plain .phone-field input { padding-top: 11px; padding-bottom: 11px; }
 .epop .enquiry-plain select.form-input { min-height: 44px; }
-.epop .enquiry-plain .form-input:focus, .epop .enquiry-plain .form-input:focus-within { border-color: rgb(var(--accent-500, 240 90 40)); background: #fff; --tw-ring-color: rgb(var(--accent-500, 240 90 40) / .16); }
+.epop .enquiry-plain .form-input:focus, .epop .enquiry-plain .form-input:focus-within { border-color: rgb(var(--accent-500, 240 90 40)); background-color: #fff; --tw-ring-color: rgb(var(--accent-500, 240 90 40) / .16); }
 .epop .enquiry-plain .phone-field select { background: rgba(255, 201, 60, .22); }
 .epop .enquiry-plain .enquiry-consent, .epop .enquiry-plain label.text-sm { font-size: 12.5px; line-height: 1.45; color: #4A5568; }
 .epop .enquiry-plain .btn-accent { padding-top: .9rem; padding-bottom: .9rem; font-size: 15.5px; box-shadow: 0 16px 30px -16px rgb(var(--accent-600, 208 62 22) / .9); }
@@ -2005,7 +2005,7 @@ li:last-child > .mega-filter { border-bottom-color: transparent; }
 .btn { --btn-overlay: rgb(var(--brand-900, 11 42 91)); --btn-hover-text: #fff; --btn-shadow: rgb(var(--brand-900, 11 42 91) / .4); }
 .btn::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--btn-overlay); transform: scaleX(0); transform-origin: left center; transition: transform .26s cubic-bezier(.2, .8, .2, 1); pointer-events: none; }
 .btn:not(:disabled):not([aria-disabled="true"]):hover::before, .btn:not(:disabled):focus-visible::before, .btn:not(:disabled):active::before { transform: scaleX(1); }
-.btn:not(:disabled):not([aria-disabled="true"]):hover, .btn:not(:disabled):focus-visible, .btn:not(:disabled):active { color: var(--btn-hover-text); box-shadow: 0 14px 26px -14px var(--btn-shadow); }
+.btn:not(:disabled):not([aria-disabled="true"]):hover, .btn:not(:disabled):active { color: var(--btn-hover-text); box-shadow: 0 14px 26px -14px var(--btn-shadow); }
 .btn-success, .btn-accent, .btn-orange, .btn-apply { --btn-overlay: rgb(var(--brand-900, 11 42 91)); --btn-shadow: rgb(var(--brand-900, 11 42 91) / .5); }
 .btn-primary, .btn-navy, .btn-ink, .btn-explore { --btn-overlay: rgb(var(--accent-600, 208 62 22)); --btn-shadow: rgb(var(--accent-600, 208 62 22) / .5); }
 .btn-outline, .btn-brochure, .btn-secondary { --btn-overlay: rgb(var(--brand-900, 11 42 91)); }

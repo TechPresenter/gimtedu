@@ -6,7 +6,7 @@
  *     contact) holding the hero copy their templates read
  *   - menus: every location, identical to the fallback links of includes/navbar.php and includes/footer.php
  *     (cms_menu_fallback()); the Programs mega menu is auto-filled from the programs table by the website
- *   - homepage_sections: all 14 sections with the home page mockup content (cms_default_sections())
+ *   - homepage_sections: all 15 sections with the home page mockup content (cms_default_sections())
  *   - seo_settings: the main public routes and the content pages
  * Re-runnable: clears the tables it owns completely (menu_items, menus, homepage_sections) and resets only ITS OWN pages
  * (matched by slug, updated in place so their ids — and links such as /admin/cms/pages/1/builder — stay stable) plus the
@@ -264,7 +264,7 @@ return function (array $opts): void {
     foreach (db_all('SELECT id, slug, is_system FROM pages') as $p) {
         $bySlug[$p['slug']] = $p;
     }
-    $names = ['header' => 'Main Navigation', 'footer_quick' => 'Footer — Institute', 'footer_academics' => 'Footer — Programs', 'footer_admissions' => 'Footer — Admissions',
+    $names = ['header' => 'Main Navigation', 'header_quick' => 'Second Bar', 'footer_quick' => 'Footer — Institute', 'footer_academics' => 'Footer — Programs', 'footer_admissions' => 'Footer — Admissions',
         'footer_support' => 'Footer — Student Corner', 'legal' => 'Footer — Legal', 'topbar' => 'Top Bar Links', 'mobile' => 'Mobile Drawer'];
     foreach ($names as $location => $name) {
         $items = $location === 'mobile' ? [] : cms_menu_link_pages(cms_menu_fallback($location), $bySlug);
@@ -294,7 +294,7 @@ return function (array $opts): void {
              'potentialAction' => ['@type' => 'SearchAction', 'target' => $site . 'search?q={search_term_string}', 'query-input' => 'required name=search_term_string']]],
         '/about' => ['About GIMT Noida — Our Story, Vision & Mission', 'About Global Institute of Management & Technology (GIMT), Sector 18, Noida: our story, vision and mission, and the programs we offer.',
             'about GIMT Noida, GIMT vision and mission, Global Institute of Management and Technology', 'campus-building.jpg', 'index,follow', 0.8, 'monthly', ['@context' => 'https://schema.org', '@type' => 'AboutPage', 'name' => 'About GIMT', 'url' => $site . 'about']],
-        '/office-network' => ['GIMT All India Offices – National & Zonal Office Network', "Explore GIMT Group of Institutes' proposed All India office network, including six zonal headquarters, state offices and regional expansion plans.",
+        '/office-network' => ['GIMT Zones: All India Zone-Wise Office Network', "See GIMT Group of Institutes' proposed zone-wise office network on a map of India: six zonal offices, 31 state and UT offices, structure and roadmap.",
             'GIMT office network, GIMT zonal offices, GIMT state offices, GIMT Group of Institutes', 'assets/images/og/gimt-share.jpg', 'index,follow', 0.6, 'monthly', null],
         '/hostel' => ['GIMT Hostel (Proposed) – Register Your Interest', 'A hostel for GIMT students is proposed. See the current status, register your interest free of charge and check what to look at before you rent a room in Noida.',
             'GIMT hostel, GIMT Noida hostel, student accommodation Sector 18 Noida', 'assets/images/og/gimt-share.jpg', 'index,follow', 0.6, 'monthly', null],

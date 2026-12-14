@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { ArrowDown, ChevronDown, Phone, RotateCcw, Search, X } from 'lucide-react';
+import { ArrowRight, Phone, RotateCcw, Search, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useDebounced, useStaticMode } from '../lib/hooks';
 import type { IslandBaseProps } from '../lib/types';
@@ -56,13 +56,13 @@ interface Card {
 }
 
 /**
- * Course Finder: search + stream / degree / duration / eligibility filters + quick-pick pills over the server-rendered
+ * Course Finder: search + department / duration / eligibility filters + level and subject pills over the server-rendered
  * program cards (slot "items", each wrapper carries data-stream/level/duration/elig/cat/search). Facet counts, removable
  * filter tags, URL-synced state (?stream=&level=&duration=&elig=&cat=&q=), FLIP-animated grid, "Show all" expansion,
  * empty state with a counsellor callback. Links such as <a data-finder-stream="cse"> anywhere on the page set the
  * stream filter and scroll here.
  */
-export default function CourseFinder({ streams, levels, durations, eligibility, quick, initial, limit, total, counsellorUrl, slots }: CourseFinderProps) {
+export default function CourseFinder({ streams, levels, durations, eligibility, quick, initial, limit, total, counsellorUrl, allUrl, slots }: CourseFinderProps) {
   const cards = useMemo<Card[]>(
     () =>
       (slots?.items ?? []).map((s, i) => ({
@@ -195,74 +195,41 @@ export default function CourseFinder({ streams, levels, durations, eligibility, 
     f.cat ? { key: 'cat' as const, label: quick.find((p) => p.cat === f.cat)?.label ?? f.cat } : null,
   ].filter((t): t is { key: keyof Filters; label: string } => t !== null);
 
+  const levelChips = quick.some((p) => p.level);
   const select = (name: keyof Filters, label: string, list: Option[]) => (
-    <label className="relative block min-w-0">
-      <span className="sr-only">{label}</span>
-      <select
-        name={name}
-        value={f[name]}
-        onChange={(e) => update({ [name]: e.target.value } as Partial<Filters>)}
-        className={clsx(
-          'h-12 w-full cursor-pointer appearance-none truncate rounded-full border bg-white pl-4 pr-8 text-[13.5px] font-semibold shadow-sm sm:text-[14px] transition focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-accent-500/10',
-          f[name] ? 'border-brand-900 text-brand-900 ring-1 ring-inset ring-brand-900' : 'border-warm-2 text-brand-900 hover:border-[#E2DAD0]',
-        )}
-      >
-        <option value="">{label}: All</option>
-        {list.map((o) => {
-          const n = count(name, o.value);
-          return (
-            <option key={o.value} value={o.value}>
-              {o.label} ({n})
-            </option>
-          );
-        })}
+    <label className="finder-field">
+      <span>{label}</span>
+      <select name={name} value={f[name]} onChange={(e) => update({ [name]: e.target.value } as Partial<Filters>)} className={clsx(f[name] && 'is-set')}>
+        <option value="">Any {label.toLowerCase()}</option>
+        {list.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label} ({count(name, o.value)})
+          </option>
+        ))}
       </select>
-      <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
     </label>
   );
 
   return (
     <div ref={rootRef} className="course-finder scroll-mt-28">
-      <form
-        className="grid grid-cols-2 gap-2.5 rounded-[26px] border border-warm-2 bg-white/80 p-2.5 shadow-[0_18px_40px_-30px_rgba(7,26,59,.35)] sm:gap-3 sm:p-3 lg:grid-cols-[minmax(0,1.5fr)_repeat(4,minmax(0,1fr))_auto]"
-        role="search"
-        aria-label="Find a course"
-        onSubmit={(e) => e.preventDefault()}
-      >
-        <label className="relative col-span-2 block min-w-0 lg:col-span-1">
+      <form className="finder-bar" role="search" aria-label="Find a program" onSubmit={(e) => e.preventDefault()}>
+        <label className="finder-search">
           <span className="sr-only">Search programs</span>
-          <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
-          <input
-            type="search"
-            name="q"
-            value={f.q}
-            onChange={(e) => update({ q: e.target.value })}
-            placeholder="Search a course, e.g. MBA"
-            autoComplete="off"
-            className="h-12 w-full rounded-full border border-warm-2 bg-white pl-11 pr-10 text-[14px] text-brand-900 shadow-sm placeholder:text-slate-400 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-accent-500/10 [&::-webkit-search-cancel-button]:hidden"
-          />
-          {f.q && (
-            <button type="button" onClick={() => update({ q: '' })} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-slate-400 hover:bg-warm hover:text-brand-900" aria-label="Clear search">
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          )}
+          <Search aria-hidden="true" />
+          <input type="search" name="q" value={f.q} onChange={(e) => update({ q: e.target.value })} placeholder="Search a program, e.g. MBA" autoComplete="off" />
         </label>
-        {select('stream', 'Stream', streams)}
-        {select('level', 'Degree', levels)}
+        {select('stream', 'Department', streams)}
         {select('duration', 'Duration', durations)}
         {select('elig', 'Eligibility', eligibility)}
-        <button type="button" onClick={reset} disabled={!active} className={clsx('btn btn-explore col-span-2 h-12 lg:col-span-1', !active && 'max-lg:hidden')}>
-          <RotateCcw className="h-4 w-4" aria-hidden="true" />
-          Reset
-        </button>
+        {!levelChips && select('level', 'Level', levels)}
       </form>
 
       {quick.length > 0 && (
-        <div className="pill-row scrollbar-none mt-5" role="group" aria-label="Quick picks">
+        <div className="pill-row scrollbar-none mt-4" role="group" aria-label="Quick picks">
           {quick.map((p) => {
             const on = quickActive(p);
             return (
-              <button key={p.key} type="button" onClick={() => pickQuick(p)} aria-pressed={on} className={clsx('chip !py-2 !text-[14px]', on && 'chip-active')}>
+              <button key={p.key} type="button" onClick={() => pickQuick(p)} aria-pressed={on} className={clsx('chip', on && 'chip-active')}>
                 {p.label}
               </button>
             );
@@ -270,9 +237,9 @@ export default function CourseFinder({ streams, levels, durations, eligibility, 
         </div>
       )}
 
-      <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <p className="text-[14px] font-semibold text-slate-600" aria-live="polite" aria-atomic="true">
-          <span className="font-display text-lg font-extrabold text-brand-900">{visible.length}</span> {visible.length === 1 ? 'program' : 'programs'} found
+      <div className="finder-results">
+        <p className="finder-count" aria-live="polite" aria-atomic="true">
+          {visible.length} {visible.length === 1 ? 'program' : 'programs'}
           {!active && <span className="sr-only"> out of {total}</span>}
         </p>
         {tags.length > 0 && (
@@ -282,7 +249,7 @@ export default function CourseFinder({ streams, levels, durations, eligibility, 
                 <button
                   type="button"
                   onClick={() => update({ [t.key]: '' } as Partial<Filters>)}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-brand-900 py-1 pl-3 pr-2 text-[12.5px] font-semibold text-white transition hover:bg-brand-800"
+                  className="finder-tag"
                 >
                   {t.label}
                   <X className="h-3.5 w-3.5 opacity-80" aria-hidden="true" />
@@ -290,6 +257,12 @@ export default function CourseFinder({ streams, levels, durations, eligibility, 
                 </button>
               </li>
             ))}
+            <li>
+              <button type="button" onClick={reset} className="finder-reset">
+                <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                Clear all
+              </button>
+            </li>
           </ul>
         )}
       </div>
@@ -301,7 +274,7 @@ export default function CourseFinder({ streams, levels, durations, eligibility, 
       </div>
 
       {visible.length === 0 && (
-        <div className="empty-state mt-4 rounded-[22px] border border-dashed border-[#E2DAD0] bg-white">
+        <div className="empty-state mt-4 rounded-2xl border border-dashed border-[#E2DAD0] bg-white">
           <span className="empty-state-icon">
             <Search className="h-6 w-6" aria-hidden="true" />
           </span>
@@ -329,19 +302,26 @@ export default function CourseFinder({ streams, levels, durations, eligibility, 
       )}
 
       {!active && !expanded && visible.length > limit && (
-        <div className="mt-10 flex justify-center">
-          <button
-            type="button"
-            className="btn btn-brochure"
-            onClick={() => {
-              snapshot();
-              setExpanded(true);
-              window.setTimeout(() => gridRef.current?.querySelectorAll<HTMLElement>('[data-card-key]')[limit]?.querySelector<HTMLElement>('h3 a')?.focus({ preventScroll: true }), 50);
-            }}
-          >
-            Show all {visible.length} programs
-            <ArrowDown className="h-4 w-4" aria-hidden="true" />
-          </button>
+        <div className="mt-8 flex justify-center">
+          {allUrl ? (
+            <a href={allUrl} className="btn btn-brochure">
+              View all {visible.length} programs
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </a>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-brochure"
+              onClick={() => {
+                snapshot();
+                setExpanded(true);
+                window.setTimeout(() => gridRef.current?.querySelectorAll<HTMLElement>('[data-card-key]')[limit]?.querySelector<HTMLElement>('h3 a')?.focus({ preventScroll: true }), 50);
+              }}
+            >
+              View all {visible.length} programs
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
       )}
     </div>

@@ -1,11 +1,11 @@
 <?php
 /**
- * Design v3 footer: navy CTA card on a warm-grey backdrop (cta_band), large white rounded footer card (logo + contact
- * blocks, bold column headings from CMS menus, round social icons, newsletter mini form, expandable "All Programs"
- * directory grouped by department), copyright + developer credit on the warm grey (links use the orange-red hover
- * overlay), floating widgets (WhatsApp "Chat" tab or round button + call button, desktop "Enquire Now" pill + modal,
- * mobile admission bar, back-to-top), the cookie consent banner + preferences (includes/partials/consent.php; "Cookie
- * settings" link in the legal bar) and the site bundle scripts.
+ * Website footer (Design v3.1, owner request 2026-12-13: layout of laxyamacademy.com in the colours of the GIMT logo, blue
+ * #001878 + gold; styles in assets/css/src/refine-footer.css) with the CTA card above it — newsletter band with the
+ * admission helpline, brand column (logo on a white card), four CMS menu columns (accordions on phones), contact column with
+ * icon tiles, "All programs and specialisations" directory, legal links, copyright bar + credit + visitor counter. Also renders the contact
+ * rail (call · WhatsApp · enquiry on the right page edge from 1024 px), the enquiry modal, the mobile admission bar,
+ * back-to-top, the cookie consent banner + preferences (includes/partials/consent.php) and the site bundle scripts.
  * Rendered via site_footer($opts) — keys documented on site_footer() in includes/config.php.
  */
 $opts = $GLOBALS['__site_footer'] ?? [];
@@ -13,11 +13,17 @@ $page = $GLOBALS['__site_page'] ?? [];
 $name = institute_name();
 $minimal = ($opts['footer'] ?? 'full') === 'minimal';
 $showCta = ($opts['cta'] ?? true) !== false && !$minimal;
-$legal = site_menu('legal') ?: [['title' => 'Privacy Policy', 'url' => '/privacy-policy'], ['title' => 'Terms & Conditions', 'url' => '/terms-and-conditions'], ['title' => 'Refund Policy', 'url' => '/refund-policy'], ['title' => 'Cookie Policy', 'url' => '/cookie-policy'], ['title' => 'Accessibility', 'url' => '/accessibility']];
-// The "Policies & Disclosures" hub (all policies) is always reachable from the legal bar once it is published.
-if (!array_filter($legal, fn ($l) => rtrim((string) ($l['url'] ?? ''), '/') === '/policies') && function_exists('seo_path_exists') && seo_path_exists('/policies')) {
-    $legal[] = ['title' => 'All Policies', 'url' => '/policies'];
-}
+// links: CMS › Menus, else the built-in lists of cms_menu_fallback()
+$footerMenu = function (string $location): array {
+    if ($items = site_menu($location)) {
+        return $items;
+    }
+    require_once APP_ROOT . '/app/services/cms.php';
+    return site_menu_visible(cms_menu_fallback($location));
+};
+$legal = $footerMenu('legal');
+// The six policies up to the Disclaimer (owner decision 2026-12-14); the other policies are linked from every policy page
+// and from /policies. "Cookie settings" (changing one's consent) stands right after the Cookie Policy.
 $cookieLink = function_exists('consent_settings_link') ? consent_settings_link() : '';
 $copyright = str_replace('{year}', date('Y'), setting('copyright_text', '© {year} Global Institute of Management & Technology (GIMT). All Rights Reserved.'));
 // group name first (Settings › Website › Footer › Group name before the copyright; owner request 2026-11-12)
@@ -50,10 +56,10 @@ $chatStyle = (string) ($opts['chat'] ?? setting('site_chat_style', 'tab'));
 
 <?php if ($showCta): ?>
 <?= cta_band([
-    'title' => $opts['cta_title'] ?? 'Ready to Build a Brighter Future?',
+    'title' => $opts['cta_title'] ?? 'Ready to build a brighter future?',
     'highlight' => $opts['cta_highlight'] ?? false,
     // yellow-gold marker on the key phrase of the default title (pages may pass cta_gold for their own title)
-    'gold' => $opts['cta_gold'] ?? (isset($opts['cta_title']) || isset($opts['cta_highlight']) ? false : 'Brighter Future'),
+    'gold' => $opts['cta_gold'] ?? (isset($opts['cta_title']) || isset($opts['cta_highlight']) ? false : 'brighter future'),
     'text' => $opts['cta_text'] ?? 'Join GIMT and take the next step towards your academic and professional success.',
     'primary' => $opts['cta_primary'] ?? ['label' => 'Apply for Admission', 'url' => '/apply'],
     'secondary' => $opts['cta_secondary'] ?? ['label' => 'Download Brochure', 'url' => '/programs?brochure=1', 'icon' => 'download'],
@@ -81,10 +87,10 @@ $chatStyle = (string) ($opts['chat'] ?? setting('site_chat_style', 'tab'));
 </footer>
 <?php else:
     $cols = [
-        'Institute' => site_menu('footer_quick') ?: [['title' => 'About GIMT', 'url' => '/about'], ['title' => 'Vision & Mission', 'url' => '/vision-mission'],['title' => 'Our Faculty', 'url' => '/faculty'], ['title' => 'Office Network', 'url' => '/office-network'], ['title' => 'Contact Us', 'url' => '/contact']],
-        'Programs' => site_menu('footer_academics') ?: [['title' => 'All Programs', 'url' => '/programs'], ['title' => 'Undergraduate', 'url' => '/programs?category=ug'], ['title' => 'Postgraduate', 'url' => '/programs?category=pg'], ['title' => 'Diploma', 'url' => '/programs?category=diploma'], ['title' => 'Certificate Courses', 'url' => '/certifications'], ['title' => 'Academics', 'url' => '/academics']],
-        'Admissions' => site_menu('footer_admissions') ?: [['title' => 'Admission Process', 'url' => '/admissions#process'], ['title' => 'Apply Online', 'url' => '/apply'], ['title' => 'Fees & Scholarships', 'url' => '/admissions#fees'], ['title' => 'Scholarships', 'url' => '/admissions#scholarships'], ['title' => 'Enquire Now', 'url' => '/admissions#enquiry'], ['title' => 'Verify Certificate', 'url' => '/verify-certificate']],
-        'Student Corner' => site_menu('footer_support') ?: [['title' => 'Student Portal', 'url' => '/portal/student/login'], ['title' => 'Faculty Portal', 'url' => '/portal/faculty/login'], ['title' => 'Campus Life', 'url' => '/campus'], ['title' => 'Placements', 'url' => '/placement'], ['title' => 'Notices', 'url' => '/notices'], ['title' => 'FAQs', 'url' => '/faq']],
+        'Institute' => $footerMenu('footer_quick'),
+        'Programs' => $footerMenu('footer_academics'),
+        'Admissions' => $footerMenu('footer_admissions'),
+        'Student Corner' => $footerMenu('footer_support'),
     ];
     // level / department landing pages (/programs/undergraduate, /programs/{department}): the footer's level links and the
     // directory's department headings point to them (the old ?category= filter links are rewritten when a page exists)
@@ -113,97 +119,131 @@ $chatStyle = (string) ($opts['chat'] ?? setting('site_chat_style', 'tab'));
         $byDept[$certGroup !== '' ? 'Certificate Courses — ' . site_cert_groups()[$certGroup]['label'] : ($p['department_name'] ?: program_level_label($p['level']))][] = $p;
     }
     ?>
-<footer class="footer-v2<?= $showCta ? ' !pt-6' : '' ?>" aria-labelledby="footer-heading">
+<footer class="site-footer" aria-labelledby="footer-heading">
   <h2 id="footer-heading" class="sr-only">Footer</h2>
+  <?php
+  $hours = trim((string) setting('office_hours', ''));
+  $address = trim((string) setting('address', 'Wave One, 36th Floor, L-2A, Pocket G, Sector 18, Noida, Uttar Pradesh - 201301'));
+  $admitText = trim((string) setting('admissions_open_text', ''));
+  $waLink = site_whatsapp_url();
+  // no line break inside "L-2A" or between "6:00" and "PM"
+  $keep = fn (string $s): string => e(preg_replace(['/(?<=\w)-(?=\w)/u', '/(\d) (AM|PM)\b/', '/ - (?=\d)/'], ["\u{2060}-\u{2060}", "$1\u{00A0}$2", "\u{00A0}-\u{2060}\u{00A0}\u{2060}"], $s) ?? $s);
+  $path = fn (array $l): string => '/' . trim((string) ($l['url'] ?? ''), '/');
+  ?>
   <div class="container-site">
-    <div class="footer-card">
-      <div class="grid gap-x-8 gap-y-10 lg:grid-cols-12">
-        <div class="lg:col-span-4">
-          <a href="<?= e(site_url('')) ?>" class="inline-flex" aria-label="<?= e(institute_name()) ?> - Home">
-            <img src="<?= e(logo_url()) ?>" alt="GIMT logo" class="logo-on-light h-[72px] w-auto" loading="lazy" width="203" height="72">
-            <?php if (site_theme_toggle_enabled() || site_theme_default() !== 'light'): ?><img src="<?= e(logo_url(true)) ?>" alt="GIMT logo" class="logo-on-dark h-[72px] w-auto" loading="lazy" width="203" height="72"><?php endif; ?>
-          </a>
-          <p class="footer-tagline"><?= e(setting('tagline', 'Education • Innovation • Opportunity')) ?></p>
-          <ul class="mt-5 space-y-3">
-            <?php if ($addr = setting('address')): ?><li class="footer-contact"><?= icon('map-pin', '') ?><span><?= e($addr) ?></span></li><?php endif; ?>
-            <li class="footer-contact"><?= icon('phone', '') ?><a href="<?= e(site_tel($fPhone)) ?>" class="hover:text-accent-700"><?= e($fPhone) ?></a></li>
-            <li class="footer-contact"><?= icon('mail', '') ?><a href="mailto:<?= e($fEmail) ?>" class="break-all hover:text-accent-700"><?= e($fEmail) ?></a></li>
-            <?php if ($hours = setting('office_hours')): ?><li class="footer-contact"><?= icon('clock', '') ?><span><?= e($hours) ?></span></li><?php endif; ?>
-          </ul>
-          <?php $waLink = site_whatsapp_url(); if ($social || $waLink): ?>
-            <div class="mt-6 flex flex-wrap gap-2.5">
-              <?php foreach ($social as $ic => $url): ?>
-                <a href="<?= e($url) ?>" target="_blank" rel="noopener noreferrer" class="social-btn" aria-label="<?= e(['facebook' => 'Facebook', 'instagram' => 'Instagram', 'linkedin' => 'LinkedIn', 'youtube' => 'YouTube', 'x-twitter' => 'X (Twitter)'][$ic] ?? ucfirst($ic)) ?> (opens in a new tab)"><?= icon($ic, 'h-4 w-4') ?></a>
-              <?php endforeach; ?>
-              <?php if ($waLink): ?><a href="<?= e($waLink) ?>" target="_blank" rel="noopener" class="social-btn social-btn-wa" aria-label="Chat with us on WhatsApp (opens in a new tab)"><?= icon('whatsapp-brand', 'h-[18px] w-[18px]') ?></a><?php endif; ?>
-            </div>
-          <?php endif; ?>
+    <section class="footer-alerts" aria-labelledby="footer-alerts-title">
+      <div>
+        <p class="footer-chip"><?= icon('bell', 'h-3.5 w-3.5') ?>Admission alerts</p>
+        <h3 id="footer-alerts-title">Never miss an admission update</h3>
+        <p>Get admission dates, notices and campus news in your inbox.</p>
+      </div>
+      <form class="footer-news" data-ajax-form<?= site_secure_form_attrs('newsletter') ?> action="<?= e(base_url('api/public/newsletter')) ?>" method="post" data-success="Thank you for subscribing! Please check your inbox to confirm.">
+        <?= csrf_field() ?><?= site_secure_form_fields() ?>
+        <input type="hidden" name="source" value="footer">
+        <label for="newsletter-email" class="sr-only">Email address</label>
+        <div class="newsletter-field">
+          <?= icon('mail', 'h-5 w-5') ?>
+          <input id="newsletter-email" name="email" type="email" required placeholder="Your email address" autocomplete="email">
+          <button class="btn" type="submit"><?= icon('send', 'h-4 w-4') ?>Subscribe</button>
         </div>
-        <div class="grid grid-cols-2 gap-x-6 gap-y-9 sm:grid-cols-4 lg:col-span-8">
-          <?php foreach ($cols as $heading => $links): ?>
-            <div>
-              <h3 class="footer-heading"><?= e($heading) ?></h3>
-              <ul class="mt-4 space-y-2.5">
-                <?php foreach ($links as $l): ?><li><a href="<?= e(cms_link($l['url'] ?? '#')) ?>" class="footer-link"><?= e($l['title']) ?></a></li><?php endforeach; ?>
+        <p class="form-error" data-error-for="email"></p>
+        <p class="form-message" data-form-message></p>
+        <p class="footer-consent">By subscribing you agree to receive emails from GIMT. Unsubscribe anytime. <a href="<?= e(site_url('privacy-policy')) ?>">Privacy Policy</a></p>
+      </form>
+      <a href="<?= e(site_tel($fPhone)) ?>" class="footer-helpline">
+        <span class="footer-helpline-icon"><?= icon('phone', 'h-5 w-5') ?></span>
+        <span><small>Admission Helpline</small><strong><?= e($fPhone) ?></strong><?php if ($hours !== ''): ?><small><?= e($hours) ?></small><?php endif; ?></span>
+      </a>
+    </section>
+
+    <div class="footer-top">
+      <div class="footer-brand">
+        <a href="<?= e(site_url('')) ?>" class="footer-logo" aria-label="<?= e($name) ?> - Home"><img src="<?= e(logo_url()) ?>" alt="GIMT logo" loading="lazy" width="169" height="60"></a>
+        <p class="footer-tagline"><?= e(setting('tagline', 'Education • Innovation • Opportunity')) ?></p>
+        <?php if ($admitText !== ''): ?><a href="<?= e(site_url('admissions-open')) ?>" class="footer-chip footer-chip-gold"><?= icon('graduation-cap', 'h-4 w-4') ?><?= e($admitText) ?></a><?php endif; ?>
+        <p class="footer-about"><?= e(setting('footer_about', 'Undergraduate, postgraduate, diploma and certificate programs in management, technology and professional skills, taught in Noida.')) ?></p>
+        <?php if ($social): ?>
+          <p class="footer-follow">Follow us</p>
+          <div class="footer-social">
+            <?php foreach ($social as $ic => $url): ?>
+              <a href="<?= e($url) ?>" target="_blank" rel="noopener noreferrer" class="topbar-social is-<?= e($ic) ?>" aria-label="<?= e(['facebook' => 'Facebook', 'instagram' => 'Instagram', 'linkedin' => 'LinkedIn', 'youtube' => 'YouTube', 'x-twitter' => 'X (Twitter)'][$ic] ?? ucfirst($ic)) ?> (opens in a new tab)"><?= icon($ic, 'h-4 w-4') ?></a>
+            <?php endforeach; ?>
+          </div>
+        <?php endif; ?>
+      </div>
+      <?php $accents = ['Institute' => ['sky', 'landmark'], 'Programs' => ['violet', 'graduation-cap'], 'Admissions' => ['orange', 'clipboard-check'], 'Student Corner' => ['green', 'users']];
+      foreach ($cols as $heading => $links):
+          [$accent, $hIcon] = $accents[$heading] ?? ['gold', 'circle-dot'];
+          // the application link opens its column as a gold button, the link to all programs closes it as "All programs →"
+          $first = array_filter($links, fn ($l) => $path($l) === '/apply');
+          $last = array_filter($links, fn ($l) => $path($l) === '/programs');
+          $rest = array_diff_key($links, $first, $last); ?>
+        <details class="footer-col fa-<?= $accent ?>" open>
+          <summary><h3 class="footer-heading"><span class="footer-hicon"><?= icon($hIcon, 'h-[18px] w-[18px]') ?></span><?= e($heading) ?></h3><?= icon('chevron-down', 'h-[18px] w-[18px]') ?></summary>
+          <ul class="footer-links">
+            <?php foreach ($first as $l): ?><li><a class="footer-pill" href="<?= e(cms_link($l['url'])) ?>"><span><?= icon('file-text', 'h-3.5 w-3.5') ?></span><?= e($l['title']) ?></a></li><?php endforeach; ?>
+            <?php foreach ($rest as $l): ?><li><a href="<?= e(cms_link($l['url'] ?? '#')) ?>"><?= e($l['title']) ?></a></li><?php endforeach; ?>
+            <?php foreach ($last as $l): ?><li><a class="footer-more" href="<?= e(cms_link($l['url'])) ?>"><?= e($l['title']) ?><?= icon('arrow-right', 'h-4 w-4') ?></a></li><?php endforeach; ?>
+          </ul>
+        </details>
+      <?php endforeach; ?>
+      <div class="footer-contact-col fa-pink">
+        <h3 class="footer-heading"><span class="footer-hicon"><?= icon('phone', 'h-[18px] w-[18px]') ?></span>Contact Us</h3>
+        <dl class="footer-contacts">
+          <div><span class="footer-icon is-call"><?= icon('phone', 'h-[18px] w-[18px]') ?></span><div><dt>Call us</dt><dd><a href="<?= e(site_tel($fPhone)) ?>"><?= e($fPhone) ?></a></dd></div></div>
+          <?php if ($waLink): ?><div><span class="footer-icon is-wa"><?= icon('whatsapp-brand', 'h-5 w-5') ?></span><div><dt>WhatsApp</dt><dd><a href="<?= e($waLink) ?>" target="_blank" rel="noopener">Chat with us<span class="sr-only"> on WhatsApp (opens in a new tab)</span></a></dd></div></div><?php endif; ?>
+          <div><span class="footer-icon is-mail"><?= icon('mail', 'h-[18px] w-[18px]') ?></span><div><dt>Email</dt><dd><a href="mailto:<?= e($fEmail) ?>"><?= e($fEmail) ?></a></dd></div></div>
+          <?php if ($address !== ''): ?><div><span class="footer-icon is-map"><?= icon('map-pin', 'h-[18px] w-[18px]') ?></span><div><dt>Visit us</dt><dd><?= $keep($address) ?> <a class="footer-directions" href="https://www.google.com/maps/dir/?api=1&amp;destination=<?= e(rawurlencode($address)) ?>" target="_blank" rel="noopener">Get directions<?= icon('external-link', 'h-3.5 w-3.5') ?><span class="sr-only"> (opens Google Maps in a new tab)</span></a></dd></div></div><?php endif; ?>
+          <?php if ($hours !== ''): ?><div><span class="footer-icon is-time"><?= icon('clock', 'h-[18px] w-[18px]') ?></span><div><dt>Office hours</dt><dd><?= $keep($hours) ?></dd></div></div><?php endif; ?>
+        </dl>
+      </div>
+    </div>
+    <?php /* link columns: always open from 768 px, accordions on phones (without JavaScript they stay open) */ ?>
+    <script<?= site_nonce_attr() ?>>(function(){var q=window.matchMedia("(min-width:768px)"),d=document.querySelectorAll(".footer-col"),f=function(){for(var i=0;i<d.length;i++){d[i].open=q.matches;if(q.matches)d[i].firstElementChild.tabIndex=-1;else d[i].firstElementChild.removeAttribute("tabindex")}};f();q.addEventListener&&q.addEventListener("change",f)})()</script>
+
+    <?php if ($byDept): ?>
+    <div data-accordion="multi">
+      <details class="footer-dir">
+        <summary class="footer-dir-toggle">All programs and specialisations<?= icon('chevron-down', 'h-[18px] w-[18px]') ?></summary>
+        <div class="footer-dir-groups">
+          <?php foreach ($byDept as $dept => $list): ?>
+            <div class="footer-dir-group">
+              <h3><?= isset($deptUrl[$dept]) ? '<a href="' . e($deptUrl[$dept]) . '">' . e($dept) . '</a>' : e($dept) ?></h3>
+              <ul class="footer-dir-links">
+                <?php foreach ($list as $p): $url = site_url('programs/' . $p['slug']); ?>
+                  <li><a href="<?= e($url) ?>"><?= e($p['name']) ?><?= ($sfx = program_title_suffix($p)) !== '' ? ' (' . e($sfx) . ')' : '' ?></a></li>
+                  <?php foreach ($courses[(int) $p['id']] ?? [] as $c): ?><li><a href="<?= e($url) ?>#specializations"><?= e(str_replace(' - ', ' – ', $c['name'])) ?></a></li><?php endforeach; ?>
+                <?php endforeach; ?>
               </ul>
             </div>
           <?php endforeach; ?>
-          <form class="col-span-2 sm:col-span-4" data-ajax-form<?= site_secure_form_attrs('newsletter') ?> action="<?= e(base_url('api/public/newsletter')) ?>" method="post" data-success="Thank you for subscribing! Please check your inbox to confirm.">
-            <?= csrf_field() ?><?= site_secure_form_fields() ?>
-            <input type="hidden" name="source" value="footer">
-            <label for="newsletter-email" class="footer-heading block">Stay updated on admissions &amp; campus news</label>
-            <div class="newsletter-field mt-3 max-w-lg">
-              <?= icon('mail', 'h-4 w-4 shrink-0 text-slate-400') ?>
-              <input id="newsletter-email" name="email" type="email" required placeholder="Your email address" autocomplete="email">
-              <button class="btn btn-primary btn-sm" type="submit">Subscribe</button>
-            </div>
-            <p class="form-error" data-error-for="email"></p>
-            <p class="form-message max-w-lg" data-form-message></p>
-          </form>
         </div>
-      </div>
-
-      <?php if ($byDept): ?>
-      <div data-accordion="multi">
-        <details class="footer-dir">
-          <summary class="footer-dir-toggle">Show All Programs &amp; Specialisations<svg viewBox="0 0 10 6" class="h-[6px] w-[10px]" aria-hidden="true"><path d="M0 0h10L5 6z" fill="currentColor"/></svg></summary>
-          <div class="pb-2">
-            <?php foreach ($byDept as $dept => $list): ?>
-              <div class="footer-dir-group">
-                <h3><?= isset($deptUrl[$dept]) ? '<a href="' . e($deptUrl[$dept]) . '">' . e($dept) . '</a>' : e($dept) ?></h3>
-                <ul class="footer-dir-links">
-                  <?php foreach ($list as $p): $url = site_url('programs/' . $p['slug']); ?>
-                    <li><a href="<?= e($url) ?>"><?= e($p['name']) ?><?= ($sfx = program_title_suffix($p)) !== '' ? ' (' . e($sfx) . ')' : '' ?></a></li>
-                    <?php foreach ($courses[(int) $p['id']] ?? [] as $c): ?><li><a href="<?= e($url) ?>#specializations"><?= e(str_replace(' - ', ' – ', $c['name'])) ?></a></li><?php endforeach; ?>
-                  <?php endforeach; ?>
-                </ul>
-              </div>
-            <?php endforeach; ?>
-          </div>
-        </details>
-      </div>
-      <?php endif; ?>
+      </details>
     </div>
-    <div class="footer-bottom">
+    <?php endif; ?>
+  </div>
+  <nav aria-label="Legal" class="footer-legal">
+    <div class="container-site">
+      <?php foreach ($legal as $l):
+          $isCookie = rtrim((string) $l['url'], '/') === '/cookie-policy'; ?><a href="<?= e(cms_link($l['url'])) ?>"><?= e($l['title']) ?></a><?php if ($isCookie) { echo $cookieLink; $cookieLink = ''; } ?><?php endforeach; ?>
+      <?= $cookieLink ?>
+    </div>
+  </nav>
+  <div class="footer-base">
+    <div class="container-site"><div class="footer-bottom">
       <div class="footer-legal-copy"><p><?= $copyrightHtml ?></p><?= $creditHtml ?></div>
       <div class="footer-visitors"><?php if (is_file(__DIR__ . '/partials/visitor_counter.php')) { require_once __DIR__ . '/partials/visitor_counter.php'; echo visitor_counter(); } ?></div>
-      <nav aria-label="Legal" class="flex flex-wrap items-center justify-center gap-x-5 gap-y-1">
-        <?php foreach ($legal as $l): ?><a href="<?= e(cms_link($l['url'])) ?>"><?= e($l['title']) ?></a><?php endforeach; ?>
-        <?= $cookieLink ?>
-      </nav>
-    </div>
+    </div></div>
   </div>
 </footer>
 <?php endif; ?>
 
-<?php if ($wa && $chatStyle === 'button'): ?>
-<?= whatsapp_button() ?>
-<?php elseif ($wa && $chatStyle !== 'none'): ?>
-<a href="<?= e(site_tel($fPhone)) ?>" class="call-fab no-print" aria-label="Call admissions: <?= e($fPhone) ?>"><?= icon('phone', 'h-4 w-4') ?></a>
-<a href="<?= e($wa) ?>" target="_blank" rel="noopener" class="chat-tab no-print" aria-label="Chat with us on WhatsApp (opens in a new tab)"><span class="chat-tab-text" aria-hidden="true">Chat</span><?= icon('whatsapp-brand', 'h-7 w-7') ?></a>
-<?php endif; ?>
-<?php if ($enquiryTab): ?>
-<?= enquiry_tab() ?>
+<?php if (($page['header'] ?? '') !== 'minimal' && (($wa && $chatStyle !== 'none') || $enquiryTab)): ?>
+<div class="contact-rail no-print" role="group" aria-label="Contact GIMT">
+  <a href="<?= e(site_tel($fPhone)) ?>" aria-label="Call admissions: <?= e($fPhone) ?>" title="<?= e($fPhone) ?>"><?= icon('phone', 'h-[19px] w-[19px]') ?></a>
+  <?php if ($wa && $chatStyle !== 'none'): ?><a href="<?= e($wa) ?>" target="_blank" rel="noopener" class="is-wa" aria-label="Chat with us on WhatsApp (opens in a new tab)" title="WhatsApp"><?= icon('whatsapp-brand', 'h-[22px] w-[22px]') ?></a><?php endif; ?>
+  <?php if ($enquiryTab): ?><?= enquiry_tab() ?><?php endif; ?>
+</div>
 <?php endif; ?>
 <?php if ($renderModal): ?>
 <?= enquiry_modal(['source' => ($popupAuto > 0 ? 'enquiry-popup-' : 'enquiry-tab-') . preg_replace('/[^a-z0-9-]+/', '-', strtolower((string) $active)), 'auto' => $popupAuto]) ?>

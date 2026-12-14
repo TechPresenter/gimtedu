@@ -1,8 +1,8 @@
 <?php
 /**
- * Certificate Courses (/certifications) — hero, course explorer (ProgramExplorer island: group tiles + search,
- * ?group= / ?q= deep links) beside a sticky counselling sidebar, how certification works, why GIMT, certificate
- * verification strip, FAQs, CTA. Courses = active website programs of level Certificate, grouped by
+ * Certificate courses (/certifications) — hero, course explorer (ProgramExplorer island: group chips + search + count,
+ * ?group= / ?q= deep links, 8 courses first, ?all=1 = all) beside a counselling sidebar, how certification works, why
+ * GIMT + certificate verification, FAQs, CTA. Courses = active website programs of level Certificate, grouped by
  * site_cert_groups() (programs.category).
  */
 require __DIR__ . '/includes/config.php';
@@ -30,7 +30,7 @@ $faqs = [
     ['q' => 'How do I enrol?', 'a' => 'Open the course you like and click Apply Now: fill the online form, upload your documents and pay the ' . sa_application_fee() . ' application (registration) fee. ' . sa_admission_window() . '. You can also request a free call back with the form on this page, or call ' . setting('phone', '+91 9955446477') . '.'],
 ];
 
-$heroImg = 'assets/images/site/students-laptop.jpg';
+$heroImg = 'assets/images/site/students-atrium.jpg';
 site_header([
     'title' => site_fit_title(['Certificate Courses — Computer, Management, Soft Skills & AI', 'Certificate Courses at GIMT Noida', 'Certificate Courses']),
     'description' => site_meta_description('Explore ' . $n . ' short certificate courses at GIMT Noida in management & business, computers & technology, communication and soft skills, AI and career preparation' . ($range !== '' ? ' — ' . $range . ' each' : '') . ', with a QR-verifiable course completion certificate.'),
@@ -45,114 +45,89 @@ site_header([
     ])),
 ]);
 
-page_hero('Certificate Courses', 'Practical Skills for Study, Work and Career', ['Programs' => '/programs', 'Certificate Courses'], $heroImg,
-    'Choose from ' . $n . ' short certificate courses in management, computers, communication, AI and career skills — open to students, graduates and working professionals.',
+page_hero('Certificate courses', 'Practical skills for study, work and career', ['Programs' => '/programs', 'Certificate courses'], $heroImg,
+    'Short courses in management, computers, communication, AI and career skills. Open to students, graduates and working professionals.',
     array_values(array_filter([
-        $range !== '' ? ['icon' => 'clock', 'label' => ucfirst($range) . ' courses'] : null,
-        ['icon' => 'layers', 'label' => 'Module-wise curriculum'],
-        ['icon' => 'presentation', 'label' => 'Practical projects'],
-        ['icon' => 'qr-code', 'label' => 'QR-verifiable certificate'],
+        ['icon' => 'badge-check', 'label' => $n . ' courses'],
+        $range !== '' ? ['icon' => 'clock', 'label' => $range] : null,
+        ['icon' => 'layers', 'label' => 'Final project'],
+        ['icon' => 'qr-code', 'label' => 'Certificate with QR code'],
     ])),
-    ['script' => 'Learn Practise Get Certified', 'image_alt' => 'GIMT students learning on a laptop']);
+    ['image_alt' => 'Students discussing their work around a laptop', 'actions' => button_link('Find your course', '#courses', 'explore', ['icon' => 'arrow-down']) . button_link('Talk to a counsellor', '#enquire', 'outline')]);
+$phone = (string) setting('phone', '+91 9955446477');
 ?>
 
 <!-- Course explorer + counselling sidebar -->
-<?= section_open(['id' => 'courses', 'bg' => 'brand-soft', 'class' => 'scroll-mt-20 !pt-12 sm:!pt-14']) ?>
-  <?php if ($courses): ?>
-    <div class="grid gap-10 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_340px]">
-      <div class="min-w-0">
-        <?= section_heading('Explore Certificate Courses', 'Pick a group or search by skill — every course page lists the modules, duration, eligibility and fee.', $n . ' courses · ' . count(array_diff_key($byGroup, ['other' => 1])) . ' groups') ?>
-        <?= cert_explorer($courses, $initial) ?>
-      </div>
-      <aside aria-label="Course counselling">
-        <div class="space-y-4 lg:sticky lg:top-28">
-          <?= sa_counselling_form(['source' => 'certifications-page', 'title' => 'Not Sure Which Course?', 'subtitle' => 'Get free guidance from our counsellors.',
-              'select_label' => 'Course Interest', 'select_placeholder' => 'Select a course', 'options' => site_program_select_options($courses)]) ?>
-          <?php if ($wa = sa_whatsapp_url('Hello GIMT, I would like to know more about your certificate courses.')): ?>
-            <a href="<?= e($wa) ?>" target="_blank" rel="noopener" class="group flex items-center gap-3.5 rounded-2xl border border-emerald-100 bg-emerald-50/70 p-4 transition hover:-translate-y-0.5 hover:border-emerald-200 hover:shadow-card">
-              <span class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#25D366] text-white shadow-sm"><?= icon('whatsapp-brand', 'h-6 w-6') ?></span>
-              <span class="min-w-0 flex-1"><span class="block font-display text-[15px] font-bold text-brand-900">Chat on WhatsApp</span><span class="block text-xs text-slate-600">Quick answers about courses and batches</span></span>
-              <?= icon('chevron-right', 'h-4 w-4 text-slate-400 transition group-hover:translate-x-1') ?><span class="sr-only">(opens in a new tab)</span>
-            </a>
-          <?php endif; ?>
-          <a href="<?= e(sa_brochure_url()) ?>" target="_blank" rel="noopener" class="group flex items-center gap-3.5 rounded-2xl border border-brand-100 bg-white p-4 transition hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-card">
-            <span class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700"><?= icon('file-text', 'h-5 w-5') ?></span>
-            <span class="min-w-0 flex-1"><span class="block font-display text-[15px] font-bold text-brand-900">Course Brochure</span><span class="block text-xs text-slate-600">All programs and courses, printable</span></span>
-            <?= icon('download', 'h-4 w-4 text-slate-400') ?><span class="sr-only">(opens in a new tab)</span>
-          </a>
+<?= section_open(['id' => 'courses', 'class' => 'scroll-mt-20']) ?>
+  <div class="grid gap-x-10 gap-y-12 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_340px]">
+    <div class="min-w-0">
+      <?php if ($courses): ?>
+        <?= section_heading('Find your course', 'Pick a group or search by skill.' . (count($fees) < $n ? ' For courses without a fee shown, ask our counsellors for the current fee.' : '')) ?>
+        <div class="pg-cards"><?= cert_explorer($courses, $initial, isset($_GET['all']) ? 0 : 8) ?></div>
+      <?php else: ?>
+        <div class="empty-state rounded-2xl border border-dashed border-slate-200 bg-white">
+          <span class="empty-state-icon"><?= icon('badge-check', 'h-6 w-6') ?></span>
+          <p class="mt-3 font-semibold text-brand-900">Certificate courses for the new session are being updated.</p>
+          <p class="mt-1 text-[15px] text-slate-600">Request a call back and we will share the complete list with you.</p>
         </div>
-      </aside>
+      <?php endif; ?>
     </div>
-  <?php else: ?>
-    <div class="empty-state rounded-2xl border border-dashed border-slate-200 bg-white">
-      <span class="empty-state-icon"><?= icon('badge-check', 'h-6 w-6') ?></span>
-      <p class="mt-3 font-semibold text-brand-900">Certificate courses for the new session are being updated.</p>
-      <p class="mt-1 text-sm text-slate-500">Request a counselling call and we will share the complete list with you.</p>
-      <a href="<?= e(site_url('contact')) ?>" class="btn btn-secondary btn-sm mt-4">Contact Us</a>
-    </div>
-  <?php endif; ?>
+    <aside aria-label="Course counselling">
+      <div class="space-y-6 lg:sticky lg:top-24">
+        <?= sa_counselling_form(['source' => 'certifications-page', 'title' => 'Not sure which course?', 'select_label' => 'Course', 'select_placeholder' => 'Select a course', 'options' => site_program_select_options($courses)]) ?>
+        <?= sa_sidebar_cards('your certificate courses') ?>
+      </div>
+    </aside>
+  </div>
 <?= section_close() ?>
 
 <!-- How certification works -->
-<?= section_open(['id' => 'how-it-works']) ?>
-  <?= section_heading('How Certification Works', 'From choosing a course to holding a certificate employers can verify.', 'Your Journey', 'center') ?>
+<?= section_open(['id' => 'how-it-works', 'bg' => 'light']) ?>
+  <?= section_heading('How certification works', 'From choosing a course to a certificate that employers can verify.') ?>
   <?= progress_steps([
-      ['title' => 'Choose a Course', 'text' => 'Compare courses by group, duration and eligibility, or talk to a counsellor.', 'icon' => 'search'],
-      ['title' => 'Enrol', 'text' => 'Apply online or at the campus — our team confirms your start date.', 'icon' => 'clipboard-check'],
-      ['title' => 'Learn & Practise', 'text' => 'Module-wise sessions with practical exercises in every module.', 'icon' => 'presentation'],
+      ['title' => 'Choose a course', 'text' => 'Compare courses by group, duration and eligibility, or talk to a counsellor.', 'icon' => 'search'],
+      ['title' => 'Enrol', 'text' => 'Apply online or at the campus. Our team confirms your start date.', 'icon' => 'clipboard-check'],
+      ['title' => 'Learn and practise', 'text' => 'Module-wise sessions with practical exercises in every module.', 'icon' => 'presentation'],
       ['title' => 'Assessment', 'text' => 'A final project or test shows what you have learned.', 'icon' => 'file-check'],
-      ['title' => 'Get Certified', 'text' => 'Receive a GIMT certificate with a unique number and QR code.', 'icon' => 'award'],
-  ], ['cta' => ['label' => 'Find Your Course', 'url' => '/certifications#courses']]) ?>
+      ['title' => 'Get certified', 'text' => 'Receive a GIMT certificate with a unique number and QR code.', 'icon' => 'award'],
+  ]) ?>
 <?= section_close() ?>
 
-<!-- Why GIMT -->
-<?= section_open(['id' => 'why', 'bg' => 'light', 'pattern' => 'dots']) ?>
-  <?= section_heading('Why Learn With GIMT?', 'Short courses, taught with the same care as our degree programs.') ?>
-  <div class="grid grid-cols-2 gap-3 sm:grid-cols-4" data-stagger="60">
-    <?php foreach ([
-        ['layers', 'Module-wise Curriculum', 'blue', 'Clear modules, each with practical work.'],
-        ['users', 'GIMT Faculty & Trainers', 'green', 'Learn from the institute’s own teachers.'],
-        ['qr-code', 'Verifiable Certificate', 'violet', 'Unique number and QR code on every certificate.'],
-        ['handshake', 'Career Guidance', 'cyan', 'Help with resumes, interviews and next steps.'],
-    ] as [$ic, $label, $tint, $text]): ?><?= sa_icon_tile($ic, $label, $tint, $text) ?><?php endforeach; ?>
-  </div>
-<?= section_close() ?>
-
-<?php if ($verifyUrl !== ''): ?>
-<!-- Verify a certificate -->
-<?= section_open(['padding' => 'tight']) ?>
-  <div class="flex flex-col items-start gap-4 rounded-3xl border border-warm-2 bg-white p-6 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-8"<?= reveal_attr() ?>>
-    <div class="flex items-start gap-4">
-      <span class="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl tint-navy"><?= icon('shield-check', 'h-6 w-6') ?></span>
-      <div>
-        <h2 class="font-display text-xl font-extrabold text-brand-900">Already have a GIMT certificate?</h2>
-        <p class="mt-1 text-slate-600">Employers and institutions can check any GIMT certificate online with its certificate number or QR code.</p>
-      </div>
+<!-- Why GIMT + verify a certificate -->
+<?= section_open(['id' => 'why']) ?>
+  <div class="grid gap-10 lg:grid-cols-12 lg:gap-12">
+    <div class="lg:col-span-5">
+      <h2 class="section-title">Why learn with GIMT?</h2>
+      <p class="section-lead">Short courses, taught with the same care as our degree programs.</p>
     </div>
-    <?= button_link('Verify a Certificate', '/verify-certificate', 'explore', ['icon' => 'arrow-right']) ?>
+    <dl class="facts lg:col-span-7">
+      <div><dt>Teachers</dt><dd>GIMT faculty and trainers, the institute’s own teachers</dd></div>
+      <div><dt>Curriculum</dt><dd>Clear modules, each with practical work</dd></div>
+      <div><dt>Career guidance</dt><dd>Help with your CV, interviews and next steps</dd></div>
+      <div><dt>Certificate</dt><dd>Unique number and QR code on every certificate<?php if ($verifyUrl !== ''): ?>, so employers and institutions can check it online. <a href="<?= e($verifyUrl) ?>" class="link-arrow">Verify a certificate<?= icon('arrow-right', 'h-4 w-4') ?></a><?php endif; ?></dd></div>
+    </dl>
   </div>
 <?= section_close() ?>
-<?php endif; ?>
 
 <!-- FAQs -->
-<?= section_open(['id' => 'faq', 'bg' => 'brand-soft']) ?>
-  <div class="grid gap-10 lg:grid-cols-12">
-    <div class="lg:col-span-4"<?= reveal_attr('slide-left') ?>>
-      <p class="eyebrow mb-2">Course Help</p>
-      <h2 class="section-title">Questions About Certificate Courses?</h2>
-      <p class="section-lead">Answers to what learners ask us most. Still unsure? Our counsellors are a call away.</p>
+<?= section_open(['id' => 'faq', 'bg' => 'light', 'class' => '!pb-0']) ?>
+  <div class="grid gap-8 lg:grid-cols-12 lg:gap-12">
+    <div class="lg:col-span-4">
+      <h2 class="section-title">Questions about certificate courses</h2>
+      <p class="section-lead">Not answered here? Our counsellors are a call away.</p>
       <div class="mt-6 flex flex-wrap gap-3">
-        <?= button_link('Talk to a Counsellor', '#courses', 'accent', ['icon' => 'arrow-right']) ?>
-        <a href="tel:<?= e(preg_replace('/\s+/', '', (string) setting('phone', '+91 9955446477'))) ?>" class="btn btn-outline"><?= icon('phone', 'h-4 w-4') ?><?= e(setting('phone', '+91 9955446477')) ?></a>
+        <a href="tel:<?= e(preg_replace('/\s+/', '', $phone)) ?>" class="btn btn-outline"><?= icon('phone', 'h-4 w-4') ?><?= e($phone) ?></a>
       </div>
+      <p class="mt-4"><a href="#enquire" class="link-arrow">Or request a call back</a></p>
     </div>
-    <div class="lg:col-span-8"><?= faq_accordion($faqs, ['mode' => 'single', 'defaultOpen' => 0]) ?></div>
+    <div class="lg:col-span-8"><?= faq_accordion(sa_plain_faqs($faqs), ['mode' => 'single', 'defaultOpen' => -1]) ?></div>
   </div>
 <?= section_close() ?>
 
 <?php site_footer([
-    'cta_title' => 'Learn a New Skill at GIMT',
+    'cta_title' => 'Learn a new skill at GIMT',
     'cta_text' => 'Short certificate courses for students, graduates and working professionals.',
-    'cta_primary' => ['label' => 'Find Your Course', 'url' => '/certifications#courses'],
-    'cta_secondary' => ['label' => 'Explore Degree Programs', 'url' => '/programs#find', 'icon' => 'graduation-cap'],
+    'cta_primary' => ['label' => 'Apply Now', 'url' => '/apply'],
+    'cta_secondary' => ['label' => 'Explore degree programs', 'url' => '/programs#find', 'icon' => 'graduation-cap'],
+    'cta_image' => 'assets/images/site/facility-classroom.jpg',
 ]);

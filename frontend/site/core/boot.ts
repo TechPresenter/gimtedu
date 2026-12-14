@@ -4,15 +4,13 @@ import { initHeader } from './header';
 import { initIslands } from './islands';
 import { initLightbox, openLightbox } from './lightbox';
 import { initLoader } from './loader';
-import { initAttention, initBlobs, initDismiss, initGleam, initSpotlight, initTextReveal } from './effects';
-import { initMega } from './mega';
+import { initDismiss } from './effects';
 import { initTheme } from './theme';
 import { initViewModes } from './viewmode';
 import { initMenus } from './menu';
-import { initCounters, initLazyImages, initMarquee, initParallax, initProgress, initReveal, initScribbles } from './motion';
+import { initCounters, initLazyImages, initMarquee, initProgress, initReveal } from './motion';
 import { initOverlays } from './overlays';
 import { initEnquiryPopup } from './popup';
-import { initCursor, initMagnetic, initRipple, initTilt } from './pointer';
 import { initVoiceInputs } from './voice';
 import { initAccordions, initFilters, initForms, initSliders } from './widgets';
 
@@ -20,11 +18,7 @@ import { initAccordions, initFilters, initForms, initSliders } from './widgets';
 const ENHANCE_STEPS: [string, (r: ParentNode) => void][] = [
   ['lazy', initLazyImages],
   ['reveal', initReveal],
-  ['text-reveal', initTextReveal],
-  ['scribbles', initScribbles],
-  ['blobs', initBlobs],
   ['dismiss', initDismiss],
-  ['mega', initMega],
   ['theme', initTheme],
   ['view-modes', initViewModes],
   ['counters', initCounters],
@@ -35,11 +29,6 @@ const ENHANCE_STEPS: [string, (r: ParentNode) => void][] = [
   ['forms', initForms],
   ['voice', initVoiceInputs],
   ['marquee', initMarquee],
-  ['magnetic', initMagnetic],
-  ['tilt', initTilt],
-  ['spotlight', initSpotlight],
-  ['attention', initAttention],
-  ['gleam', initGleam],
 ];
 
 /** Run one step, error-isolated, with a User Timing measure "gimt:<name>" (visible in DevTools / lab traces). */
@@ -100,16 +89,13 @@ export function boot(): void {
       ['menus', initMenus, 'start-up'],
       ['overlays', initOverlays, 'start-up'],
       ['enquiry-popup', initEnquiryPopup, 'start-up'],
-      ['ripple', initRipple, 'start-up'],
       ['lightbox', initLightbox, 'start-up'],
-      ['cursor', initCursor, 'start-up'],
-      ['parallax', () => initParallax(), 'start-up'],
     ];
     const enhanceSteps = ENHANCE_STEPS.map(([name, fn]) => [name, () => fn(document), 'enhancement'] as [string, () => void, string]);
-    // what makes content visible first (lazy images, scroll reveal, heading reveal), then .site-ready (releases the
+    // what makes content visible first (lazy images, scroll reveal), then .site-ready (releases the
     // [data-stagger] start state, switches the header menus from CSS hover to JS), then everything else
-    const first = enhanceSteps.filter(([name]) => ['lazy', 'reveal', 'text-reveal'].includes(name));
-    const later = enhanceSteps.filter(([name]) => !['lazy', 'reveal', 'text-reveal'].includes(name));
+    const first = enhanceSteps.filter(([name]) => ['lazy', 'reveal'].includes(name));
+    const later = enhanceSteps.filter(([name]) => !['lazy', 'reveal'].includes(name));
     void runSliced([...first, ['site-ready', () => html.classList.add('site-ready'), 'start-up'], ...once, ...later]);
   });
 }

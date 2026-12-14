@@ -6,6 +6,7 @@
  *                      location, fee, facility, photo or date that is not typed in Settings;
  *   open               shows the active hostels of the Hostel module;
  *   hidden             404, no menu link.
+ * Page styles: assets/css/src/refine-campus.css (.cu-*).
  * SEO title / description and the menu link: database/seed/05_cms_core.php + 66_hostel_page.php.
  */
 require __DIR__ . '/includes/config.php';
@@ -21,24 +22,29 @@ if ($page['status'] === 'hidden') {
 }
 $hostels = $page['status'] === 'open' ? sa_try(fn () => hostel_public_list(), []) : [];
 $open = (bool) $hostels; // "open" without any hostel in the module would be an empty promise: the page then stays "Proposed"
-$proposed = '<span class="badge badge-orange shrink-0">Proposed</span>';
 $opts = fn (array $list): array => array_map(fn ($v, $l) => ['value' => (string) $v, 'label' => $l], array_keys($list), array_values($list));
 
-$facts = array_filter([
-    ['bed-double', 'Status', $open ? 'Open' : 'Planned, not open yet'],
-    ['calendar-check', 'Room booking', $open ? 'Through the hostel office' : 'Not started'],
-    $page['location'] !== '' || !$open ? ['map-pin', 'Location', $page['location'] ?: 'To be announced'] : null,
-    $page['opening'] !== '' || !$open ? ['calendar-days', 'Opening', $page['opening'] ?: 'To be announced'] : null,
-    $page['fees'] !== '' || !$open ? ['wallet', 'Fees', $page['fees'] ?: 'To be announced'] : null,
-]);
+// what is known today; everything that is not decided yet shares one line
+$facts = ['Status' => $open ? 'Open' : 'Planned, not open yet', 'Room booking' => $open ? 'Through the hostel office' : 'Not started'];
+$unknown = [];
+foreach (['Location' => 'location', 'Opening date' => 'opening', 'Fees' => 'fees'] as $label => $key) {
+    if ($page[$key] !== '') {
+        $facts[$label] = $page[$key];
+    } elseif (!$open) {
+        $unknown[] = $label;
+    }
+}
+if ($unknown) {
+    $facts[ucfirst(strtolower(sa_join($unknown)))] = 'To be announced on this page';
+}
 $steps = $open ? [
-    ['title' => 'Send Your Request', 'text' => 'Tell us which hostel, room and food you prefer.', 'icon' => 'file-text'],
-    ['title' => 'Talk to the Hostel Office', 'text' => 'The office calls you and tells you which rooms are free.', 'icon' => 'phone'],
-    ['title' => 'Get Your Room', 'text' => 'A room is yours only after the office allots it and confirms it in writing.', 'icon' => 'key-round'],
+    ['title' => 'Send your request', 'text' => 'Tell us which hostel, room and food you prefer.', 'icon' => 'file-text'],
+    ['title' => 'Talk to the hostel office', 'text' => 'The office calls you and tells you which rooms are free.', 'icon' => 'phone'],
+    ['title' => 'Get your room', 'text' => 'A room is yours only after the office allots it and confirms it in writing.', 'icon' => 'key-round'],
 ] : [
     ['title' => 'Register', 'text' => 'Fill in the short form. It is free and you can withdraw at any time.', 'icon' => 'file-text'],
-    ['title' => 'We Plan', 'text' => 'Your answers show how many students need a room, and what kind of room.', 'icon' => 'users'],
-    ['title' => 'You Get the News', 'text' => 'When the location, fees and opening date are confirmed, we contact you by phone or email.', 'icon' => 'megaphone'],
+    ['title' => 'We plan', 'text' => 'Your answers show how many students need a room, and what kind of room.', 'icon' => 'users'],
+    ['title' => 'You get the news', 'text' => 'When the location, fees and opening date are confirmed, we contact you by phone or email.', 'icon' => 'megaphone'],
 ];
 $faqs = $open ? [
     ['q' => 'How do I get a hostel room?', 'a' => 'Send the form on this page. The hostel office calls you, tells you which rooms are free and explains the next steps.'],
@@ -68,7 +74,7 @@ site_header([
     'active' => 'campus',
     'seo' => $staleSeo ? null : ['route', '/hostel'],
     'image' => $heroImage,
-    'preload' => [site_image($heroImage)],
+    'preload' => $open ? [site_image($heroImage)] : [],
     'schema' => array_values(array_filter([
         sa_breadcrumb_ld([['Home', ''], ['Campus Life', 'campus'], ['Hostel', null]]),
         ['@context' => 'https://schema.org', '@type' => 'WebPage', 'name' => $open ? 'GIMT Hostel' : 'GIMT Hostel (Proposed)', 'description' => $description, 'url' => absolute_url('hostel'), 'about' => seo_ld_org_ref()],
@@ -76,48 +82,37 @@ site_header([
     ])),
 ]);
 
-page_hero('GIMT Hostel', $open ? 'A place to stay while you study' : 'Planned for our students', ['Campus Life' => '/campus', 'Hostel'], $heroImage,
+// planned: no photo (there is nothing real to show yet) and the status label on the first screen
+page_hero('GIMT Hostel', $open ? 'A place to stay while you study' : 'Planned for our students', ['Campus Life' => '/campus', 'Hostel'], $open ? $heroImage : '',
     $open ? 'See the hostels, rooms, fees and facilities, then ask the hostel office for a room.'
         : 'GIMT plans a hostel for its students. It is not open yet and rooms cannot be booked. Register your interest, and we will contact you when the details are confirmed.',
     [],
-    ['eyebrow' => 'Campus Life', 'eyebrow_icon' => 'bed-double', 'image_alt' => 'GIMT students',
-        'badge' => ['icon' => $open ? 'circle-check' : 'info', 'text' => $open ? 'Open for Students' : 'Proposed Hostel'],
+    ['eyebrow' => 'Campus Life', 'status' => $open ? '' : 'Proposed', 'image_alt' => 'GIMT students',
         'actions' => ($page['register'] ? button_link($open ? 'Ask for a Room' : 'Register Your Interest', '#register', 'apply') : '')
             . ($open ? button_link('See the Hostels', '#hostels', 'outline') : button_link('I Need a Room Now', '#checklist', 'outline'))]);
 ?>
 
 <!-- Where the hostel stands today -->
-<?= section_open(['id' => 'status', 'padding' => 'tight', 'label' => 'Status of the hostel']) ?>
-  <div class="rounded-2xl border border-slate-100 bg-white p-6 shadow-pop sm:p-8">
-    <div class="flex flex-wrap items-center gap-3">
-      <h2 class="font-display text-2xl font-extrabold text-brand-900">Where We Are Today</h2>
-      <?= $open ? '' : $proposed ?>
-    </div>
-    <?php if ($page['update'] !== ''): ?>
-      <p class="mt-4 flex gap-3 rounded-xl bg-brand-50 p-4 text-[15px] leading-relaxed text-brand-900"><?= icon('megaphone', 'mt-0.5 h-5 w-5 shrink-0 text-accent-600') ?><span><?= nl2br(e($page['update'])) ?></span></p>
-    <?php endif; ?>
-    <dl class="mt-6 grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-<?= count($facts) >= 5 ? '5' : '3' ?>">
-      <?php foreach ($facts as [$ic, $label, $value]): ?>
-        <div class="flex gap-3 lg:block">
-          <span class="tint-navy inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"><?= icon($ic, 'h-5 w-5') ?></span>
-          <div class="min-w-0 lg:mt-3">
-            <dt class="text-[13px] font-semibold text-slate-600"><?= e($label) ?></dt>
-            <dd class="mt-0.5 text-[15px] font-bold leading-snug text-brand-900"><?= e($value) ?></dd>
-          </div>
-        </div>
-      <?php endforeach; ?>
-    </dl>
-    <?php if ($page['facilities']): ?>
-      <h3 class="mt-8 font-display text-lg font-extrabold text-brand-900"><?= $open ? 'Facilities' : 'Planned Facilities' ?></h3>
-      <?= check_list($page['facilities'], 'mt-4 grid gap-x-8 sm:grid-cols-2 lg:grid-cols-3') ?>
-    <?php endif; ?>
-  </div>
+<?= section_open(['id' => 'status', 'padding' => 'tight', 'class' => 'cu-sec']) ?>
+  <h2 class="font-display text-2xl font-bold text-brand-900">Where we are today</h2>
+  <?php if ($page['update'] !== ''): ?>
+    <p class="mt-4 max-w-3xl leading-relaxed text-slate-600"><?= nl2br(e($page['update'])) ?></p>
+  <?php endif; ?>
+  <dl class="facts is-grid cu-strip mt-6" style="--cols:<?= min(4, count($facts)) ?>">
+    <?php foreach ($facts as $label => $value): ?>
+      <div><dt><?= e($label) ?></dt><dd><?= e($value) ?></dd></div>
+    <?php endforeach; ?>
+  </dl>
+  <?php if ($page['facilities']): ?>
+    <h3 class="mt-8 text-lg font-bold text-brand-900"><?= $open ? 'Facilities' : 'Planned facilities' ?></h3>
+    <?= check_list($page['facilities'], 'mt-4 grid gap-x-8 sm:grid-cols-2 lg:grid-cols-3') ?>
+  <?php endif; ?>
 <?= section_close() ?>
 
 <?php if ($hostels): ?>
 <!-- Hostels of the Hostel module -->
-<?= section_open(['id' => 'hostels', 'bg' => 'light', 'class' => 'scroll-mt-20']) ?>
-  <?= section_heading('Our Hostels', 'Rooms, yearly fees and facilities of each hostel.', 'Accommodation') ?>
+<?= section_open(['id' => 'hostels', 'bg' => 'light', 'class' => 'cu-sec']) ?>
+  <?= section_heading('Our hostels', 'Rooms, yearly fees and facilities of each hostel.', 'Accommodation') ?>
   <div class="grid gap-6 md:grid-cols-2 xl:grid-cols-3" data-stagger="70">
     <?php foreach ($hostels as $h): ?>
       <article class="card card-hover flex h-full flex-col overflow-hidden">
@@ -125,10 +120,10 @@ page_hero('GIMT Hostel', $open ? 'A place to stay while you study' : 'Planned fo
         <div class="flex flex-1 flex-col p-6">
           <div class="flex items-start justify-between gap-3">
             <h3 class="font-display text-xl font-extrabold text-brand-900"><?= e($h['name']) ?></h3>
-            <span class="badge badge-blue shrink-0"><?= e($h['type_label']) ?></span>
+            <span class="hue-chip shrink-0"><?= e($h['type_label']) ?></span>
           </div>
-          <?php if (trim((string) $h['description']) !== ''): ?><p class="mt-2 text-sm leading-relaxed text-slate-600"><?= e(str_limit(strip_tags((string) $h['description']), 220)) ?></p><?php endif; ?>
-          <dl class="mt-4 space-y-2 text-sm">
+          <?php if (trim((string) $h['description']) !== ''): ?><p class="mt-2 text-[15px] leading-relaxed text-slate-600"><?= e(str_limit(strip_tags((string) $h['description']), 220)) ?></p><?php endif; ?>
+          <dl class="mt-4 space-y-2 text-[15px]">
             <?php foreach (array_filter(['Rooms' => implode(', ', $h['rooms']), 'Hostel fee' => $h['annual_fee'] > 0 ? money($h['annual_fee']) . ' per year' : '', 'Mess' => $h['mess_fee'] > 0 ? money($h['mess_fee']) . ' per year' : '',
                 'Address' => (string) $h['address'], 'Visiting hours' => (string) $h['visiting_hours']]) as $label => $value): ?>
               <div class="flex gap-3"><dt class="w-28 shrink-0 text-slate-600"><?= e($label) ?></dt><dd class="min-w-0 font-semibold text-brand-900"><?= e($value) ?></dd></div>
@@ -143,38 +138,40 @@ page_hero('GIMT Hostel', $open ? 'A place to stay while you study' : 'Planned fo
 <?php endif; ?>
 
 <!-- Interest form -->
-<?= section_open(['id' => 'register', 'bg' => $open ? null : 'light', 'class' => 'scroll-mt-20']) ?>
-  <div class="grid gap-10 lg:grid-cols-12">
-    <div class="lg:col-span-5">
-      <?= section_heading($open ? 'Ask for a Room' : 'Register Your Interest', $open ? 'Tell the hostel office what you need. This form is a request, not a booking.' : 'Tell us what kind of room you need. This is not a booking and it costs nothing.', 'For Students & Applicants', 'left') ?>
-      <?= progress_steps($steps, ['orientation' => 'vertical']) ?>
+<?= section_open(['id' => 'register', 'bg' => $open ? null : 'light', 'class' => 'cu-sec']) ?>
+  <div class="cu-register">
+    <div class="cu-register-head">
+      <?= section_heading($open ? 'Ask for a room' : 'Register your interest', $open ? 'Tell the hostel office what you need. This form is a request, not a booking.' : 'Tell us what kind of room you need. This is not a booking and it costs nothing.', 'For Students & Applicants', 'left') ?>
     </div>
-    <div class="lg:col-span-7">
+    <div class="cu-register-steps"><h3 class="mb-5 text-lg font-bold text-brand-900">How it works</h3><?= progress_steps($steps, ['orientation' => 'vertical']) ?></div>
+    <div class="cu-register-form">
       <?php if ($page['register']): ?>
         <?= enquiry_form([
             'endpoint' => base_url('api/public/hostel-interest'), 'theme' => 'light', 'id' => 'hostel-form',
-            'title' => $open ? 'Hostel Room Request' : 'Hostel Interest Form', 'subtitle' => 'Takes about one minute. Fields marked * are required.',
+            'title' => $open ? 'Hostel room request' : 'Hostel interest form', 'subtitle' => 'Takes about one minute. Fields marked * are required.',
             'submitLabel' => $open ? 'Send Request' : 'Register My Interest', 'successTitle' => $open ? 'Request received' : 'You are on the list',
             'successMessage' => 'Thank you. We have your details and will contact you about the hostel.',
             'hidden' => ['source' => 'hostel-page'],
             'consent' => 'I agree that GIMT may contact me about the hostel by phone, SMS, email or WhatsApp. I understand that this is not a booking.',
             'fields' => [
-                ['name' => 'name', 'label' => 'Full Name', 'required' => true, 'col' => 'half', 'minLength' => 2, 'maxLength' => 150, 'autocomplete' => 'name'],
-                ['name' => 'phone', 'label' => 'Phone Number', 'type' => 'tel', 'required' => true, 'col' => 'half', 'autocomplete' => 'tel'],
-                ['name' => 'email', 'label' => 'Email Address (optional)', 'type' => 'email', 'col' => 'half', 'maxLength' => 190, 'autocomplete' => 'email'],
-                ['name' => 'student_status', 'label' => 'Your Status', 'type' => 'select', 'required' => true, 'col' => 'half', 'options' => $opts(hostel_interest_student_statuses()), 'placeholder' => 'Select one'],
-                ['name' => 'hostel_type', 'label' => 'Hostel You Need', 'type' => 'select', 'required' => true, 'col' => 'half', 'options' => $opts(hostel_interest_types()), 'placeholder' => 'Select one'],
-                ['name' => 'move_in', 'label' => 'Needed From', 'type' => 'select', 'required' => true, 'col' => 'half', 'options' => $opts(hostel_interest_move_in()), 'placeholder' => 'Select one'],
-                ['name' => 'room_type', 'label' => 'Room', 'type' => 'select', 'col' => 'half', 'options' => $opts(hostel_interest_room_types()), 'value' => 'any'],
-                ['name' => 'food_preference', 'label' => 'Food', 'type' => 'select', 'col' => 'half', 'options' => $opts(hostel_interest_food()), 'value' => 'any'],
+                ['name' => 'name', 'label' => 'Full name', 'required' => true, 'col' => 'half', 'minLength' => 2, 'maxLength' => 150, 'autocomplete' => 'name'],
+                ['name' => 'phone', 'label' => 'Phone number', 'type' => 'tel', 'required' => true, 'col' => 'half', 'autocomplete' => 'tel'],
+                ['name' => 'student_status', 'label' => 'Student status', 'type' => 'select', 'required' => true, 'col' => 'half', 'options' => $opts(hostel_interest_student_statuses()), 'placeholder' => 'Select one'],
+                ['name' => 'hostel_type', 'label' => 'Hostel type', 'type' => 'select', 'required' => true, 'col' => 'half', 'options' => $opts(hostel_interest_types()), 'placeholder' => 'Select one'],
+                ['name' => 'move_in', 'label' => 'Move-in session', 'type' => 'select', 'required' => true, 'col' => 'half', 'options' => $opts(hostel_interest_move_in()), 'placeholder' => 'Select one'],
+                ['name' => 'email', 'label' => 'Email address (optional)', 'type' => 'email', 'col' => 'half', 'maxLength' => 190, 'autocomplete' => 'email'],
+                // this box only opens the optional fields below it (CSS: .cu-register-form in refine-campus.css); the server ignores it
+                ['name' => 'more_details', 'label' => 'Add more details: room, food, program, home town (optional)', 'type' => 'checkbox'],
+                ['name' => 'room_type', 'label' => 'Room type (optional)', 'type' => 'select', 'col' => 'half', 'options' => $opts(hostel_interest_room_types()), 'value' => 'any'],
+                ['name' => 'food_preference', 'label' => 'Food preference (optional)', 'type' => 'select', 'col' => 'half', 'options' => $opts(hostel_interest_food()), 'value' => 'any'],
                 ['name' => 'program_id', 'label' => 'Program (optional)', 'type' => 'select', 'options' => pf_program_options(), 'placeholder' => 'Not decided yet'],
-                ['name' => 'city', 'label' => 'Home City (optional)', 'col' => 'half', 'maxLength' => 80, 'autocomplete' => 'address-level2'],
-                ['name' => 'state', 'label' => 'Home State (optional)', 'type' => 'state', 'col' => 'half'],
-                ['name' => 'message', 'label' => 'Anything Else? (optional)', 'type' => 'textarea', 'rows' => 3, 'maxLength' => 1000, 'placeholder' => 'For example: a medical need, or the month you want to move in'],
+                ['name' => 'city', 'label' => 'Home city (optional)', 'col' => 'half', 'maxLength' => 80, 'autocomplete' => 'address-level2'],
+                ['name' => 'state', 'label' => 'Home state (optional)', 'type' => 'state', 'col' => 'half'],
+                ['name' => 'message', 'label' => 'Anything else? (optional)', 'type' => 'textarea', 'rows' => 3, 'maxLength' => 1000, 'placeholder' => 'For example: a medical need, or the month you want to move in'],
             ]]) ?>
       <?php else: ?>
-        <div class="rounded-2xl border border-slate-200 bg-white p-8">
-          <h3 class="font-display text-xl font-extrabold text-brand-900">Registration is closed at the moment</h3>
+        <div class="card p-8">
+          <h3 class="font-display text-xl font-bold text-brand-900">Registration is closed at the moment</h3>
           <p class="mt-3 text-[15.5px] leading-relaxed text-slate-600">Please contact us if you have a question about the hostel.</p>
           <div class="mt-5"><?= button_link('Contact GIMT', '/contact', 'explore') ?></div>
         </div>
@@ -185,29 +182,29 @@ page_hero('GIMT Hostel', $open ? 'A place to stay while you study' : 'Planned fo
 
 <?php if (!$open): ?>
 <!-- General advice for renting a room now -->
-<?= section_open(['id' => 'checklist', 'class' => 'scroll-mt-20']) ?>
-  <?= section_heading('Need a Room Now?', 'Until the hostel opens, students arrange their own stay. Check these six things before you pay for a PG or a rented room.', 'Before You Rent') ?>
-  <div class="grid gap-5 sm:grid-cols-2 xl:grid-cols-3" data-stagger="60">
+<?= section_open(['id' => 'checklist', 'class' => 'cu-sec']) ?>
+  <?= section_heading('Need a room now?', 'Until the hostel opens, students arrange their own stay. Check these six things before you pay for a PG or a rented room.', 'Before You Rent') ?>
+  <ul class="cu-points is-three">
     <?php foreach ([
-        ['eye', 'See the Room Yourself', 'Visit in daylight with a parent or friend. Check water, power, ventilation and the washroom. Do not pay for a room you have seen only in photos.'],
-        ['file-text', 'Get It in Writing', 'Ask for a rent agreement with the rent, deposit, notice period and what is included: food, electricity, Wi-Fi, cleaning.'],
-        ['wallet', 'Keep Payment Proof', 'Pay by bank transfer or UPI and take a receipt. Ask when and how the deposit is returned.'],
-        ['shield-check', 'Look at Safety', 'Check door locks, the fire exit, lighting in the lane and who can enter the building. Ask about the entry timings.'],
-        ['bus', 'Try the Journey', 'Travel from the room to GIMT in Sector 18, Noida once at class time, so you know how long it takes and what it costs.'],
-        ['user-check', 'Complete the Verification', 'Give the owner your ID for tenant verification with the police. Share the address and the owner\'s phone number with your family.'],
+        ['eye', 'See the room yourself', 'Visit in daylight with a parent or friend. Check water, power, ventilation and the washroom. Do not pay for a room you have seen only in photos.'],
+        ['file-text', 'Get it in writing', 'Ask for a rent agreement with the rent, deposit, notice period and what is included: food, electricity, Wi-Fi, cleaning.'],
+        ['wallet', 'Keep payment proof', 'Pay by bank transfer or UPI and take a receipt. Ask when and how the deposit is returned.'],
+        ['shield-check', 'Look at safety', 'Check door locks, the fire exit, lighting in the lane and who can enter the building. Ask about the entry timings.'],
+        ['bus', 'Try the journey', 'Travel from the room to GIMT in Sector 18, Noida once at class time, so you know how long it takes and what it costs.'],
+        ['user-check', 'Complete the verification', 'Give the owner your ID for tenant verification with the police. Share the address and the owner\'s phone number with your family.'],
     ] as [$ic, $title, $text]): ?>
-      <?= feature_tile($ic, $title, $text) ?>
+      <li><?= icon($ic, '') ?><div><h3><?= e($title) ?></h3><p><?= e($text) ?></p></div></li>
     <?php endforeach; ?>
-  </div>
-  <p class="mt-6 flex gap-3 text-sm leading-relaxed text-slate-600"><?= icon('info', 'mt-0.5 h-5 w-5 shrink-0 text-accent-600') ?><span>This is general advice. GIMT does not list or recommend any PG, broker or rented room on this page.</span></p>
+  </ul>
+  <p class="cu-line"><?= icon('info', '') ?><span>This is general advice. GIMT does not list or recommend any PG, broker or rented room on this page.</span></p>
 <?= section_close() ?>
 <?php endif; ?>
 
 <!-- Questions -->
-<?= section_open(['id' => 'faq', 'bg' => 'light', 'class' => 'scroll-mt-20']) ?>
+<?= section_open(['id' => 'faq', 'bg' => 'light', 'class' => 'cu-sec cu-last']) ?>
   <div class="grid gap-8 lg:grid-cols-12">
     <div class="lg:col-span-4">
-      <?= section_heading('Hostel Questions', 'Short answers about the hostel and the registration.', 'FAQs', 'left') ?>
+      <?= section_heading('Hostel questions', 'Short answers about the hostel and the registration.', 'FAQs', 'left') ?>
       <?= button_link('Ask Us Something Else', '/contact', 'outline', ['size' => 'sm']) ?>
     </div>
     <div class="lg:col-span-8"><?= faq_accordion($faqs, ['mode' => 'single', 'defaultOpen' => 0]) ?></div>
@@ -215,7 +212,7 @@ page_hero('GIMT Hostel', $open ? 'A place to stay while you study' : 'Planned fo
 <?= section_close() ?>
 
 <?php site_footer([
-    'cta_title' => 'Planning to Study at GIMT?',
+    'cta_title' => 'Planning to study at GIMT?',
     'cta_text' => 'See the programs and apply online. Our admission team can answer your questions.',
     'cta_primary' => ['label' => 'Apply for Admission', 'url' => '/apply'],
     'cta_secondary' => ['label' => 'Explore Programs', 'url' => '/programs'],

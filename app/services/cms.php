@@ -1,5 +1,23 @@
 <?php
 /**
+ * Gallery photos the website leaves out: a "hostel common room" picture in the Annual Fest album, while the hostel is
+ * only proposed. Remove the entry when the photo is unpublished in the CMS.
+ */
+function cms_photo_hidden(?string $path): bool
+{
+    return in_array(basename((string) $path), ['c19c0fe0acce3a3176623453a86e32b6.jpg'], true);
+}
+
+/** A photo caption worth showing; '' when the stored caption is only a file name or a number ("45345348", "IMG_0042"). */
+function cms_photo_caption(?string $caption): string
+{
+    $c = trim((string) $caption);
+    $bad = $c === '' || mb_strlen($c) <= 4 || preg_match('/^[\d\s._-]+$/', $c) || preg_match('/\.(jpe?g|png|gif|webp|avif|svg|heic|bmp|tiff?)\b/i', $c)
+        || preg_match('/^(img|dsc|pxl|photo|image|wa)[\s_-]?\d+/i', $c);
+    return $bad ? '' : $c;
+}
+
+/**
  * Website CMS domain logic (unit cms_site) — shared by the CRUD modules, api/routes/{cms,menus,seo}.php, the seeders
  * and the public website. The content contract lives in docs/CMS.md; the definitions below are its source of truth:
  *
@@ -30,7 +48,7 @@ function cms_icon_names(): array
         'shield-check', 'target', 'eye', 'heart', 'lightbulb', 'rocket', 'sparkles', 'star', 'globe', 'compass', 'cpu', 'code-xml', 'laptop',
         'monitor', 'microscope', 'flask-conical', 'chart-column', 'trending-up', 'calculator', 'wallet', 'indian-rupee', 'badge-indian-rupee',
         'calendar-days', 'calendar-check', 'clock', 'clipboard-check', 'file-text', 'file-check', 'newspaper', 'megaphone', 'message-circle',
-        'mail', 'phone', 'map-pin', 'bus', 'bed-double', 'dumbbell', 'trees', 'leaf', 'palette', 'pen-tool', 'presentation', 'layout-grid',
+        'mail', 'phone', 'map-pin', 'map', 'bus', 'bed-double', 'dumbbell', 'trees', 'leaf', 'palette', 'pen-tool', 'presentation', 'layout-grid',
         'search', 'upload', 'download', 'circle-play', 'image', 'check', 'circle-check', 'arrow-right', 'send', 'network', 'layers', 'zap',
         'flag', 'gift', 'smile', 'thumbs-up', 'stethoscope', 'utensils', 'lock'];
 }
@@ -74,6 +92,7 @@ function cms_menu_locations(): array
 {
     return [
         'header' => ['label' => 'Header (main navigation)', 'short' => 'Header', 'description' => 'Main navigation with dropdowns and the Programs mega menu (also used by the side drawer).', 'depth' => 3],
+        'header_quick' => ['label' => 'Header · second bar (icons)', 'short' => 'Second bar', 'description' => 'Quick links with icons under the main navigation, shown on computers and wide tablets (up to 9).', 'depth' => 1],
         'footer_quick' => ['label' => 'Footer · Institute', 'short' => 'Footer · Institute', 'description' => 'First footer link column ("Institute").', 'depth' => 1],
         'footer_academics' => ['label' => 'Footer · Programs', 'short' => 'Footer · Programs', 'description' => 'Second footer link column ("Programs").', 'depth' => 1],
         'footer_admissions' => ['label' => 'Footer · Admissions', 'short' => 'Footer · Admissions', 'description' => 'Third footer link column ("Admissions").', 'depth' => 1],
@@ -182,6 +201,106 @@ function cms_stat_value(?string $source, $fallback = null)
 }
 
 /* =====================================================================================================================
+ * Homepage hero (slider) and number cards: colours
+ * ===================================================================================================================*/
+
+/**
+ * Colour themes of the hero slides: key => [label, colours]. Colours: h1–h3 background from left to right (white text on them:
+ * at least 4.5:1), hl highlighted line, b1/b2/bt button (two colours + text), a1/a2 frame behind the person, f1/f2 form header.
+ */
+function cms_hero_themes(): array
+{
+    $t = fn (string $label, string ...$c): array => ['label' => $label, 'colors' => array_combine(['h1', 'h2', 'h3', 'hl', 'b1', 'b2', 'bt', 'a1', 'a2', 'f1', 'f2'], $c)];
+    return [
+        'royal' => $t('Royal blue and violet', '#0B1554', '#27299A', '#5B34C8', '#FFD166', '#D9360B', '#C2185B', '#FFFFFF', '#A393FF', '#3D6BFF', '#2A36B8', '#6A2FD0'),
+        'teal' => $t('Emerald teal', '#02302F', '#07605C', '#0B7F73', '#FFE08A', '#FFC93C', '#FFA41B', '#1F1300', '#5CF0CB', '#0FA3A0', '#056B66', '#0B7F73'),
+        'sunset' => $t('Sunset orange', '#3A0B33', '#93204F', '#C53D1D', '#FFD08A', '#FFC93C', '#FFA41B', '#1F1300', '#FFC15E', '#FF6B4A', '#A8244F', '#C53D1D'),
+        'berry' => $t('Purple and pink', '#2A0A4F', '#6C1B96', '#B01F78', '#A5F0FF', '#FFC93C', '#FFA41B', '#1F1300', '#FF8FD0', '#A259FF', '#6C1B96', '#B01F78'),
+        'ink' => $t('Calm navy', '#0A1330', '#16224F', '#24397E', '#FF9A70', '#D03E16', '#B9340F', '#FFFFFF', '#93A6E6', '#3E55A6', '#1B2C66', '#3E4F9E'),
+    ];
+}
+
+/** WCAG contrast ratio of two #RRGGBB colours. */
+function cms_contrast(string $a, string $b): float
+{
+    $lum = function (string $hex): float {
+        $c = array_map(function ($i) use ($hex) {
+            $v = hexdec(substr($hex, $i, 2)) / 255;
+            return $v <= 0.03928 ? $v / 12.92 : (($v + 0.055) / 1.055) ** 2.4;
+        }, [1, 3, 5]);
+        return 0.2126 * $c[0] + 0.7152 * $c[1] + 0.0722 * $c[2];
+    };
+    $x = [$lum($a), $lum($b)];
+    return (max($x) + 0.05) / (min($x) + 0.05);
+}
+
+/** Mix two #RRGGBB colours ($w = share of $b, 0–1). */
+function cms_mix(string $a, string $b, float $w): string
+{
+    $out = '#';
+    foreach ([1, 3, 5] as $i) {
+        $out .= sprintf('%02X', (int) round(hexdec(substr($a, $i, 2)) * (1 - $w) + hexdec(substr($b, $i, 2)) * $w));
+    }
+    return $out;
+}
+
+/**
+ * Colours of a hero theme. 'custom' = the admin's own three colours (left background, right background, highlight + button):
+ * backgrounds too light for white text are darkened and a highlight too dark for them is lightened, so the text stays readable.
+ */
+function cms_hero_theme_colors(string $theme, array $own = []): array
+{
+    $themes = cms_hero_themes();
+    if ($theme !== 'custom') {
+        return ($themes[$theme] ?? $themes['royal'])['colors'];
+    }
+    $own = array_values($own) + ['', '', ''];
+    $hex = fn ($v, string $d): string => preg_match('/^#[0-9a-f]{6}$/i', (string) $v) ? strtoupper((string) $v) : $d;
+    $dark = function (string $c): string {
+        for ($i = 0; $i < 20 && cms_contrast($c, '#FFFFFF') < 4.6; $i++) {
+            $c = cms_mix($c, '#000000', 0.08);
+        }
+        return $c;
+    };
+    [$a, $b, $hl] = [$hex($own[0], '#0B1554'), $hex($own[1], '#5B34C8'), $hex($own[2], '#FFD166')];
+    $h1 = $dark($a);
+    $h3 = $dark($b);
+    $h2 = $dark(cms_mix($h1, $h3, 0.5));
+    $light = $hl;
+    for ($i = 0; $i < 20 && min(cms_contrast($light, $h1), cms_contrast($light, $h2), cms_contrast($light, $h3)) < 3.1; $i++) {
+        $light = cms_mix($light, '#FFFFFF', 0.12);
+    }
+    $bt = cms_contrast($hl, '#1F1300') >= 4.6 ? '#1F1300' : '#FFFFFF';
+    $b1 = $bt === '#FFFFFF' ? $dark($hl) : $hl;
+    return ['h1' => $h1, 'h2' => $h2, 'h3' => $h3, 'hl' => $light, 'b1' => $b1, 'b2' => cms_mix($b1, $bt === '#FFFFFF' ? '#000000' : '#FFFFFF', 0.15), 'bt' => $bt,
+        'a1' => cms_mix($h3, '#FFFFFF', 0.5), 'a2' => cms_mix($h3, '#FFFFFF', 0.15), 'f1' => $h2, 'f2' => $h3];
+}
+
+/** Slides 2–4 of the hero when the section has no slide list of its own yet (slide 1 = the main fields of the section). */
+function cms_default_hero_slides(): array
+{
+    $img = fn (string $f): string => 'assets/images/site/' . $f;
+    $slide = fn (array $s): array => $s + ['photo_size' => 100, 'photo_shift' => 0, 'color1' => '', 'color2' => '', 'color3' => ''];
+    return [
+        $slide(['theme' => 'teal', 'photo_size' => 94, 'photo_shift' => 3, 'photo' => $img('lp-hero-counsellor.webp'), 'alt' => 'Student in a navy blazer with a clipboard', 'eyebrow' => 'Computing and technology',
+            'title' => 'Study Technology.', 'highlight' => 'Create What’s Next.', 'text' => 'B.Tech in CSE and in AI & Data Science, BCA, MCA and DCA. See the subjects, fees and eligibility of each program.',
+            'cta' => ['label' => 'Technology Programs', 'url' => '/programs?category=technology'], 'cta2' => ['label' => 'Apply Now', 'url' => '/apply']]),
+        $slide(['theme' => 'sunset', 'photo' => $img('enquiry-girl.webp'), 'alt' => 'Admission counsellor with a headset', 'eyebrow' => 'Management and commerce',
+            'title' => 'Learn Business.', 'highlight' => 'Lead With Purpose.', 'text' => 'BBA, MBA, B.Com (Hons) and M.Com with expert mentorship and placement assistance.',
+            'cta' => ['label' => 'Management Programs', 'url' => '/programs?category=management'], 'cta2' => ['label' => 'Scholarships', 'url' => '/admissions#scholarships'], 'photo_size' => 95, 'photo_shift' => 4]),
+        $slide(['theme' => 'berry', 'photo' => $img('popup-counsellor.webp'), 'alt' => 'Counsellor in a purple kurta pointing to the enquiry form', 'eyebrow' => 'Certificate courses',
+            'title' => 'Short on Time?', 'highlight' => 'Start With a Skill.', 'text' => 'Certificate courses in AI tools, Advanced Excel, digital marketing, data analytics, spoken English and more.',
+            'cta' => ['label' => 'Certificate Courses', 'url' => '/certifications'], 'cta2' => ['label' => 'Contact Us', 'url' => '/contact'], 'photo_shift' => -16]),
+    ];
+}
+
+/** Colours of the number cards: key => label. */
+function cms_stat_colors(): array
+{
+    return ['blue' => 'Blue', 'teal' => 'Teal', 'orange' => 'Orange', 'pink' => 'Pink', 'violet' => 'Violet', 'green' => 'Green'];
+}
+
+/* =====================================================================================================================
  * Field definitions (schema)
  * ===================================================================================================================*/
 
@@ -209,6 +328,17 @@ function cms_stat_item_fields(): array
     ];
 }
 
+/** Extra fields of the colourful number cards on the home page. */
+function cms_stat_card_fields(): array
+{
+    return [
+        ...cms_stat_item_fields(),
+        cms_fd('select', 'color', 'Card colour', ['col' => 6, 'options' => cms_opts(['' => 'Automatic'] + cms_stat_colors())]),
+        cms_fd('url', 'url', 'Link of the card', ['col' => 6, 'placeholder' => '/programs', 'help' => 'Empty = the matching page.']),
+        cms_fd('text', 'detail', 'Text under the number', ['max' => 140, 'col' => 12, 'help' => 'Empty = written automatically. The breakdown below it always comes from the database.']),
+    ];
+}
+
 function cms_heading_fields(bool $subheading = true): array
 {
     $f = [
@@ -229,30 +359,69 @@ function cms_section_types(): array
 {
     $eyebrow = cms_fd('text', 'eyebrow', 'Eyebrow', ['max' => 120, 'col' => 6, 'placeholder' => 'Small label above the heading']);
     $anchor = cms_fd('text', 'anchor', 'Anchor id', ['max' => 60, 'col' => 6, 'placeholder' => 'e.g. programs', 'pattern' => 'anchor', 'help' => 'For links such as /#programs']);
+    $slider = ['when' => ['layout' => 'slider']];
+    $themes = [...array_map(fn ($k, $t) => ['value' => $k, 'label' => $t['label'], 'colors' => array_values(array_intersect_key($t['colors'], ['h1' => 1, 'h3' => 1, 'hl' => 1, 'b1' => 1]))], array_keys(cms_hero_themes()), cms_hero_themes()),
+        ['value' => 'custom', 'label' => 'My own colours', 'colors' => []]];
+    $themeFields = fn (array $when): array => [
+        cms_fd('palette', 'theme', 'Colours', ['col' => 12, 'default' => 'royal', 'options' => $themes] + ($when ? ['when' => $when] : [])),
+        cms_fd('color', 'color1', 'Background, left', ['col' => 4, 'placeholder' => '#0B1554', 'when' => $when + ['theme' => 'custom']]),
+        cms_fd('color', 'color2', 'Background, right', ['col' => 4, 'placeholder' => '#5B34C8', 'when' => $when + ['theme' => 'custom']]),
+        cms_fd('color', 'color3', 'Second line and button', ['col' => 4, 'placeholder' => '#FFD166', 'when' => $when + ['theme' => 'custom'], 'help' => 'Colours that would make the text hard to read are adjusted automatically.']),
+    ];
+    $photoFields = fn (array $when): array => [
+        cms_fd('number', 'photo_size', 'Photo size (%)', ['col' => 6, 'min' => 60, 'max' => 150, 'default' => 100] + ($when ? ['when' => $when] : [])),
+        cms_fd('number', 'photo_shift', 'Move photo left / right', ['col' => 6, 'min' => -40, 'max' => 40, 'default' => 0, 'help' => 'Minus = left, plus = right.'] + ($when ? ['when' => $when] : [])),
+    ];
     return [
-        'hero' => ['label' => 'Hero', 'icon' => 'panels-top-left', 'description' => 'Headline, photo, buttons, glass chips and campus tour video.',
+        'hero' => ['label' => 'Hero', 'icon' => 'panels-top-left', 'description' => 'Slider with headline, person photo, enquiry form and buttons. Texts, photos, colours and effects are edited here.',
             'title_label' => 'Headline (line 1)', 'subtitle_label' => 'Paragraph', 'title_required' => true, 'fields' => [
-                cms_fd('select', 'layout', 'Layout', ['col' => 6, 'default' => 'split', 'options' => cms_opts(['split' => 'Navy split: headline, photo and enquiry form', 'layered' => 'Light layered photos'])]),
-                cms_fd('image', 'person_image', 'Split layout photo', ['col' => 6, 'help' => 'Shown between the headline and the enquiry form (large screens). A portrait or a photo on a white / transparent background works best.']),
-                cms_fd('text', 'eyebrow', 'Eyebrow / tagline', ['max' => 120, 'col' => 6, 'placeholder' => 'Shaping Future Leaders']),
+                cms_fd('select', 'layout', 'Layout', ['col' => 12, 'default' => 'slider', 'options' => cms_opts(['slider' => 'Colourful slider: text, form and person photo', 'split' => 'Navy split: headline, photo and enquiry form', 'layered' => 'Light layered photos'])]),
+                cms_fd('group', 'g_text', 'Texts and buttons', ['help' => 'In the slider these are the texts and the photo of slide 1. The headline and the paragraph are above.']),
+                cms_fd('text', 'eyebrow', 'Eyebrow / tagline', ['max' => 120, 'col' => 6, 'placeholder' => 'Shaping Future Leaders', 'when' => ['layout' => ['split', 'layered']]]),
                 cms_fd('text', 'highlight', 'Highlighted line', ['max' => 120, 'col' => 6, 'placeholder' => 'Build Your Legacy.', 'help' => 'Shown in the accent colour.']),
-                cms_fd('image', 'image', 'Hero photo', ['required' => true, 'col' => 6]),
+                cms_fd('image', 'person_image', 'Person photo (slide 1)', ['col' => 6, 'when' => ['layout' => ['slider', 'split']], 'help' => 'A photo with a transparent background (PNG or WebP) looks best; other photos fill the frame.']),
+                cms_fd('image', 'image', 'Hero photo', ['required' => true, 'col' => 6, 'when' => ['layout' => 'layered']]),
                 cms_fd('text', 'image_alt', 'Photo description (alt text)', ['max' => 190, 'col' => 6]),
                 cms_link_fd('primary_cta', 'Primary button'),
                 cms_link_fd('secondary_cta', 'Secondary button'),
-                cms_fd('text', 'badge', 'Badge', ['max' => 120, 'col' => 6, 'placeholder' => 'Admissions Open for 2026-27']),
-                cms_fd('list', 'tagline_words', 'Tagline words', ['max_items' => 6, 'item_max' => 20, 'col' => 6, 'placeholder' => 'Learn']),
-                cms_fd('repeater', 'chips', 'Floating chips', ['max_items' => 6, 'item_label' => 'label', 'fields' => [
+                cms_fd('text', 'badge', 'Small label above the headline', ['max' => 120, 'col' => 6, 'placeholder' => 'Admissions Open for 2026-27', 'help' => 'Empty = the admissions text of the current session.']),
+                cms_fd('list', 'tagline_words', 'Tagline words', ['max_items' => 6, 'item_max' => 20, 'col' => 6, 'placeholder' => 'Learn', 'when' => ['layout' => 'layered']]),
+                cms_fd('repeater', 'chips', 'Floating labels', ['max_items' => 6, 'item_label' => 'label', 'help' => 'The slider shows the first three around the person.', 'when' => ['layout' => ['slider', 'layered']], 'fields' => [
                     cms_fd('icon', 'icon', 'Icon', ['col' => 5]), cms_fd('text', 'label', 'Label', ['required' => true, 'max' => 40, 'col' => 7])]]),
-                cms_fd('url', 'video_url', 'Campus tour video URL', ['col' => 6, 'placeholder' => 'https://www.youtube.com/watch?v=…']),
-                cms_fd('text', 'video_label', 'Video button label', ['max' => 60, 'col' => 6, 'placeholder' => 'Watch Our Campus Tour']),
-                cms_fd('toggle', 'use_banners', 'Use Banners / Sliders as hero slides', ['help' => 'When active "Home hero slider" banners exist, the hero becomes a slider built from them.']),
+                cms_fd('url', 'video_url', 'Campus tour video URL', ['col' => 6, 'placeholder' => 'https://www.youtube.com/watch?v=…', 'when' => ['layout' => 'layered']]),
+                cms_fd('text', 'video_label', 'Video button label', ['max' => 60, 'col' => 6, 'placeholder' => 'Watch Our Campus Tour', 'when' => ['layout' => 'layered']]),
+                cms_fd('group', 'g_slide1', 'Colours and photo of slide 1', $slider),
+                ...$themeFields(['layout' => 'slider']),
+                ...$photoFields(['layout' => 'slider']),
+                cms_fd('repeater', 'slides', 'More slides', ['max_items' => 5, 'item_label' => 'title', 'help' => 'Slides 2 to 6. Drag to change the order, remove all of them for a hero without slides.', 'fields' => [
+                    cms_fd('text', 'title', 'Headline (line 1)', ['required' => true, 'max' => 60, 'col' => 6]), cms_fd('text', 'highlight', 'Coloured line', ['max' => 60, 'col' => 6]),
+                    cms_fd('text', 'eyebrow', 'Small label', ['max' => 80, 'col' => 6]), cms_fd('image', 'photo', 'Person photo', ['col' => 6]),
+                    cms_fd('textarea', 'text', 'Text', ['max' => 220, 'rows' => 2]),
+                    cms_link_fd('cta', 'Button 1'), cms_link_fd('cta2', 'Button 2'),
+                    cms_fd('text', 'alt', 'Photo description', ['max' => 190, 'col' => 12]),
+                    ...$photoFields([]), ...$themeFields([])]] + $slider),
+                cms_fd('group', 'g_design', 'Slider design and effects', $slider),
+                cms_fd('select', 'effect', 'Slide change effect', ['col' => 6, 'default' => 'slide', 'options' => cms_opts(['slide' => 'Slide in from the side', 'zoom' => 'Zoom in', 'rise' => 'Rise from below', 'fade' => 'Soft fade'])] + $slider),
+                cms_fd('number', 'seconds', 'Seconds per slide (0 = no autoplay)', ['col' => 6, 'min' => 0, 'max' => 20, 'default' => 7] + $slider),
+                cms_fd('select', 'decor', 'Decoration', ['col' => 6, 'default' => 'full', 'options' => cms_opts(['full' => 'Rings, stars and labels', 'soft' => 'Labels only', 'none' => 'None'])] + $slider),
+                cms_fd('select', 'photo_shape', 'Shape behind the person', ['col' => 6, 'default' => 'arch', 'options' => cms_opts(['arch' => 'Arch', 'circle' => 'Circle', 'card' => 'Rounded card', 'none' => 'No shape'])] + $slider),
+                cms_fd('select', 'photo_side', 'Place of the person photo', ['col' => 6, 'default' => 'right', 'options' => cms_opts(['right' => 'Far right', 'middle' => 'Between text and form'])] + $slider),
+                cms_fd('select', 'button_style', 'Button shape', ['col' => 6, 'default' => 'pill', 'options' => cms_opts(['pill' => 'Fully round', 'rounded' => 'Rounded corners', 'square' => 'Square'])] + $slider),
+                cms_fd('toggle', 'show_programs', 'Show the links to the degree programs', ['col' => 6, 'default' => true] + $slider),
+                cms_fd('toggle', 'show_fees', 'Show the lowest yearly fees', ['col' => 6, 'default' => true] + $slider),
+                cms_fd('group', 'g_form', 'Enquiry form', $slider),
+                cms_fd('toggle', 'show_form', 'Show the enquiry form', ['col' => 6, 'default' => true] + $slider),
+                cms_fd('select', 'form_style', 'Form style', ['col' => 6, 'default' => 'color', 'options' => cms_opts(['color' => 'Colourful, like the slide', 'white' => 'Plain white', 'dark' => 'Dark'])] + $slider),
+                cms_fd('text', 'form_title', 'Form heading', ['max' => 60, 'col' => 6, 'placeholder' => 'Talk to an Admission Expert'] + $slider),
+                cms_fd('text', 'form_subtitle', 'Form text', ['max' => 90, 'col' => 6, 'placeholder' => 'Get a Free Career Counselling Session'] + $slider),
+                cms_fd('text', 'form_button', 'Form button', ['max' => 30, 'col' => 6, 'placeholder' => 'Request a free call'] + $slider),
+                cms_fd('toggle', 'use_banners', 'Use Banners / Sliders as hero slides', ['when' => ['layout' => 'layered'], 'help' => 'When active "Home hero slider" banners exist, the hero becomes a slider built from them.']),
             ]],
         'stats' => ['label' => 'Key statistics', 'icon' => 'chart-column', 'description' => 'Numbers card overlapping the hero (or a dark stats band).',
             'title_label' => 'Heading (optional)', 'subtitle_label' => 'Intro (optional)', 'fields' => [
-                cms_fd('select', 'variant', 'Style', ['col' => 6, 'default' => 'overlap', 'options' => cms_opts(['overlap' => 'Card overlapping the hero', 'band' => 'Dark navy band', 'cards' => 'Separate cards'])]),
+                cms_fd('select', 'variant', 'Style', ['col' => 6, 'default' => 'details', 'options' => cms_opts(['details' => 'Colourful cards with details', 'overlap' => 'One plain card overlapping the hero', 'band' => 'Dark navy band', 'cards' => 'Separate plain cards'])]),
                 $anchor,
-                cms_fd('repeater', 'items', 'Statistics', ['required' => true, 'min_items' => 2, 'max_items' => 6, 'item_label' => 'label', 'fields' => cms_stat_item_fields()]),
+                cms_fd('repeater', 'items', 'Statistics', ['required' => true, 'min_items' => 2, 'max_items' => 6, 'item_label' => 'label', 'fields' => cms_stat_card_fields()]),
             ]],
         'features' => ['label' => 'Feature strip', 'icon' => 'layout-grid', 'description' => 'Icon strip under the hero (Academic Excellence, Industry-Focused Curriculum …).',
             'title_label' => 'Heading (screen readers)', 'subtitle_label' => 'Intro (optional)', 'fields' => [
@@ -304,6 +473,10 @@ function cms_section_types(): array
                     cms_fd('textarea', 'text', 'Text', ['max' => 200, 'rows' => 2]),
                     cms_fd('url', 'url', 'Link', ['col' => 6]), cms_fd('text', 'link_label', 'Link label', ['max' => 40, 'col' => 6])]]),
                 cms_fd('toggle', 'show_map', 'Show the campus map', ['col' => 6, 'default' => false, 'help' => 'The interactive "Take a walk around the campus" map below the photo slider.']),
+            ]],
+        'zones' => ['label' => 'Our Zones (map of India)', 'icon' => 'map', 'description' => 'Proposed zone-wise offices on the map of India, with a panel per zone (the same map as on the Our Zones page).',
+            'title_label' => 'Heading', 'subtitle_label' => 'Intro', 'title_required' => true, 'fields' => [
+                $eyebrow, $anchor, cms_link_fd('view_all', 'Button'),
             ]],
         'placements' => ['label' => 'Placement highlights', 'icon' => 'briefcase-business', 'description' => 'Placement statistics, text and the latest top offers.',
             'title_label' => 'Heading', 'subtitle_label' => 'Intro', 'title_required' => true, 'fields' => [
@@ -545,6 +718,7 @@ function cms_validate_fields(array $fields, $data, string $path, array &$errors)
     // Resolve select/toggle values first so 'when' conditions see typed values.
     $clean = [];
     $deferred = [];
+    $fields = array_values(array_filter($fields, fn ($f) => $f['type'] !== 'group'));   // sub-headings of the form: no value
     foreach ($fields as $f) {
         if (!empty($f['when'])) {
             $deferred[] = $f;
@@ -645,7 +819,15 @@ function cms_validate_value(array $f, $v, string $path, array &$errors, bool $ac
                 $errors[$path . '.url'] = 'Enter a valid link, e.g. /apply or https://example.com.';
             }
             return ['label' => mb_substr($labelV, 0, 60), 'url' => mb_substr($urlV, 0, 255)];
+        case 'color':
+            $s = strtoupper($str($v));
+            if ($s !== '' && !preg_match('/^#[0-9A-F]{6}$/', $s)) {
+                $errors[$path] = 'Choose a colour, for example #0B1554.';
+                return '';
+            }
+            return $s;
         case 'select':
+        case 'palette':
             $s = $str($v);
             if ($s === '' && isset($f['default'])) {
                 $s = (string) $f['default'];
@@ -1177,7 +1359,7 @@ function cms_menu_fallback(string $location): array
             $l('Academics', '/academics', ['children' => [
                 $l('Academics Overview', '/academics', ['icon' => 'school', 'description' => 'Departments, pedagogy and calendar']),
                 $l('Departments', '/academics#departments', ['icon' => 'building-2', 'description' => 'Schools and departments at GIMT']),
-                $l('Our Faculty', '/faculty', ['icon' => 'graduation-cap', 'description' => 'Experienced academics & mentors']),
+                $l('Our Faculty', '/faculty', ['icon' => 'graduation-cap', 'description' => 'Departments and teaching staff']),
                 $l('Academic Calendar', '/academics#calendar', ['icon' => 'calendar-days', 'description' => 'Semesters, exams and holidays']),
                 $l('Research & Innovation', '/research', ['icon' => 'microscope', 'description' => 'Projects, publications and incubation']),
                 $l('Verify Certificate', '/verify-certificate', ['icon' => 'circle-check', 'description' => 'Check a GIMT certificate online']),
@@ -1187,7 +1369,7 @@ function cms_menu_fallback(string $location): array
                 $l('Student Life & Clubs', '/campus-life', ['icon' => 'palette', 'description' => 'Clubs, fests and student activities']),
                 $l('Hostel (Proposed)', '/hostel', ['icon' => 'bed-double', 'description' => 'Plans and interest registration']),
                 $l('Placements', '/placement', ['icon' => 'briefcase-business', 'description' => 'Placement assistance and career guidance']),
-                $l('Alumni', '/alumni', ['icon' => 'users', 'description' => 'Our global alumni network']),
+                $l('Alumni', '/alumni', ['icon' => 'users', 'description' => 'Alumni network and registration']),
                 $l('Photo Gallery', '/gallery', ['icon' => 'image', 'description' => 'Campus moments in pictures']),
             ]]),
             $l('News & Events', '/blog', ['children' => [
@@ -1198,7 +1380,7 @@ function cms_menu_fallback(string $location): array
             $l('About', '/about', ['children' => [
                 $l('About GIMT', '/about', ['icon' => 'landmark', 'description' => 'Our story, campus and values']),
                 $l('Vision & Mission', '/vision-mission', ['icon' => 'target', 'description' => 'What drives us every day']),
-                $l('Office Network', '/office-network', ['icon' => 'network', 'description' => 'Proposed offices across India']),
+                $l('Our Zones', '/office-network', ['icon' => 'network', 'description' => 'Six proposed zones across India']),
                 $l('Approvals & Affiliations', '/about#approvals', ['icon' => 'badge-check', 'description' => 'Recognitions of our programs']),
                 $l('Mandatory Disclosure', '/mandatory-disclosure', ['icon' => 'file-text', 'description' => 'Statutory information about GIMT']),
                 $l('Policies', '/policies', ['icon' => 'shield-check', 'description' => 'Anti-ragging, grievance & POSH']),
@@ -1207,16 +1389,26 @@ function cms_menu_fallback(string $location): array
             ]]),
             $l('Contact', '/contact'),
         ],
-        'footer_quick' => [$l('About GIMT', '/about'), $l('Vision & Mission', '/vision-mission'), $l('Our Faculty', '/faculty'),
-            $l('Approvals', '/about#approvals'), $l('Office Network', '/office-network'), $l('Contact Us', '/contact')],
-        'footer_academics' => [$l('All Programs', '/programs'), $l('Undergraduate', '/programs?category=ug'), $l('Postgraduate', '/programs?category=pg'),
-            $l('Diploma', '/programs?category=diploma'), $l('Certificate Courses', '/certifications'), $l('Academics', '/academics')],
-        'footer_admissions' => [$l('Admission Process', '/admissions#process'), $l('Apply Online', '/apply'), $l('Fees & Scholarships', '/admissions#fees'),
-            $l('Scholarships', '/admissions#scholarships'), $l('Enquire Now', '/admissions#enquiry'), $l('Verify Certificate', '/verify-certificate')],
+        // the footer links every public page of the website (owner request 2026-12-13), policies only up to the Disclaimer (2026-12-14)
+        'footer_quick' => [$l('About GIMT', '/about'), $l('Vision & Mission', '/vision-mission'), $l('Our Faculty', '/faculty'), $l('Approvals', '/about#approvals'),
+            $l('Academics', '/academics'), $l('Research & Innovation', '/research'), $l('Campus & Facilities', '/campus'), $l('Student Life & Clubs', '/campus-life'),
+            $l('Hostel (Proposed)', '/hostel'), $l('Photo Gallery', '/gallery'), $l('Our Zones', '/office-network'), $l('Contact Us', '/contact')],
+        'header_quick' => [$l('Certificate Courses', '/certifications', ['icon' => 'award']), $l('Fees & Scholarships', '/admissions#fees', ['icon' => 'wallet']),
+            $l('Admission Process', '/admissions#process', ['icon' => 'clipboard-check']), $l('Placements', '/placement', ['icon' => 'briefcase-business']),
+            $l('Notices', '/notices', ['icon' => 'megaphone']), $l('Events', '/events', ['icon' => 'calendar-days']), $l('Our Zones', '/office-network', ['icon' => 'map']),
+            $l('Contact Us', '/contact', ['icon' => 'map-pin'])],
+        'footer_academics' => [$l('All Programs', '/programs'), $l('Undergraduate', '/programs?category=ug'), $l('Postgraduate', '/programs?category=pg'), $l('Diploma', '/programs?category=diploma'),
+            $l('Certificate Courses', '/certifications'), $l('Management', '/programs/management-studies'), $l('Computer Science', '/programs/computer-science-engineering'), $l('Computer Applications', '/programs/computer-applications'),
+            $l('Commerce', '/programs/commerce'), $l('Compare Programs', '/programs#compare')],
+        'footer_admissions' => [$l('Apply Online', '/apply'), $l('Admissions Open', '/admissions-open'), $l('Admission Process', '/admissions#process'), $l('Eligibility', '/admissions#eligibility'),
+            $l('Fees & Scholarships', '/admissions#fees'), $l('Scholarships', '/admissions#scholarships'), $l('Important Dates', '/admissions#dates'), $l('Enquire Now', '/admissions#enquiry'),
+            $l('Verify Certificate', '/verify-certificate')],
         // the portals' sign-in pages directly (the old /student-portal and /faculty-portal URLs only redirect there)
-        'footer_support' => [$l('Student Portal', '/portal/student/login'), $l('Faculty Portal', '/portal/faculty/login'), $l('Campus Life', '/campus'), $l('Placements', '/placement'),
-            $l('Notices', '/notices'), $l('FAQs', '/faq')],
-        'legal' => [$l('Privacy Policy', '/privacy-policy'), $l('Terms & Conditions', '/terms-and-conditions'), $l('Refund Policy', '/refund-policy'), $l('Accessibility', '/accessibility')],
+        'footer_support' => [$l('Student Portal', '/portal/student/login'), $l('Faculty Portal', '/portal/faculty/login'), $l('Placements', '/placement'), $l('Alumni', '/alumni'),
+            $l('Academic Calendar', '/academics#calendar'), $l('News & Blog', '/blog'), $l('Events', '/events'), $l('Notices', '/notices'),
+            $l('FAQs', '/faq'), $l('Search', '/search')],
+        'legal' => [$l('Privacy Policy', '/privacy-policy'), $l('Terms & Conditions', '/terms-and-conditions'), $l('Cookie Policy', '/cookie-policy'), $l('Refund Policy', '/refund-policy'),
+            $l('Refund & Cancellation', '/refund-and-cancellation-policy'), $l('Disclaimer', '/disclaimer')],
         'topbar' => [$l('Student Login', '/portal/student/login', ['icon' => 'user']), $l('Faculty Login', '/portal/faculty/login', ['icon' => 'user-round']), $l('Admin', '/admin/login', ['icon' => 'lock'])],
         default => [],
     };
@@ -1338,7 +1530,7 @@ function cms_public_routes(): array
     return [
         '/' => $d('Home', 'index.php', 'Global Institute of Management & Technology (GIMT), Noida — industry-focused UG, PG, diploma and certificate programs.', 1.0, 'daily'),
         '/about' => $d('About GIMT', 'about.php', 'Our story, vision and mission, programs and campus.', 0.8, 'monthly'),
-        '/office-network' => $d('All India Office Network', 'office-network.php', 'Proposed All India office network of GIMT Group of Institutes: head office, six zonal headquarters and state offices.', 0.6, 'monthly'),
+        '/office-network' => $d('Our Zones', 'office-network.php', 'Proposed All India zone-wise office network of GIMT Group of Institutes: head office, six zonal offices and state offices on a map of India.', 0.6, 'monthly'),
         '/programs' => $d('Programs', 'programs.php', 'Explore undergraduate, postgraduate, diploma and certificate programs at GIMT.', 0.9, 'weekly'),
         '/certifications' => $d('Certificate Courses', 'certifications.php', 'Short certificate courses in management, computers, communication, AI and career skills at GIMT Noida.', 0.8, 'weekly'),
         '/admissions' => $d('Admissions', 'admissions.php', 'Admission process, eligibility, fees, scholarships and important dates.', 0.9, 'weekly'),
@@ -2217,8 +2409,10 @@ function cms_default_sections(): array
     $tour = trim((string) setting('campus_tour_video_url', ''));
     $tour = $tour !== '' && cms_valid_url($tour) ? $tour : '';
     $s = [
-        'hero' => ['Shape Your Future.', 'Global Institute of Management & Technology empowers students with industry-focused education, expert mentorship and placement assistance in Sector 18, Noida.', [
-            'layout' => 'split', 'person_image' => $img('hero-counsellor.webp'),
+        'hero' => ['Shape Your Future.', 'Industry-focused programs, expert mentorship and placement assistance, from our campus in Sector 18, Noida.', [
+            'layout' => 'slider', 'person_image' => $img('lp-hero-counsellor.webp'), 'theme' => 'royal', 'color1' => '', 'color2' => '', 'color3' => '', 'photo_size' => 100, 'photo_shift' => 0,
+            'slides' => cms_default_hero_slides(), 'effect' => 'slide', 'seconds' => 7, 'decor' => 'full', 'photo_shape' => 'arch', 'photo_side' => 'right', 'button_style' => 'pill',
+            'show_programs' => true, 'show_fees' => true, 'show_form' => true, 'form_style' => 'color', 'form_title' => '', 'form_subtitle' => '', 'form_button' => '',
             'eyebrow' => 'Shaping Future Leaders', 'highlight' => 'Build Your Legacy.', 'image' => $img('hero-campus-students.jpg'),
             'image_alt' => 'Smiling GIMT students', 'primary_cta' => ['label' => 'Apply for Admission', 'url' => '/apply'],
             'secondary_cta' => ['label' => 'Explore Programs', 'url' => '/programs'], 'badge' => 'Admissions Open for ' . $session,
@@ -2226,8 +2420,10 @@ function cms_default_sections(): array
             'chips' => [['icon' => 'briefcase-business', 'label' => 'Industry Focused'], ['icon' => 'users', 'label' => 'Expert Faculty'],
                 ['icon' => 'map-pin', 'label' => 'Sector 18, Noida'], ['icon' => 'trending-up', 'label' => 'Placement Assistance']],
             'video_url' => $tour, 'video_label' => 'Watch Our Campus Tour', 'use_banners' => true]],
-        'stats' => ['GIMT at a Glance', null, ['variant' => 'overlap', 'anchor' => 'at-a-glance', 'items' => [
+        'stats' => ['GIMT at a Glance', null, ['variant' => 'details', 'anchor' => 'at-a-glance', 'items' => [
             ['value' => '10', 'prefix' => '', 'suffix' => '+', 'label' => 'Programs', 'icon' => 'graduation-cap', 'source' => 'programs'],
+            ['value' => '6', 'prefix' => '', 'suffix' => '', 'label' => 'Departments', 'icon' => 'school', 'source' => 'departments'],
+            ['value' => '10', 'prefix' => '', 'suffix' => '', 'label' => 'Specialisations', 'icon' => 'layers', 'source' => 'specialisations'],
             ['value' => '1000', 'prefix' => '', 'suffix' => '+', 'label' => 'Students', 'icon' => 'users', 'source' => 'students'],
             ['value' => '50', 'prefix' => '', 'suffix' => '+', 'label' => 'Faculty', 'icon' => 'user-check', 'source' => 'faculty'],
             ['value' => '95', 'prefix' => '', 'suffix' => '%', 'label' => 'Student Satisfaction', 'icon' => 'smile', 'source' => 'satisfaction']]]],
@@ -2272,6 +2468,8 @@ function cms_default_sections(): array
                 ['title' => 'Campus Life', 'text' => 'Clubs, fests and a safe, welcoming campus that feels like home.', 'image' => $img('students-atrium.jpg'), 'url' => '/campus', 'link_label' => 'Explore Campus'],
                 ['title' => 'Placements', 'text' => 'Placement assistance: career guidance, CV and interview preparation, and help applying to recruiters.', 'image' => $img('placement-student.jpg'), 'url' => '/placement', 'link_label' => 'Placement Assistance'],
                 ['title' => 'News & Events', 'text' => 'Seminars, hackathons, convocations and achievements from campus.', 'image' => $img('news-campus.jpg'), 'url' => '/blog', 'link_label' => 'Latest Updates']]]],
+        'zones' => ['Six Zones, One National Plan', 'Choose a zone to see its offices on the map.', [
+            'eyebrow' => 'Our Zones', 'anchor' => 'zones', 'view_all' => ['label' => 'See the full zone plan', 'url' => '/office-network']]],
         'placements' => ['Placement Assistance', 'Career guidance, CV and interview preparation, and help applying to recruiters — for every student. No job guarantee.', [
             'eyebrow' => 'Careers', 'cta' => ['label' => 'View Placement Details', 'url' => '/placement'],
             'text' => 'The GIMT Training & Placement Cell offers placement assistance — career guidance, aptitude training, CV and interview preparation, and help applying to recruiters for internships and jobs. Placement is not guaranteed.',
@@ -2291,13 +2489,13 @@ function cms_default_sections(): array
         'faqs' => ['Frequently Asked Questions', 'Quick answers about admissions, fees, scholarships and placement assistance.', [
             'eyebrow' => 'FAQs', 'categories' => [], 'home_only' => true, 'limit' => 8, 'columns' => '2', 'view_all' => ['label' => 'View All FAQs', 'url' => '/faq']]],
         'cta' => ['Ready to Build a Brighter Future?', 'Join GIMT and take the next step towards your academic and professional success. Our counsellors will help you choose the right program.', [
-            'eyebrow' => 'Admissions Open ' . $session, 'theme' => 'dark', 'primary' => ['label' => 'Apply for Admission', 'url' => '/apply'],
+            'eyebrow' => 'Admissions Open ' . $session, 'theme' => 'light', 'primary' => ['label' => 'Apply for Admission', 'url' => '/apply'],
             'secondary' => ['label' => 'Download Brochure', 'url' => '/programs#brochure'], 'image' => $img('graduation.jpg'), 'show_enquiry_form' => true]],
     ];
     $out = [];
     $i = 0;
     foreach ($s as $key => [$title, $subtitle, $content]) {
-        $out[$key] = ['title' => $title, 'subtitle' => $subtitle, 'content' => $content, 'sort_order' => ++$i, 'is_enabled' => 1];
+        $out[$key] = ['title' => $title, 'subtitle' => $subtitle, 'content' => $content, 'sort_order' => ++$i, 'is_enabled' => $key === 'features' ? 0 : 1]; // "features" repeats "why": off by default
     }
     return $out;
 }

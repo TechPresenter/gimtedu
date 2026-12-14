@@ -148,6 +148,9 @@ Print pages use website CSS: run `bash tools/build-css.sh` after adding new clas
 
 ## Website (React islands + CSS3 motion)
 Full reference: `docs/WEBSITE.md`; live examples of every island/effect/helper: `/site-kit.php` (dev only — copy from it).
+- **Design v3.1 is current** — read `docs/UI-UX-GUIDE.md` first (calmer v3: ink bands, Nunito Sans headings, no glass, blobs or
+  gradient text; CSS layer `assets/css/src/refine*.css`). Header = blue top bar + main bar + icon bar (CMS menu `header_quick`);
+  footer = teal with six accent colours and a link to every public page, policies only up to the Disclaimer; home hero = colourful slider with the person photo at the far right, edited in CMS › Home Page Sections (owner decisions, 2026-12-13/14). Older v3 notes follow:
 - **Design v3** (`docs/WEBSITE.md` §0, owner of the direction: `docs/DESIGN.md`): navy `#0B2A5B` (`brand-900`, `navy`) +
   orange-red (`accent-500` `#F05A28` decorative/large text, `accent-600` `#D03E16` filled buttons, `flame-text` `#C93C14`
   small text on white) + white + warm greys (`warm` `#F5F2EE` sections, `warm-2` `#EDE8E2` cards), body text `#4A5568`;

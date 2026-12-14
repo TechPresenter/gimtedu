@@ -44,6 +44,7 @@ import {
   Library,
   Lightbulb,
   Mail,
+  Map as MapIcon,
   MapPin,
   Megaphone,
   MessageCircle,
@@ -74,6 +75,10 @@ import {
   UsersRound,
   Wallet,
   Wifi,
+  CircleDot,
+  ListChecks,
+  MessagesSquare,
+  Ticket,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -129,6 +134,7 @@ const ICONS: Record<string, LucideIcon> = {
   lightbulb: Lightbulb,
   mail: Mail,
   'map-pin': MapPin,
+  map: MapIcon,
   megaphone: Megaphone,
   'message-circle': MessageCircle,
   microscope: Microscope,
@@ -146,6 +152,10 @@ const ICONS: Record<string, LucideIcon> = {
   send: Send,
   'shield-check': ShieldCheck,
   sparkles: Sparkles,
+  'circle-dot': CircleDot,
+  'list-checks': ListChecks,
+  'messages-square': MessagesSquare,
+  ticket: Ticket,
   star: Star,
   target: Target,
   trees: Trees,
@@ -172,6 +182,6 @@ export function WhatsAppIcon({ className }: { className?: string }) {
 export function Icon({ name, className, strokeWidth = 2 }: { name?: string | null; className?: string; strokeWidth?: number }) {
   if (!name) return null;
   if (name === 'whatsapp-brand') return <WhatsAppIcon className={className} />;
-  const Cmp = ICONS[name] ?? Sparkles;
+  const Cmp = ICONS[name] ?? CircleDot;
   return <Cmp className={className} strokeWidth={strokeWidth} aria-hidden="true" focusable="false" />;
 }

@@ -21,7 +21,11 @@ append_webkit() {
     sed -e 's#/\*.*\*/##g' -e '/^\s*\*/d' -e '/^\s*\/\*/d' assets/css/src/keyframes-webkit.css | tr -s ' \n' ' ' >> "$1"
   fi
 }
-tw -c tailwind.config.cjs -i assets/css/src/style.css -o assets/css/style.css --minify "$@"
+# the website adds the Design v3.1 refinement layer (assets/css/src/refine*.css); printed documents do not
+SITE_SRC="assets/css/src/.site-build-$$.css"
+trap 'rm -f "$SITE_SRC"' EXIT
+cat assets/css/src/style.css assets/css/src/refine.css $(ls assets/css/src/refine-*.css 2>/dev/null) > "$SITE_SRC"
+tw -c tailwind.config.cjs -i "$SITE_SRC" -o assets/css/style.css --minify "$@"
 append_webkit assets/css/style.css
 tw -c tailwind.print.config.cjs -i assets/css/src/style.css -o assets/css/print.css --minify "$@"
 append_webkit assets/css/print.css

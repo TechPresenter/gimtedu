@@ -1,7 +1,8 @@
 <?php
 /**
- * Design v3 navigation: floating warm-grey pill header (logo · nav with ▾ carets · orange Apply Now pill · round search
- * + menu buttons), Programs mega menu (category columns Undergraduate | Postgraduate + Diploma | Certificate Courses by
+ * Website navigation (Design v3.1, two menu bars since 2026-12-13): main bar under the purple top bar (logo · Home + menu
+ * with ▾ carets · search · orange Apply Now · Login menu; menu button only below 1280 px) and, from 1024 px, a second bar
+ * with icon links (CMS menu "header_quick"), Programs mega menu (category columns Undergraduate | Postgraduate + Diploma | Certificate Courses by
  * group, compact links, navy counselling card, "View all programs" row), dropdowns, side drawer (menu button, all
  * breakpoints) and search overlay. Included by
  * includes/header.php ($page['header'] = 'minimal' renders only logo · phone · Apply Now for campaign pages).
@@ -10,11 +11,10 @@
  * item into a mega menu — with CMS children it shows them as columns, without children it is auto-filled from the
  * programs/departments tables). Sensible defaults are used when the menu is empty. The side drawer uses the CMS
  * "mobile" menu when one is active, else the header menu.
- * Theme: one round Light → Dark → System button in the bar (site_theme_toggle(['variant' => 'cycle']), md+), the
+ * Theme: one round Light → Dark → System button (site_theme_toggle(['variant' => 'cycle'])) in the top bar (lg+) or the main bar (md), the
  * Light / Dark / System segmented control in the minimal campaign header (md+, it has no drawer) and in the drawer
  * ("Appearance"); light + white logo variants (.logo-on-light / .logo-on-dark) switched by the theme.
- * Layout (2026-10-26): menu from 1024 px (items 5–6 from 1280, 7+ from 1536), the menu button (side drawer) at every
- * width. The logo itself carries the institute name (2026-12-13), so no name text is printed beside it.
+ * Layout: menu from 1024 px (items 5–7 from 1280, 8+ from 1536), the menu button (side drawer) below 1280 px. The logo itself carries the institute name (2026-12-13), so no name text is printed beside it.
  * Behaviour: frontend/site/core/{header,menu,mega,overlays}.ts (+ assets/js/main.js no-bundle fallback). Without JS
  * the panels open on :hover/:focus-within, drawer groups are <details>, every link works.
  * Hooks (keep): #site-header, [data-nav-item] [data-nav-toggle] [data-nav-panel], [data-mega] [data-mega-filter]
@@ -46,7 +46,7 @@ if ($headerVariant === 'minimal'): ?>
         <?php /* the full number from 1024 px; below that a round call button (the spaced number + theme switch + Apply Now do not fit) */ ?>
         <a href="<?= e(site_tel($phone)) ?>" class="header-phone sm:hidden lg:inline-flex"><?= e($phone) ?></a>
         <a href="<?= e(site_tel($phone)) ?>" class="header-round lg:hidden" aria-label="Call <?= e($phone) ?>"><?= icon('phone', 'h-[18px] w-[18px]') ?></a>
-        <a href="<?= e(cms_link($ctaUrl)) ?>" class="btn btn-accent btn-shine btn-gleam header-cta px-5 lg:px-7" data-magnetic="0.2"><?= e($ctaText) ?></a>
+        <a href="<?= e(cms_link($ctaUrl)) ?>" class="btn btn-accent header-cta px-5 lg:px-7"><?= e($ctaText) ?></a>
       </div>
     </div>
   </div>
@@ -70,7 +70,7 @@ if (!$menu) {
         ['title' => 'Academics', 'url' => '/academics', 'children' => [
             ['title' => 'Academics Overview', 'url' => '/academics', 'icon' => 'school', 'description' => 'Departments, pedagogy and calendar', 'children' => []],
             ['title' => 'Departments', 'url' => '/academics#departments', 'icon' => 'building-2', 'description' => 'Schools and departments at GIMT', 'children' => []],
-            ['title' => 'Our Faculty', 'url' => '/faculty', 'icon' => 'graduation-cap', 'description' => 'Experienced academics & mentors', 'children' => []],
+            ['title' => 'Our Faculty', 'url' => '/faculty', 'icon' => 'graduation-cap', 'description' => 'Departments and teaching staff', 'children' => []],
             ['title' => 'Academic Calendar', 'url' => '/academics#calendar', 'icon' => 'calendar-days', 'description' => 'Semesters, exams and holidays', 'children' => []],
             ['title' => 'Research & Innovation', 'url' => '/research', 'icon' => 'microscope', 'description' => 'Projects, publications and incubation', 'children' => []],
             ['title' => 'Verify Certificate', 'url' => '/verify-certificate', 'icon' => 'circle-check', 'description' => 'Check a GIMT certificate online', 'children' => []],
@@ -80,7 +80,7 @@ if (!$menu) {
             ['title' => 'Student Life & Clubs', 'url' => '/campus-life', 'icon' => 'palette', 'description' => 'Clubs, fests and student activities', 'children' => []],
             ['title' => 'Hostel (Proposed)', 'url' => '/hostel', 'icon' => 'bed-double', 'description' => 'Plans and interest registration', 'children' => []],
             ['title' => 'Placements', 'url' => '/placement', 'icon' => 'briefcase-business', 'description' => 'Placement assistance and career guidance', 'children' => []],
-            ['title' => 'Alumni', 'url' => '/alumni', 'icon' => 'users', 'description' => 'Our global alumni network', 'children' => []],
+            ['title' => 'Alumni', 'url' => '/alumni', 'icon' => 'users', 'description' => 'Alumni network and registration', 'children' => []],
             ['title' => 'Photo Gallery', 'url' => '/gallery', 'icon' => 'image', 'description' => 'Campus moments in pictures', 'children' => []],
         ]],
         ['title' => 'News & Events', 'url' => '/blog', 'children' => [
@@ -91,7 +91,7 @@ if (!$menu) {
         ['title' => 'About', 'url' => '/about', 'children' => [
             ['title' => 'About GIMT', 'url' => '/about', 'icon' => 'landmark', 'description' => 'Our story, campus and values', 'children' => []],
             ['title' => 'Vision & Mission', 'url' => '/vision-mission', 'icon' => 'target', 'description' => 'What drives us every day', 'children' => []],
-            ['title' => 'Office Network', 'url' => '/office-network', 'icon' => 'network', 'description' => 'Proposed offices across India', 'children' => []],
+            ['title' => 'Our Zones', 'url' => '/office-network', 'icon' => 'network', 'description' => 'Six proposed zones across India', 'children' => []],
             ['title' => 'Approvals & Affiliations', 'url' => '/about#approvals', 'icon' => 'badge-check', 'description' => 'Recognitions of our programs', 'children' => []],
             ['title' => 'Mandatory Disclosure', 'url' => '/mandatory-disclosure', 'icon' => 'file-text', 'description' => 'Statutory information about GIMT', 'children' => []],
             ['title' => 'Policies', 'url' => '/policies', 'icon' => 'shield-check', 'description' => 'Anti-ragging, grievance & POSH', 'children' => []],
@@ -178,8 +178,27 @@ $megaPrograms = function (string $panelId) use ($degreePrograms, $certGroups, $c
         . '<a href="' . e(site_url('programs')) . '" class="megax-viewall">View all programs' . icon('arrow-right', 'h-4 w-4') . '</a></div>';
     return $h . '</div>';
 };
-// bar items: everything except Home; more than 6 → the rest only from 2xl (all are in the drawer anyway)
-$barItems = array_values(array_filter($menu, fn ($m) => trim(parse_url((string) ($m['url'] ?? ''), PHP_URL_PATH) ?? '', '/') !== '' || !empty($m['children'])));
+// second bar (owner request 2026-12-13): quick links with icons — CMS menu "header_quick", else these defaults
+$quick = site_menu('header_quick') ?: site_menu_visible([
+    ['title' => 'Certificate Courses', 'url' => '/certifications', 'icon' => 'award'],
+    ['title' => 'Fees & Scholarships', 'url' => '/admissions#fees', 'icon' => 'wallet'],
+    ['title' => 'Admission Process', 'url' => '/admissions#process', 'icon' => 'clipboard-check'],
+    ['title' => 'Placements', 'url' => '/placement', 'icon' => 'briefcase-business'],
+    ['title' => 'Notices', 'url' => '/notices', 'icon' => 'megaphone'],
+    ['title' => 'Events', 'url' => '/events', 'icon' => 'calendar-days'],
+    ['title' => 'Our Zones', 'url' => '/office-network', 'icon' => 'map'],
+    ['title' => 'Contact Us', 'url' => '/contact', 'icon' => 'map-pin'],
+]);
+$pathOf = fn (string $u): string => trim((string) (parse_url($u, PHP_URL_PATH) ?? ''), '/');
+$here = $pathOf((string) ($_SERVER['REQUEST_URI'] ?? '/'));
+$root = $pathOf(site_url(''));
+// exact page only: a link to a part of a page (#fees) never counts as the current page
+$isHere = fn (string $url): bool => !str_contains($url, '#') && $pathOf(cms_link($url)) === $here;
+// main bar: Home first (xl+), then every menu item; a plain link that the second bar already has is not repeated
+$quickPaths = array_map(fn ($q) => $pathOf((string) ($q['url'] ?? '')), array_filter($quick, fn ($q) => !str_contains((string) ($q['url'] ?? ''), '#')));
+$barItems = array_values(array_filter($menu, fn ($m) => !empty($m['children']) || !empty($m['is_mega'])
+    || ($pathOf((string) ($m['url'] ?? '')) !== '' && !in_array($pathOf((string) ($m['url'] ?? '')), $quickPaths, true))));
+$homeItem = array_values(array_filter($menu, fn ($m) => empty($m['children']) && $pathOf((string) ($m['url'] ?? '')) === ''))[0] ?? null;
 $searchSuggestions = [['Programs', '/programs', 'graduation-cap'], ['Admissions', '/admissions', 'clipboard-check'], ['Fee Structure', '/admissions#fees', 'wallet'], ['Scholarships', '/admissions#scholarships', 'award'], ['Placements', '/placement', 'briefcase-business'], ['Contact', '/contact', 'phone']];
 ?>
 <header id="site-header" class="site-header" data-autohide="mobile">
@@ -191,6 +210,9 @@ $searchSuggestions = [['Programs', '/programs', 'graduation-cap'], ['Admissions'
 
       <nav class="mx-auto hidden lg:block" aria-label="Main">
         <ul class="flex items-center gap-0.5">
+          <?php if ($homeItem): ?>
+            <li class="nav-item !hidden xl:!flex"><a href="<?= e(site_url('')) ?>" class="nav-link<?= $here === $root ? ' nav-link-active' : '' ?>"<?= $here === $root ? ' aria-current="page"' : '' ?>><?= e($homeItem['title']) ?></a></li>
+          <?php endif; ?>
           <?php foreach ($barItems as $mi => $item):
               $kids = $item['children'] ?? [];
               $mega = !empty($item['is_mega']) && ($kids || $programs);
@@ -198,7 +220,7 @@ $searchSuggestions = [['Programs', '/programs', 'graduation-cap'], ['Admissions'
               $act = $isActive($item) || (bool) array_filter($kids, $isActive);
               $panelId = 'nav-panel-' . $mi;
               ?>
-            <li class="nav-item<?= $mega ? ' is-mega' : '' ?><?= $mi >= 6 ? ' !hidden 2xl:!flex' : ($mi >= 4 ? ' !hidden xl:!flex' : '') ?>"<?= $hasPanel ? ' data-nav-item' : '' ?>>
+            <li class="nav-item<?= $mega ? ' is-mega' : '' ?><?= $mi >= 7 ? ' !hidden 2xl:!flex' : ($mi >= 4 ? ' !hidden xl:!flex' : '') ?>"<?= $hasPanel ? ' data-nav-item' : '' ?>>
               <a href="<?= e(cms_link($item['url'] ?? '#')) ?>" class="nav-link<?= $act ? ' nav-link-active' : '' ?>"<?= $act ? ' aria-current="page"' : '' ?><?= ($item['target'] ?? '') === '_blank' ? ' target="_blank" rel="noopener"' : '' ?>><?= e($item['title']) ?></a>
               <?php if ($hasPanel): ?>
                 <button type="button" class="nav-toggle" data-nav-toggle aria-expanded="false" aria-controls="<?= $panelId ?>"><span class="sr-only"><?= e($item['title']) ?> menu</span><?= $caret ?></button>
@@ -228,16 +250,36 @@ $searchSuggestions = [['Programs', '/programs', 'graduation-cap'], ['Admissions'
         </ul>
       </nav>
 
-      <!-- search · theme · Apply Now · menu (opens the side drawer at every width) -->
-      <div class="ml-auto flex items-center gap-2 lg:ml-0">
+      <!-- search · Apply Now · login menu (lg+) · menu button (below 1280 px, where not every menu item fits) -->
+      <div class="header-tools">
         <button type="button" class="header-round" data-search-open aria-label="Search the website (Ctrl+K)" aria-controls="site-search" aria-haspopup="dialog"><?= icon('search', 'h-[19px] w-[19px]') ?></button>
-        <?= function_exists('site_theme_toggle') ? site_theme_toggle(['variant' => 'cycle', 'class' => 'hidden md:inline-flex']) : '' ?>
-        <a href="<?= e(cms_link($ctaUrl)) ?>" class="btn btn-accent btn-shine btn-gleam header-cta hidden px-6 sm:inline-flex" data-magnetic="0.2"><?= e($ctaText) ?></a>
-        <button type="button" class="header-round" data-menu-open aria-controls="mobile-menu" aria-expanded="false" aria-label="Open menu"><?= icon('menu', 'h-5 w-5') ?></button>
+        <?= function_exists('site_theme_toggle') ? site_theme_toggle(['variant' => 'cycle', 'class' => 'hidden md:inline-flex lg:hidden']) : '' ?>
+        <a href="<?= e(cms_link($ctaUrl)) ?>" class="btn btn-accent header-cta hidden sm:inline-flex"><span class="header-cta-dot" aria-hidden="true"></span><?= e($ctaText) ?></a>
+        <div class="nav-item header-login" data-nav-item>
+          <button type="button" class="login-chip" data-nav-toggle aria-expanded="false" aria-controls="nav-panel-login"><span class="login-avatar"><?= icon('user', 'h-4 w-4') ?></span><span class="login-text">Login</span><?= icon('chevron-down', 'login-caret h-3.5 w-3.5') ?></button>
+          <div class="nav-panel nav-panel-dropdown" id="nav-panel-login" data-nav-panel>
+            <div class="nav-panel-inner p-2">
+              <?= $navLink(['title' => 'Student Login', 'url' => '/portal/student/login', 'icon' => 'graduation-cap', 'description' => 'Classes, fees, results and notices'], 0) ?>
+              <?= $navLink(['title' => 'Faculty Login', 'url' => '/portal/faculty/login', 'icon' => 'users', 'description' => 'Timetable, attendance and marks'], 1) ?>
+            </div>
+          </div>
+        </div>
+        <button type="button" class="header-round xl:hidden" data-menu-open aria-controls="mobile-menu" aria-expanded="false" aria-label="Open menu"><?= icon('menu', 'h-5 w-5') ?></button>
       </div>
     </div>
   </div>
 </header>
+<?php if ($quick): /* second bar: scrolls away with the page, only the main bar stays at the top */ ?>
+<nav class="quickbar no-print" aria-label="Quick links">
+  <div class="container-site">
+    <ul>
+      <?php foreach (array_slice($quick, 0, 9) as $q): $on = $isHere((string) ($q['url'] ?? '')); ?>
+        <li><a href="<?= e(cms_link($q['url'] ?? '#')) ?>"<?= $on ? ' class="is-active" aria-current="page"' : '' ?><?= ($q['target'] ?? '') === '_blank' ? ' target="_blank" rel="noopener"' : '' ?>><?= icon(($q['icon'] ?? '') ?: 'circle-dot', 'h-[18px] w-[18px]') ?><?= e($q['title']) ?></a></li>
+      <?php endforeach; ?>
+    </ul>
+  </div>
+</nav>
+<?php endif; ?>
 
 <?php
 // drawer: an icon per top-level item (the CMS item's icon, else one picked from its path)
@@ -305,7 +347,7 @@ $drawerDeadline = site_admissions_deadline();
     </nav>
     <div class="drawer-foot">
       <div class="flex items-center gap-2 drawer-item" style="--i:<?= ++$di ?>">
-        <a href="<?= e(cms_link($ctaUrl)) ?>" class="btn btn-accent btn-shine btn-gleam h-12 flex-1"><?= e($ctaText) ?><?= icon('arrow-right', 'h-4 w-4') ?></a>
+        <a href="<?= e(cms_link($ctaUrl)) ?>" class="btn btn-accent h-12 flex-1"><?= e($ctaText) ?><?= icon('arrow-right', 'h-4 w-4') ?></a>
         <a href="<?= e(site_tel($phone)) ?>" class="drawer-action" aria-label="Call admissions: <?= e($phone) ?>" title="<?= e($phone) ?>"><?= icon('phone', 'h-5 w-5') ?></a>
         <?php if ($drawerWa): ?><a href="<?= e($drawerWa) ?>" class="drawer-action drawer-action-wa" target="_blank" rel="noopener" aria-label="Chat on WhatsApp (opens in a new tab)"><?= icon('whatsapp-brand', 'h-5 w-5') ?></a><?php endif; ?>
       </div>
@@ -320,9 +362,9 @@ $drawerDeadline = site_admissions_deadline();
   <div class="search-panel">
     <form action="<?= e(site_url('search')) ?>" method="get" role="search">
       <label for="site-search-input" class="sr-only">Search</label>
-      <div class="flex items-center gap-3 rounded-full bg-white p-2 pl-6 shadow-pop">
+      <div class="flex items-center gap-3 rounded-xl bg-white p-2 pl-5 shadow-pop">
         <?= icon('search', 'h-5 w-5 shrink-0 text-slate-400') ?>
-        <input id="site-search-input" name="q" type="search" placeholder="Search programs, news, events, notices…" class="h-12 min-w-0 flex-1 border-0 bg-transparent text-base focus:outline-none focus:ring-0" autocomplete="off">
+        <input id="site-search-input" name="q" type="search" placeholder="Search programs, news, events, notices…" class="h-12 min-w-0 flex-1 border-0 bg-transparent text-base placeholder:text-slate-500 focus:outline-none focus:ring-0" autocomplete="off">
         <button type="button" class="voice-btn" data-voice-input="#site-search-input" data-voice-submit aria-label="Search by voice" title="Search by voice" hidden><?= icon('mic', 'h-5 w-5') ?></button>
         <kbd class="hidden rounded-md border border-slate-200 px-1.5 py-0.5 text-[11px] font-semibold text-slate-500 sm:inline">Esc</kbd>
         <button class="btn btn-primary">Search</button>

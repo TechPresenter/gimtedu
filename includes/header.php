@@ -111,7 +111,7 @@ foreach ((array) ($page['preload'] ?? []) as $pre) {
 <?php $GLOBALS['__site_logo_small'] = true; /* from here on logo_url() serves the small WebP copy of an uploaded logo (the JSON-LD above keeps the original) */ ?>
 </head>
 <body class="<?= e($bodyClass) ?>"<?= $cursor ? ' data-cursor' : '' ?>>
-<a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[110] focus:rounded-full focus:bg-white focus:px-4 focus:py-2 focus:shadow-lg">Skip to main content</a>
+<a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[110] focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:shadow-lg">Skip to main content</a>
 
 <?php if (($page['loader'] ?? false) !== false): ?>
 <div id="site-loader" aria-hidden="true">
@@ -123,13 +123,9 @@ foreach ((array) ($page['preload'] ?? []) as $pre) {
 <?php /* CMS › Announcements of type "banner": dismissible alert bars above everything else (closures, deadlines) */ ?>
 <?= function_exists('site_alert_bars') ? site_alert_bars() : '' ?>
 
-<?php if ($admissionBar = ($page['admission_bar'] ?? (setting('site_admission_bar', '0') === '1'))): ?>
-<?= admission_bar(is_array($admissionBar) ? $admissionBar : []) ?>
-<?php endif; ?>
-<?php if ($announceItems): ?>
-<?= announcement_strip($announceItems, $headerVariant === 'full' ? ['links' =>
-    '<a href="' . e(site_tel($phone)) . '" class="inline-flex items-center gap-1.5">' . icon('phone', 'h-3.5 w-3.5 text-accent-600') . e($phone) . '</a>'
-    . '<a href="' . e(site_url('portal/student/login')) . '">Student Login</a><a href="' . e(site_url('portal/faculty/login')) . '">Faculty Login</a>'] : []) /* no public Admin link (client request 2026-10-26): staff open /admin/ directly */ ?>
+<?php /* one utility bar: admission notice + CMS announcements · phone · portal logins (no public Admin link — client request 2026-10-26) */ ?>
+<?php if ($announce !== false || ($page['admission_bar'] ?? (setting('site_admission_bar', '0') === '1'))): ?>
+<?= topbar(['full' => $headerVariant === 'full', 'items' => $announceItems]) ?>
 <?php endif; ?>
 
 <?php include __DIR__ . '/navbar.php'; ?>
